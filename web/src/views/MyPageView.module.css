@@ -8,7 +8,7 @@
   background: var(--surface);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-sm);
-  margin-bottom: var(--sp-4);
+  margin-bottom: var(--sp-3);
   text-align: left;
 }
 .avatar {
@@ -44,28 +44,49 @@
   color: var(--text-3);
 }
 
-.themeRow {
+/* 設定 / 申請・お知らせ / 成長ログ の3区分 */
+.section {
+  margin-bottom: var(--sp-6);
+}
+.sectionTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 var(--sp-3);
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--text);
+}
+.sectionTitle i {
+  color: var(--accent);
+  font-size: 14px;
+}
+.block {
   margin-bottom: var(--sp-4);
 }
-.themeLabel {
+
+.themeRow {
+  margin-bottom: 0;
+}
+.subLabel {
   display: block;
   font-size: 13px;
   font-weight: 700;
   color: var(--text-2);
   margin-bottom: 8px;
 }
-.themeLabel i {
+.subLabel i {
   color: var(--accent);
   margin-right: 4px;
 }
 
-/* 特別イベント提案 / イベント承認 / 意見箱 の3つを横並び */
 .eventRow {
   display: grid;
   /* ウィークリー / 特別イベント提案 / イベント承認 / 意見箱 の 2×2 */
   grid-template-columns: repeat(2, 1fr);
   gap: 8px;
-  margin-bottom: var(--sp-4);
 }
 .eventBtn {
   position: relative;
@@ -105,11 +126,6 @@
   color: #fff;
   font-size: 11px;
   font-weight: 800;
-}
-
-/* 「成長記録」見出しはテーマ行と同じ見た目（.themeLabel）を使う */
-.progressSection {
-  margin-bottom: var(--sp-4);
 }
 
 .newBadge {

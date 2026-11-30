@@ -7,6 +7,7 @@ import { getProposableWeeks } from '../lib/special-event';
 import { prefetchProposalFormData } from '../lib/special-event-engine';
 import { ViewHeader, Segmented } from '../components/ui';
 import ProgressChart from '../features/progress/ProgressChart';
+import ActivityHeatmap from '../features/progress/ActivityHeatmap';
 import DropsetWeightChart from '../features/dropset/DropsetWeightChart';
 import SpecialEventProposalModal from '../features/special/SpecialEventProposalModal';
 import SpecialEventApprovalModal from '../features/special/SpecialEventApprovalModal';
@@ -49,70 +50,89 @@ export default function MyPageView({
     <div className="fade-in">
       <ViewHeader icon="fa-user" title="マイページ" />
 
-      <button className={styles.profileCard} onClick={onOpenProfile}>
-        <span className={styles.avatar}>{displayName.charAt(0)}</span>
-        <div className={styles.pInfo}>
-          <span className={styles.pName}>{displayName}</span>
-          <span className={styles.pEmail}>{user?.email}</span>
+      {/* ── 設定 ── */}
+      <section className={styles.section}>
+        <SectionTitle icon="fa-gear" title="設定" />
+        <button className={styles.profileCard} onClick={onOpenProfile}>
+          <span className={styles.avatar}>{displayName.charAt(0)}</span>
+          <div className={styles.pInfo}>
+            <span className={styles.pName}>{displayName}</span>
+            <span className={styles.pEmail}>{user?.email}</span>
+          </div>
+          <i className="fa-solid fa-chevron-right" />
+        </button>
+
+        <div className={styles.themeRow}>
+          <span className={styles.subLabel}>
+            <i className="fa-solid fa-palette" /> テーマ
+          </span>
+          <Segmented<'light' | 'dark' | 'system'>
+            options={[
+              { value: 'light', label: 'ライト' },
+              { value: 'dark', label: 'ダーク' },
+              { value: 'system', label: '自動' },
+            ]}
+            value={theme}
+            onChange={setTheme}
+          />
         </div>
-        <i className="fa-solid fa-chevron-right" />
-      </button>
+      </section>
 
-      <div className={styles.eventRow}>
-        <button
-          className={styles.eventBtn}
-          onClick={() => onNavigate('report')}
-        >
-          <i className="fa-solid fa-newspaper" />
-          ウィークリー
-          {weeklyUnseen && <span className={styles.newBadge}>NEW</span>}
-        </button>
-        <button
-          className={styles.eventBtn}
-          onClick={() => setProposalOpen(true)}
-        >
-          <i className="fa-solid fa-wand-magic-sparkles" />
-          特別イベント提案
-        </button>
-        <button className={styles.eventBtn} onClick={() => setInboxOpen(true)}>
-          <i className="fa-solid fa-user-check" />
-          イベント承認
-          {pending.length > 0 && (
-            <span className={styles.eventBadge}>{pending.length}</span>
-          )}
-        </button>
-        <button
-          className={styles.eventBtn}
-          onClick={() => setSuggestionOpen(true)}
-        >
-          <i className="fa-solid fa-envelope-open-text" />
-          意見箱
-        </button>
-      </div>
+      {/* ── 申請・お知らせ ── */}
+      <section className={styles.section}>
+        <SectionTitle icon="fa-paper-plane" title="申請・お知らせ" />
+        <div className={styles.eventRow}>
+          <button
+            className={styles.eventBtn}
+            onClick={() => onNavigate('report')}
+          >
+            <i className="fa-solid fa-newspaper" />
+            ウィークリー
+            {weeklyUnseen && <span className={styles.newBadge}>NEW</span>}
+          </button>
+          <button
+            className={styles.eventBtn}
+            onClick={() => setProposalOpen(true)}
+          >
+            <i className="fa-solid fa-wand-magic-sparkles" />
+            特別イベント提案
+          </button>
+          <button
+            className={styles.eventBtn}
+            onClick={() => setInboxOpen(true)}
+          >
+            <i className="fa-solid fa-user-check" />
+            イベント承認
+            {pending.length > 0 && (
+              <span className={styles.eventBadge}>{pending.length}</span>
+            )}
+          </button>
+          <button
+            className={styles.eventBtn}
+            onClick={() => setSuggestionOpen(true)}
+          >
+            <i className="fa-solid fa-envelope-open-text" />
+            意見箱
+          </button>
+        </div>
+      </section>
 
-      <div className={styles.themeRow}>
-        <span className={styles.themeLabel}>
-          <i className="fa-solid fa-palette" /> テーマ
+      {/* ── 成長ログ ── */}
+      <section className={styles.section}>
+        <SectionTitle icon="fa-seedling" title="成長ログ" />
+        <span className={styles.subLabel}>
+          <i className="fa-solid fa-calendar-days" /> 投稿の記録
         </span>
-        <Segmented<'light' | 'dark' | 'system'>
-          options={[
-            { value: 'light', label: 'ライト' },
-            { value: 'dark', label: 'ダーク' },
-            { value: 'system', label: '自動' },
-          ]}
-          value={theme}
-          onChange={setTheme}
-        />
-      </div>
+        <div className={styles.block}>
+          <ActivityHeatmap />
+        </div>
 
-      {/* タイマーは専用タブへ移動（ボトムナビ）。ここは成長グラフのみ。
-          ドロップセットは記録の形が違う（重量 + 3セット）ので専用グラフに差し替える。 */}
-      <div className={styles.progressSection}>
-        <span className={styles.themeLabel}>
+        {/* ドロップセットは記録の形が違う（重量 + 3セット）ので専用グラフに差し替える。 */}
+        <span className={styles.subLabel}>
           <i className="fa-solid fa-chart-line" /> 成長記録
         </span>
         {mode === 'dropset' ? <DropsetWeightChart /> : <ProgressChart />}
-      </div>
+      </section>
 
       {proposalOpen && (
         <SpecialEventProposalModal
@@ -140,5 +160,14 @@ export default function MyPageView({
         />
       )}
     </div>
+  );
+}
+
+function SectionTitle({ icon, title }: { icon: string; title: string }) {
+  return (
+    <h3 className={styles.sectionTitle}>
+      <i className={`fa-solid ${icon}`} />
+      {title}
+    </h3>
   );
 }
