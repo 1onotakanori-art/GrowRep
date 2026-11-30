@@ -1,0 +1,201 @@
+.wrap {
+  --cell: 13px;
+  --gap: 3px;
+  --month-h: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+  padding: var(--sp-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+/* 連続投稿 / 最長連続 / 種目数 / 総投稿 */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 10px 2px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  min-width: 0;
+}
+.tileIcon,
+.tileIconHot {
+  font-size: 14px;
+  color: var(--text-3);
+}
+.tileIconHot {
+  color: var(--flame);
+}
+.tileValue {
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.tileValue small {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-2);
+  margin-left: 1px;
+}
+.tileLabel {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+/* 草表示 */
+.board {
+  display: flex;
+  gap: 4px;
+}
+.weekdays {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  padding-top: calc(var(--month-h) + var(--gap));
+  flex-shrink: 0;
+}
+.weekdays span {
+  height: var(--cell);
+  font-size: 9px;
+  line-height: var(--cell);
+  color: var(--text-3);
+}
+.scroller {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  /* 左へスクロールすると過去の週が見られることを、端のフェードで示す */
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 14px);
+  mask-image: linear-gradient(to right, transparent, #000 14px);
+}
+.scroller::-webkit-scrollbar {
+  display: none;
+}
+.grid {
+  display: flex;
+  gap: var(--gap);
+  width: max-content;
+  /* 今日のマスの枠が切れないよう少し余白 */
+  padding: 0 2px 2px;
+}
+.col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+.month {
+  position: relative;
+  height: var(--month-h);
+  font-size: 10px;
+  line-height: var(--month-h);
+  color: var(--text-3);
+  white-space: nowrap;
+  /* ラベルは隣の列にはみ出してよい */
+  width: var(--cell);
+  overflow: visible;
+}
+.cell,
+.cellFuture,
+.legendCell {
+  width: var(--cell);
+  height: var(--cell);
+  border-radius: 3px;
+  padding: 0;
+  border: none;
+}
+.cell {
+  cursor: pointer;
+}
+.cellFuture {
+  visibility: hidden;
+}
+
+/* 濃さ（投稿なし → 多い） */
+.l0 {
+  background: var(--surface-3);
+}
+.l1 {
+  background: rgba(108, 92, 231, 0.28);
+}
+.l2 {
+  background: rgba(108, 92, 231, 0.5);
+}
+.l3 {
+  background: rgba(108, 92, 231, 0.75);
+}
+.l4 {
+  background: var(--accent);
+}
+:root[data-theme='dark'] .l1 {
+  background: rgba(142, 123, 255, 0.3);
+}
+:root[data-theme='dark'] .l2 {
+  background: rgba(142, 123, 255, 0.52);
+}
+:root[data-theme='dark'] .l3 {
+  background: rgba(142, 123, 255, 0.76);
+}
+:root[data-theme='dark'] .l4 {
+  background: #8e7bff;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .l1 {
+    background: rgba(142, 123, 255, 0.3);
+  }
+  :root:not([data-theme='light']) .l2 {
+    background: rgba(142, 123, 255, 0.52);
+  }
+  :root:not([data-theme='light']) .l3 {
+    background: rgba(142, 123, 255, 0.76);
+  }
+  :root:not([data-theme='light']) .l4 {
+    background: #8e7bff;
+  }
+}
+
+.today {
+  box-shadow: 0 0 0 1.5px var(--text-2);
+}
+.selected {
+  box-shadow: 0 0 0 2px var(--flame);
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.detail b {
+  color: var(--text);
+  margin-left: 2px;
+}
+.legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10px;
+  color: var(--text-3);
+}
+.legendCell {
+  --cell: 10px;
+  display: inline-block;
+  border-radius: 2px;
+}
