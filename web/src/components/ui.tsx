@@ -133,3 +133,13 @@ export function Barbadge() {
     </span>
   );
 }
+
+/** 種目の作成者（名前が分からなければ何も出さない） */
+export function CreatorChip({ name }: { name: string | null | undefined }) {
+  if (!name) return null;
+  return (
+    <span className={styles.creatorChip} title={`作成者: ${name}`}>
+      <i className="fa-solid fa-user-pen" /> 作成 {name}
+    </span>
+  );
+}

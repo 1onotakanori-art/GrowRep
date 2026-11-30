@@ -2,6 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { useToast } from '../../context/ToastContext';
+import { useMode } from '../../context/ModeContext';
+import { useFavorites } from '../../hooks/useFavorites';
+import { exerciseCreatorName } from '../../lib/exercise-creator';
+import {
+  loadInsightsData,
+  type InsightsData,
+} from '../../lib/exercise-insights-engine';
 import {
   activeWeeklyKeysOf,
   isRevealUnlockedJST,
@@ -25,7 +32,8 @@ import {
   getUserExerciseRatings,
 } from '../../lib/ratings';
 import type { ExerciseRatingSummary } from '../../lib/types';
-import { EmptyState, Barbadge, StarRating } from '../../components/ui';
+import { EmptyState } from '../../components/ui';
+import ExerciseCard from '../exercises/ExerciseCard';
 import RatingModal from '../exercises/RatingModal';
 import ReviewsModal from '../exercises/ReviewsModal';
 import styles from './ThisWeek.module.css';
@@ -52,6 +60,10 @@ export default function ThisWeek() {
   const { user, userData } = useAuth();
   const { freeExercises, weeklyChallenge, weeklyConfig, usersMap } = useData();
   const { toast } = useToast();
+  const { refreshToken } = useMode();
+  const { favorites, canFavorite, toggle: toggleFavorite } = useFavorites();
+  // 投稿数・週チャレ回数（フリーの種目タブと同じ表示にするため）
+  const [insights, setInsights] = useState<InsightsData | null>(null);
   const [myPrediction, setMyPrediction] = useState<string | null>(null);
   const [savingPred, setSavingPred] = useState(false);
   const [summaries, setSummaries] = useState<Record<string, ExerciseRatingSummary>>({});
@@ -75,6 +87,16 @@ export default function ThisWeek() {
       if (mine) setMyPrediction(mine);
     })();
   }, [weekStartMs, user]);
+
+  useEffect(() => {
+    let alive = true;
+    loadInsightsData()
+      .then((d) => alive && setInsights(d))
+      .catch((e) => console.error('[今週のチャレンジ] 投稿数の読み込み失敗:', e));
+    return () => {
+      alive = false;
+    };
+  }, [refreshToken]);
 
   const activeKeys = useMemo(
     () => activeWeeklyKeysOf(weeklyChallenge),
@@ -168,38 +190,25 @@ export default function ThisWeek() {
           const ex = freeExercises[k];
           if (!ex) return null;
           return (
-            <div key={k} className={styles.exCard}>
-              <div className={styles.exHead}>
-                <span className={styles.exNum}>{i + 1}</span>
-                <span className={styles.exIcon}>
-                  <i className={`fa-solid ${ex.icon || 'fa-dumbbell'}`} />
-                </span>
-                <div className={styles.exBody}>
-                  <span className={styles.exName}>{ex.name}</span>
-                  <StarRating
-                    avg={summaries[k]?.avgRating}
-                    count={summaries[k]?.ratingCount || 0}
-                  />
-                </div>
-                {ex.barbarian && <Barbadge />}
-              </div>
-              {ex.rule && <p className={styles.exRuleFull}>{ex.rule}</p>}
-              <div className={styles.exActions}>
-                <button
-                  className={styles.rateBtn}
-                  onClick={() => setRatingModal(k)}
-                >
-                  <i className="fa-solid fa-star" />{' '}
-                  {myRatings[k] ? '評価を変更' : '評価する'}
-                </button>
-                <button
-                  className={styles.reviewBtn}
-                  onClick={() => setReviewsModal(k)}
-                >
-                  <i className="fa-solid fa-comments" /> レビュー
-                </button>
-              </div>
-            </div>
+            <ExerciseCard
+              key={k}
+              exerciseKey={k}
+              ex={ex}
+              number={i + 1}
+              summary={summaries[k]}
+              creatorName={exerciseCreatorName(ex, usersMap)}
+              stats={
+                insights && {
+                  posts: insights.postStats[k]?.total || 0,
+                  weeklyCount: insights.history[k] || 0,
+                }
+              }
+              favorite={favorites.has(k)}
+              onToggleFavorite={canFavorite ? () => toggleFavorite(k) : undefined}
+              rated={!!myRatings[k]}
+              onRate={() => setRatingModal(k)}
+              onReview={() => setReviewsModal(k)}
+            />
           );
         })}
 

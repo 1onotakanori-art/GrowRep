@@ -18,6 +18,7 @@ import { EmptyState, ExerciseIcon, Barbadge } from '../../components/ui';
 import ExerciseSearchBar from '../../components/ExerciseSearchBar';
 import ExerciseTagsRow from '../../components/ExerciseTagsRow';
 import { favoritesFirst } from '../../lib/favorites';
+import { exerciseCreatorName } from '../../lib/exercise-creator';
 import { useFavorites } from '../../hooks/useFavorites';
 import type { NavKey } from '../../shell/BottomNav';
 import styles from './PostComposer.module.css';
@@ -29,7 +30,7 @@ export default function PostComposer({
 }) {
   const { user } = useAuth();
   const { mode, refresh } = useMode();
-  const { freeExercises, weeklyChallenge, dailyMission } = useData();
+  const { freeExercises, weeklyChallenge, dailyMission, usersMap } = useData();
   const { toast } = useToast();
   const [selected, setSelected] = useState<string | null>(null);
   const [value, setValue] = useState('');
@@ -203,13 +204,12 @@ export default function PostComposer({
             {ex.rule && !open && (
               <p className={styles.rule}>{ex.rule}</p>
             )}
-            {searchable && (
-              <ExerciseTagsRow
-                exerciseKey={key}
-                tags={ex.tags || []}
-                className={styles.tagsRow}
-              />
-            )}
+            <ExerciseTagsRow
+              exerciseKey={key}
+              tags={ex.tags || []}
+              creatorName={exerciseCreatorName(ex, usersMap)}
+              className={styles.tagsRow}
+            />
             {open && (
               <div className={styles.form}>
                 {ex.rule && <p className={styles.ruleOpen}>{ex.rule}</p>}

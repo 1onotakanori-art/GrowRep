@@ -44,6 +44,8 @@ export interface FreeExercise {
   excludeFromWeekly?: boolean;
   excludeFromDaily?: boolean; // デイリーミッションの選出から除外
   createdBy?: string; // 作成者 uid
+  /** 作成時点の作成者名（表示は lib/exercise-creator で最新の名前を優先） */
+  createdByName?: string;
 }
 
 export type FreeExerciseMap = Record<string, FreeExercise>;

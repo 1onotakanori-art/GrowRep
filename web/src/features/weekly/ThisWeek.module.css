@@ -79,7 +79,6 @@
   flex-direction: column;
   gap: 10px;
 }
-.exCard,
 .lockedCard {
   display: flex;
   align-items: center;
@@ -89,16 +88,6 @@
   background: var(--surface);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-sm);
-}
-.exCard {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 0;
-}
-.exHead {
-  display: flex;
-  align-items: center;
-  gap: 12px;
 }
 .lockedCard {
   border-style: dashed;
@@ -116,31 +105,22 @@
   font-size: 13px;
   flex-shrink: 0;
 }
-.exIcon,
 .lockIcon {
   display: grid;
   place-items: center;
   width: 40px;
   height: 40px;
   border-radius: 12px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: 17px;
-  flex-shrink: 0;
-}
-.lockIcon {
   background: var(--surface-3);
   color: var(--text-3);
+  font-size: 17px;
+  flex-shrink: 0;
 }
 .exBody {
   flex: 1;
   display: flex;
   flex-direction: column;
   min-width: 0;
-}
-.exName {
-  font-weight: 700;
-  font-size: 15px;
 }
 .lockName {
   font-weight: 800;
@@ -153,41 +133,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-/* 解禁済み種目のルールは省略せず全文を折り返して表示 */
-.exRuleFull {
-  margin: 10px 0 0;
-  font-size: 13px;
-  color: var(--text-2);
-  line-height: 1.5;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.exActions {
-  display: flex;
-  gap: 8px;
-  margin-top: 12px;
-}
-.rateBtn,
-.reviewBtn {
-  flex: 1;
-  padding: 9px;
-  border-radius: var(--radius-sm);
-  font-size: 13px;
-  font-weight: 700;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-}
-.rateBtn {
-  background: var(--gold-soft);
-  color: color-mix(in srgb, var(--gold) 78%, var(--text));
-}
-.reviewBtn {
-  background: var(--surface-2);
-  color: var(--text-2);
 }
 
 .streakNote {
