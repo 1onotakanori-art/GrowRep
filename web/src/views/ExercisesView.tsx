@@ -6,8 +6,6 @@ import { useToast } from '../context/ToastContext';
 import {
   ViewHeader,
   EmptyState,
-  StarRating,
-  Barbadge,
   Segmented,
   Skeleton,
 } from '../components/ui';
@@ -17,6 +15,8 @@ import ExerciseFormModal, {
 import RatingModal from '../features/exercises/RatingModal';
 import ReviewsModal from '../features/exercises/ReviewsModal';
 import ExerciseDashboard from '../features/exercises/ExerciseDashboard';
+import ExerciseCard from '../features/exercises/ExerciseCard';
+import { exerciseCreatorName } from '../lib/exercise-creator';
 import { addFreeExercise, editFreeExercise } from '../lib/exercises';
 import ArchivePanel from '../features/exercises/ArchivePanel';
 import {
@@ -42,7 +42,6 @@ import {
 } from '../lib/exercise-filter';
 import ExerciseSearchBar from '../components/ExerciseSearchBar';
 import { favoritesFirst } from '../lib/favorites';
-import { sortTagsByCatalog } from '../lib/tag-catalog';
 import { useFavorites } from '../hooks/useFavorites';
 import {
   estimateSelectionProbabilities,
@@ -79,7 +78,6 @@ export default function ExercisesView({
     usersMap,
     reloadExercises,
     dailyMission,
-    tagCatalog,
     addTagsToCatalog,
   } = useData();
   const { favorites, canFavorite, toggle: toggleFavorite } = useFavorites();
@@ -428,123 +426,38 @@ export default function ExercisesView({
             <EmptyState icon="fa-dumbbell" message="種目がありません" />
           ) : (
             <div className={styles.list}>
-              {list.map(([key, ex]) => {
-                const sum = summaries[key];
-                const isMine =
-                  (ex as FreeExercise).createdBy === user?.uid;
-                const inThisWeek = !!insights?.currentWeekKeys.includes(key);
-                const fav = favorites.has(key);
-                return (
-                  <div
-                    key={key}
-                    id={`exercise-${key}`}
-                    className={[
-                      styles.card,
-                      fav && styles.cardFav,
-                      highlightKey === key && styles.cardFocus,
-                    ]
-                      .filter(Boolean)
-                      .join(' ')}
-                  >
-                    <div className={styles.cardHead}>
-                      <span className={styles.icon}>
-                        <i className={`fa-solid ${ex.icon || 'fa-dumbbell'}`} />
-                      </span>
-                      <div className={styles.titleWrap}>
-                        <span className={styles.name}>{ex.name}</span>
-                        <StarRating
-                          avg={sum?.avgRating}
-                          count={sum?.ratingCount || 0}
-                        />
-                      </div>
-                      {ex.barbarian && <Barbadge />}
-                      {canFavorite ? (
-                        <button
-                          className={fav ? styles.favBtnOn : styles.favBtn}
-                          onClick={() => toggleFavorite(key)}
-                          aria-pressed={fav}
-                          aria-label={fav ? 'お気に入りから外す' : 'お気に入りに追加'}
-                          title={fav ? 'お気に入りから外す' : 'お気に入りに追加'}
-                        >
-                          <i className={`fa-${fav ? 'solid' : 'regular'} fa-bookmark`} />
-                        </button>
-                      ) : null}
-                      {isMine && (
-                        <button
-                          className={styles.editBtn}
-                          onClick={() => setFormModal({ mode: 'edit', key })}
-                          aria-label="編集"
-                        >
-                          <i className="fa-solid fa-pen" />
-                        </button>
-                      )}
-                    </div>
-                    {ex.rule && <p className={styles.rule}>{ex.rule}</p>}
-                    {((ex.tags || []).length > 0 ||
-                      ex.excludeFromWeekly ||
-                      ex.excludeFromDaily ||
-                      inThisWeek) && (
-                      <div className={styles.cardTags}>
-                        {inThisWeek && (
-                          <span className={styles.weekChip}>
-                            <i className="fa-solid fa-bolt" /> 今週のチャレンジ
-                          </span>
-                        )}
-                        {sortTagsByCatalog(tagCatalog, ex.tags || []).map((t) => (
-                          <span key={t} className="chip">
-                            {t}
-                          </span>
-                        ))}
-                        {ex.excludeFromWeekly && (
-                          <span className={styles.exclChip}>
-                            <i className="fa-solid fa-calendar-xmark" /> 週間対象外
-                          </span>
-                        )}
-                        {ex.excludeFromDaily && (
-                          <span className={styles.exclChip}>
-                            <i className="fa-solid fa-bullseye" /> デイリー対象外
-                          </span>
-                        )}
-                      </div>
-                    )}
-                    {insights && (
-                      <div className={styles.stats}>
-                        <span title="投稿数">
-                          <i className="fa-solid fa-pen" /> 投稿{' '}
-                          {insights.postStats[key]?.total || 0}
-                        </span>
-                        <span title="週間チャレンジに選ばれた回数">
-                          <i className="fa-solid fa-bolt" /> 週チャレ{' '}
-                          {insights.history[key] || 0}回
-                        </span>
-                        <span title="次の週間チャレンジで選ばれる確率（推定）">
-                          <i className="fa-solid fa-dice" /> 次の選出{' '}
-                          {ex.excludeFromWeekly
-                            ? '対象外'
-                            : estimatesReady
-                              ? formatProb(estimates[key]?.prob || 0)
-                              : '計算中…'}
-                        </span>
-                      </div>
-                    )}
-                    <div className={styles.cardActions}>
-                      <button
-                        className={styles.rateBtn}
-                        onClick={() => setRatingModal(key)}
-                      >
-                        <i className="fa-solid fa-star" />{' '}
-                        {myRatings[key] ? '評価を変更' : '評価する'}
-                      </button>
-                      <button
-                        className={styles.reviewBtn}
-                        onClick={() => setReviewsModal(key)}
-                      >
-                        <i className="fa-solid fa-comments" /> レビュー
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
+              {list.map(([key, ex]) => (
+                <ExerciseCard
+                  key={key}
+                  exerciseKey={key}
+                  ex={ex}
+                  summary={summaries[key]}
+                  creatorName={exerciseCreatorName(ex, usersMap)}
+                  inThisWeek={!!insights?.currentWeekKeys.includes(key)}
+                  stats={
+                    insights && {
+                      posts: insights.postStats[key]?.total || 0,
+                      weeklyCount: insights.history[key] || 0,
+                      nextPick: ex.excludeFromWeekly
+                        ? '対象外'
+                        : estimatesReady
+                          ? formatProb(estimates[key]?.prob || 0)
+                          : '計算中…',
+                    }
+                  }
+                  favorite={favorites.has(key)}
+                  onToggleFavorite={canFavorite ? () => toggleFavorite(key) : undefined}
+                  onEdit={
+                    ex.createdBy === user?.uid
+                      ? () => setFormModal({ mode: 'edit', key })
+                      : undefined
+                  }
+                  rated={!!myRatings[key]}
+                  onRate={() => setRatingModal(key)}
+                  onReview={() => setReviewsModal(key)}
+                  highlight={highlightKey === key}
+                />
+              ))}
             </div>
           )}
         </>
