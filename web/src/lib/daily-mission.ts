@@ -712,6 +712,42 @@ export function pickDailyMissionExercise(
   return pool[idx];
 }
 
+// ---------------------------------------------------------------------
+// 運営が決めたデイリー（特別ウィークなど）
+//
+// settings_free/daily_mission_plan { days: { 'YYYY-MM-DD': 種目キー } } に
+// 管理画面から先の日ぶんを書いておくと、その日は抽選せずその種目になる。
+// 目標回数（ピーク・領域）は通常どおり自動で決まる。
+// ---------------------------------------------------------------------
+
+/** 予定表の生データから「日付キー → 種目キー」だけを取り出す。 */
+export function sanitizeDailyMissionPlan(raw: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!raw || typeof raw !== 'object') return out;
+  Object.entries(raw as Record<string, unknown>).forEach(([dateKey, key]) => {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(dateKey) && typeof key === 'string' && key) {
+      out[dateKey] = key;
+    }
+  });
+  return out;
+}
+
+/**
+ * その日に運営が決めた種目。予定が無い・種目が消えた・バーバリアン
+ * （タイムで競う種目は回数の合計にならない）なら null で、通常の抽選に戻す。
+ */
+export function resolvePlannedDailyKey(
+  plan: Record<string, string>,
+  dateKey: string,
+  freeExercises: FreeExerciseMap,
+): string | null {
+  const key = plan?.[dateKey];
+  if (!key) return null;
+  const ex = freeExercises?.[key];
+  if (!ex || ex.barbarian) return null;
+  return key;
+}
+
 /** 直近履歴の更新（非破壊・先頭が最新）。app.js: pushRecentMissionKeys */
 export function pushRecentMissionKeys(
   recentKeys: string[],

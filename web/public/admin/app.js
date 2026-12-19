@@ -9,6 +9,8 @@ const $ = id => document.getElementById(id);
 let _exercises = {}, _wc = null, _wcConfig = {}, _users = {}, _override = null;
 // settings_free/daily_mission（今日の種目・直近の選出履歴・過去最高回数）
 let _dm = null;
+// settings_free/daily_mission_plan の days（日付キー→種目キー）。運営が先の日ぶんを決めておく
+let _dmPlan = {};
 // settings_free/raid_config の goals（日付キー→目標回数）。未設定の日は既定値
 let _raidGoals = {};
 // settings_free/raid_config の exercises（日付キー→種目キー）。未設定の日は名前から自動解決
@@ -149,7 +151,7 @@ $('refresh-btn').addEventListener('click', () => loadAll());
 async function loadAll() {
     $('loading').classList.remove('hide');
     try {
-        const [exDoc, wcDoc, cfgDoc, legacyOverrideDoc, nextWeekOverrideDoc, raidDoc, dmDoc, mFree, mNorm, mInt, champSnap, histSnap, usrSnap] = await Promise.all([
+        const [exDoc, wcDoc, cfgDoc, legacyOverrideDoc, nextWeekOverrideDoc, raidDoc, dmDoc, dmPlanDoc, mFree, mNorm, mInt, champSnap, histSnap, usrSnap] = await Promise.all([
             db.collection('settings_free').doc('exercises').get(),
             db.collection('settings_free').doc('weekly_challenge').get(),
             db.collection('settings_free').doc('weekly_config').get(),
@@ -157,6 +159,7 @@ async function loadAll() {
             db.collection('settings_free').doc(weeklyOverrideDocId(mondayKeyOfWeekStart(getNextWeekStart()))).get(),
             db.collection('settings_free').doc('raid_config').get(),
             db.collection('settings_free').doc('daily_mission').get(),
+            db.collection('settings_free').doc('daily_mission_plan').get(),
             db.collection('settings_free').doc('multipliers').get(),
             db.collection('settings').doc('multipliers').get(),
             db.collection('settings_interval').doc('multipliers').get(),
@@ -181,6 +184,7 @@ async function loadAll() {
         _raidExercises = raidDoc.exists ? sanitizeRaidExercises(raidDoc.data().exercises) : {};
         _raidMembers = raidDoc.exists ? (raidDoc.data().memberCounts || {}) : {};
         _dm = dmDoc.exists ? dmDoc.data() : null;
+        _dmPlan = dmPlanDoc.exists ? sanitizeDailyPlan(dmPlanDoc.data().days) : {};
         _users = {};
         usrSnap.forEach(d => { _users[d.id] = d.data(); });
 
@@ -358,6 +362,7 @@ function renderDaily() {
     }
     html += '</div>';
     html += renderDailyHistory();
+    html += renderDailyPlan();
     if (isRaidDay) {
         html += '<p class="cfg-hint"><i class="fa-solid fa-circle-info" style="color:var(--info)"></i> 今日はレイド開催日のため、種目はレイドの設定で決まります（上の「夏休みレイド」から変更）</p>';
         el.innerHTML = html;
@@ -451,7 +456,113 @@ async function rerollDaily() {
                 },
                 updatedAt: firebase.firestore.FieldValue.serverTimestamp()
             }, { merge: true });
+            // 今日に予定が入っていると、アプリが予定の種目へ戻してしまうので予定も揃える
+            if (_dmPlan[today]) {
+                await db.collection('settings_free').doc('daily_mission_plan').set({
+                    days: { [today]: picked },
+                    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                }, { merge: true });
+            }
             toast(`${(_exercises[picked] && _exercises[picked].name) || picked} に変更しました`);
+            await loadAll();
+        } catch (e) { console.error(e); toast('エラー: ' + e.message); }
+        finally { $('loading').classList.add('hide'); }
+    });
+}
+
+// ====================================================================
+// 1.3 DAILY PLAN（運営が決めるデイリー：特別ウィークなど）
+// 保存先: settings_free/daily_mission_plan { days: { 'YYYY-MM-DD': 種目キー } }
+// アプリ（web: resolvePlannedDailyKey / app.js）はその日だけ抽選せずこの種目にする。
+// 目標回数（ピーク・領域）はいつもどおり自動。レイド開催日はレイドが優先。
+// 空欄の日は予定を消す＝いつもどおりの抽選。
+// ====================================================================
+
+/** 予定表に出す日数（今日から） */
+const DAILY_PLAN_DAYS = 14;
+
+function sanitizeDailyPlan(raw) {
+    const out = {};
+    if (!raw || typeof raw !== 'object') return out;
+    Object.keys(raw).forEach(k => {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(k) && typeof raw[k] === 'string' && raw[k]) out[k] = raw[k];
+    });
+    return out;
+}
+
+/** 日付キーに n 日足す */
+function addDaysDateKey(dateKey, n) {
+    const [y, m, d] = dateKey.split('-').map(Number);
+    const t = new Date(Date.UTC(y, m - 1, d + n));
+    return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, '0')}-${String(t.getUTCDate()).padStart(2, '0')}`;
+}
+
+/** 予定に選べる種目（バーバリアン以外。デイリー除外の種目も運営なら選べる） */
+function dailyPlanOptions(selected) {
+    return Object.keys(_exercises)
+        .filter(k => _exercises[k] && !_exercises[k].barbarian)
+        .sort((a, b) => (_exercises[a].name || '').localeCompare(_exercises[b].name || '', 'ja'))
+        .map(k => `<option value="${esc(k)}"${k === selected ? ' selected' : ''}>${esc(_exercises[k].name || k)}${_exercises[k].excludeFromDaily ? '（デイリー除外）' : ''}</option>`)
+        .join('');
+}
+
+function renderDailyPlan() {
+    const today = todayDateKeyJST();
+    const raidDays = new Set(RAID_SCHEDULE.map(d => d.dateKey));
+    const planned = Object.keys(_dmPlan).filter(k => k >= today).length;
+    let html = `<div class="info-panel" style="margin-top:8px">
+        <div class="ip-row"><span class="ip-label">運営が決める日</span><span class="ip-val">${planned > 0 ? `${planned}日ぶん設定中` : 'なし（毎日抽選）'}</span></div>`;
+    for (let i = 0; i < DAILY_PLAN_DAYS; i++) {
+        const k = addDaysDateKey(today, i);
+        const label = fmtRaidDate(k) + (i === 0 ? ' 今日' : '');
+        if (raidDays.has(k)) {
+            html += `<div class="ip-row"><span class="ip-label">${esc(label)}</span><span class="ip-val">レイド開催日（レイドの設定が優先）</span></div>`;
+            continue;
+        }
+        html += `<div class="ip-row" style="align-items:center"><span class="ip-label">${esc(label)}</span>
+            <select data-plan-date="${esc(k)}" style="flex:1;padding:4px 6px;border:1.5px solid var(--bdr);border-radius:7px;font-size:12px">
+                <option value="">🎲 抽選（いつもどおり）</option>${dailyPlanOptions(_dmPlan[k])}
+            </select></div>`;
+    }
+    html += `</div>
+    <p class="cfg-hint">特別ウィークなど、運営が種目を決める日に使います。目標回数はいつもどおり自動で決まります。今日を変えた場合はリロードした人から切り替わります。</p>
+    <button class="btn btn-ok" style="width:100%;margin-bottom:10px" onclick="saveDailyPlan()"><i class="fa-solid fa-floppy-disk"></i> デイリーの予定を保存する</button>`;
+    return html;
+}
+
+async function saveDailyPlan() {
+    const today = todayDateKeyJST();
+    const days = {};
+    const lines = [];
+    let changed = 0;
+    document.querySelectorAll('select[data-plan-date]').forEach(sel => {
+        const k = sel.dataset.planDate;
+        const v = sel.value;
+        if ((_dmPlan[k] || '') === v) {
+            if (v) lines.push(`${fmtRaidDate(k)} ${(_exercises[v] && _exercises[v].name) || v}`);
+            return;
+        }
+        changed++;
+        days[k] = v ? v : firebase.firestore.FieldValue.delete();
+        if (v) lines.push(`${fmtRaidDate(k)} ${(_exercises[v] && _exercises[v].name) || v}`);
+    });
+    // 過ぎた日の予定は掃除しておく（アプリは今日の分しか見ない）
+    Object.keys(_dmPlan).filter(k => k < addDaysDateKey(today, -7)).forEach(k => {
+        days[k] = firebase.firestore.FieldValue.delete();
+    });
+    if (changed === 0) { toast('変更はありません'); return; }
+    const msg = lines.length
+        ? `次の日は運営が決めた種目になります。\n${lines.join('\n')}\n\n空欄の日は抽選です。保存しますか？`
+        : 'すべての日を抽選に戻します。保存しますか？';
+    showConfirm('デイリーの予定', msg, async () => {
+        $('loading').classList.remove('hide');
+        try {
+            await db.collection('settings_free').doc('daily_mission_plan').set({
+                days,
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+                updatedBy: (auth.currentUser && auth.currentUser.uid) || null
+            }, { merge: true });
+            toast('デイリーの予定を保存しました');
             await loadAll();
         } catch (e) { console.error(e); toast('エラー: ' + e.message); }
         finally { $('loading').classList.add('hide'); }

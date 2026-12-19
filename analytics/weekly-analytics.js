@@ -911,11 +911,36 @@ function buildNextWeekForecast(ds, exByKey, nameOf) {
  * これにより Cowork は確率予想ではなく「確定したカード」を実況できる。
  * override が無い/無効化済みの場合は null（＝従来どおり確率予想にフォールバック）。
  */
-function buildNextWeekConfirmed(ds, exByKey, nameOf) {
-  const ov = ds.weeklyOverride;
-  if (!ov || ov.invalidated || !Array.isArray(ov.exercises) || ov.exercises.length === 0) {
+/**
+ * 来週ぶんの上書き設定。アプリ（web: planWeeklyOverride）と同じく、
+ * 対象週ごとのドキュメント weekly_override_<月曜キー>（管理画面・特別イベント）を
+ * 最優先し、無ければ select-weekly.js が書く旧単一ドキュメントを使う。
+ * 旧単一ドキュメントは対象週が来週と食い違っていたら使わない（先週ぶんの残りを
+ * 来週の確定カードとして発表しないため）。
+ */
+export function pickNextWeekOverride(ds) {
+  const usable = (o) =>
+    !!o && !o.invalidated && Array.isArray(o.exercises) && o.exercises.length > 0;
+  const curStart = tsMs(ds.weeklyChallenge?.weekStart);
+  const nextStart = curStart === null ? null : curStart + 7 * DAY;
+  if (nextStart !== null) {
+    const perWeek = (ds.weeklyOverrides || {})[
+      `weekly_override_${mondayKeyOfWeekStart(nextStart)}`
+    ];
+    if (usable(perWeek)) return perWeek;
+  }
+  const legacy = ds.weeklyOverride;
+  if (!usable(legacy)) return null;
+  const target = tsMs(legacy.targetWeekStart);
+  if (nextStart !== null && target !== null && Math.abs(target - nextStart) >= 60 * 1000) {
     return null;
   }
+  return legacy;
+}
+
+function buildNextWeekConfirmed(ds, exByKey, nameOf) {
+  const ov = pickNextWeekOverride(ds);
+  if (!ov) return null;
 
   // 全期間ベスト記録（出たら本命を推定）
   const bestByEx = new Map();
@@ -963,8 +988,8 @@ function buildNextWeekConfirmed(ds, exByKey, nameOf) {
     label: ov.label || null,
     exercises,
     note:
-      '日曜17時に確定した来週の3種目（settings_free/weekly_override）。favorite=その種目の全期間ベスト記録保持者（出たら本命）。' +
-      'これは確率予想ではなく確定カードなので「来週はこの3種目で決まり」と断言してよい。',
+      `日曜17時に確定した来週の${exercises.length}種目${ov.label ? `（運営が決めた「${ov.label}」）` : ''}。favorite=その種目の全期間ベスト記録保持者（出たら本命）。` +
+      `これは確率予想ではなく確定カードなので「来週はこの${exercises.length}種目で決まり」と断言してよい。`,
   };
 }
 

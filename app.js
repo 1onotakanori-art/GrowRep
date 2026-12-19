@@ -9793,8 +9793,21 @@ async function getOrCreateDailyMission(exercises, now = new Date(), presetOverri
             peak: resolveDailyPeak(bestValue)
         });
 
+    // 運営が決めた日（settings_free/daily_mission_plan）はその種目にする。
+    // React 版 daily-mission.ts: resolvePlannedDailyKey と同じ判定
+    let plannedKey = null;
+    try {
+        const planSnap = await db.collection('settings_free').doc('daily_mission_plan').get();
+        const days = (planSnap.exists && planSnap.data().days) || {};
+        const k = days[dateKey];
+        if (typeof k === 'string' && exercises[k] && !exercises[k].barbarian) plannedKey = k;
+    } catch (e) {
+        console.warn('[デイリーミッション] 予定表を読めませんでした（抽選で続行）:', e);
+    }
+
     // 当日分が既にあり、その種目が今も存在すればそれを使う
-    if (saved.dateKey === dateKey && saved.exerciseKey && exercises[saved.exerciseKey]) {
+    if (saved.dateKey === dateKey && saved.exerciseKey && exercises[saved.exerciseKey]
+        && (!plannedKey || plannedKey === saved.exerciseKey)) {
         const savedKey = saved.exerciseKey;
         // 今日のこの種目の値だと確認できたときだけキャッシュを使う。
         // 別種目・別日の値や旧バージョンの書き込みは信用せず引き直す
@@ -9816,7 +9829,7 @@ async function getOrCreateDailyMission(exercises, now = new Date(), presetOverri
     }
 
     const recentKeys = Array.isArray(saved.recentKeys) ? saved.recentKeys : [];
-    const exerciseKey = pickDailyMissionExercise(dateKey, exercises, recentKeys);
+    const exerciseKey = plannedKey || pickDailyMissionExercise(dateKey, exercises, recentKeys);
     if (!exerciseKey) return null;
 
     const bestValue = await resolveBest(exerciseKey);

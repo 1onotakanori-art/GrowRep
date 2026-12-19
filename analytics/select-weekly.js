@@ -63,6 +63,12 @@ function upcomingWeekStartUTC(now = new Date()) {
   return new Date(sunday17Jst - JST_OFFSET_MS);
 }
 
+// 対象週の起点（日曜17:00 JST）→ 月曜の日付キー（web: mondayKeyOfWeekStart と同じ）
+function mondayKeyOf(weekStart) {
+  const mon = new Date(weekStart.getTime() + JST_OFFSET_MS + DAY);
+  return `${mon.getUTCFullYear()}-${String(mon.getUTCMonth() + 1).padStart(2, '0')}-${String(mon.getUTCDate()).padStart(2, '0')}`;
+}
+
 // ---- 選出ロジック（app.js から移植） --------------------------------------
 function calcExerciseRatingModifier(summary) {
   if (!summary || (summary.ratingCount || 0) < 3) return 1.0;
@@ -269,9 +275,24 @@ async function main() {
     };
   });
 
+  const targetWeekStart = upcomingWeekStartUTC();
+
+  // 運営（管理画面）や承認済みの特別イベントが対象週の種目を決めていれば選出しない。
+  // アプリは週ごとのドキュメント weekly_override_<月曜キー> を最優先で使うので、
+  // ここで旧単一ドキュメントに書いても使われず、週報の確定カードを紛らわしくするだけ。
+  const perWeekId = `weekly_override_${mondayKeyOf(targetWeekStart)}`;
+  const perWeekDoc = await db.collection('settings_free').doc(perWeekId).get();
+  const perWeek = perWeekDoc.exists ? perWeekDoc.data() : null;
+  if (perWeek && !perWeek.invalidated && Array.isArray(perWeek.exercises) && perWeek.exercises.length > 0) {
+    console.log('\n[選出] 対象週の種目は運営が決めています。自動選出はしません。');
+    console.log(`  ${perWeekId}（${perWeek.label || 'ラベルなし'}）`);
+    perWeek.exercises.forEach((k, i) => console.log(`  ${i + 1}. ${exercises[k]?.name || k}`));
+    console.log('');
+    process.exit(0);
+  }
+
   const ctx = { exercises, history, creatorHistory, exerciseRatings, creatorData };
   const selected = selectWithBarbarianSlot(ctx, weightExponent, selectOptions);
-  const targetWeekStart = upcomingWeekStartUTC();
 
   const dn = ['日', '月', '火', '水', '木', '金', '土'];
   const tJst = new Date(targetWeekStart.getTime() + JST_OFFSET_MS);

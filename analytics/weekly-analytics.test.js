@@ -100,3 +100,49 @@ test('月間ダービーは最終週の金曜が終わったら確定（最終�
   assert.equal(prev.monthlyDerby.monthOver, false);
   assert.equal(prev.monthlyDerby.champion, null);
 });
+
+// ---- 来週の確定カード（運営が決めた週を優先する） -------------------------------
+import { pickNextWeekOverride } from './weekly-analytics.js';
+
+const nextWeekDs = ({ weeklyOverride = null, weeklyOverrides = {} }) => ({
+  // 今週 = 12/13(日)17時〜。来週 = 12/20(日)17時〜（月曜キー 2026-12-21）
+  weeklyChallenge: { weekStart: weekStart('2026-12-13'), exercises: ['a'] },
+  weeklyOverride,
+  weeklyOverrides,
+});
+
+test('来週の確定カードは、運営が決めた週ごとの上書き設定を自動選出より優先する', () => {
+  const ov = pickNextWeekOverride(
+    nextWeekDs({
+      weeklyOverride: { exercises: ['b'], targetWeekStart: weekStart('2026-12-20'), generatedBy: 'select-weekly.js' },
+      weeklyOverrides: {
+        'weekly_override_2026-12-21': { exercises: ['a', 'b'], label: '特別ウィーク', source: 'admin' },
+      },
+    }),
+  );
+  assert.deepEqual(ov.exercises, ['a', 'b']);
+  assert.equal(ov.label, '特別ウィーク');
+});
+
+test('週ごとの設定が無ければ、来週を狙った自動選出を使う', () => {
+  const ov = pickNextWeekOverride(
+    nextWeekDs({ weeklyOverride: { exercises: ['b'], targetWeekStart: weekStart('2026-12-20') } }),
+  );
+  assert.deepEqual(ov.exercises, ['b']);
+});
+
+test('先週ぶんの自動選出が残っていても、来週の確定カードにしない', () => {
+  const ov = pickNextWeekOverride(
+    nextWeekDs({ weeklyOverride: { exercises: ['b'], targetWeekStart: weekStart('2026-12-13') } }),
+  );
+  assert.equal(ov, null);
+});
+
+test('無効化された週ごとの設定は使わない', () => {
+  const ov = pickNextWeekOverride(
+    nextWeekDs({
+      weeklyOverrides: { 'weekly_override_2026-12-21': { exercises: ['a'], invalidated: true } },
+    }),
+  );
+  assert.equal(ov, null);
+});

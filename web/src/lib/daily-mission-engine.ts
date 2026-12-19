@@ -32,6 +32,8 @@ import {
   dailyZonePastDateKeys,
   pickDailyMissionExercise,
   pushRecentMissionKeys,
+  resolvePlannedDailyKey,
+  sanitizeDailyMissionPlan,
   isDailyHistoryUpToDate,
   readCachedBestValue,
   resolveDailyPeak,
@@ -74,6 +76,8 @@ import type { FreeExerciseMap, Post, UserData } from './types';
 
 const SETTINGS = 'settings_free';
 const MISSION_DOC = 'daily_mission';
+/** 運営が先の日ぶんを決めておくデイリーの予定表（管理画面から書く）。 */
+const MISSION_PLAN_DOC = 'daily_mission_plan';
 const POSTS = 'posts_free';
 
 interface MissionDoc {
@@ -161,6 +165,21 @@ export async function getRaidOverrides(): Promise<RaidOverrides> {
   } catch (e) {
     console.warn('[レイド] 管理画面の設定を読めませんでした（既定で続行）:', e);
     return { goals: {}, exercises: {}, memberCounts: {} };
+  }
+}
+
+/**
+ * 運営が決めたデイリーの予定表（日付キー → 種目キー）。
+ * 読めなければ空（＝いつもどおりの抽選）で続ける。
+ */
+export async function getDailyMissionPlan(): Promise<Record<string, string>> {
+  try {
+    const snap = await getDoc(doc(db, SETTINGS, MISSION_PLAN_DOC));
+    if (!snap.exists()) return {};
+    return sanitizeDailyMissionPlan((snap.data() as { days?: unknown }).days);
+  } catch (e) {
+    console.warn('[デイリーミッション] 予定表を読めませんでした（抽選で続行）:', e);
+    return {};
   }
 }
 
@@ -358,11 +377,20 @@ export async function getOrCreateDailyMission(
           peak: resolveDailyPeak(bestValue),
         };
 
+  // 運営が決めた日はその種目にする。旧版（app.js）が先に抽選で書いていても、
+  // 食い違っていればここで予定どおりに書き直す
+  const plannedKey = resolvePlannedDailyKey(
+    await getDailyMissionPlan(),
+    dateKey,
+    freeExercises,
+  );
+
   // 当日分が既にあり、その種目が今も存在すればそれを使う
   if (
     saved.dateKey === dateKey &&
     saved.exerciseKey &&
-    freeExercises[saved.exerciseKey]
+    freeExercises[saved.exerciseKey] &&
+    (!plannedKey || plannedKey === saved.exerciseKey)
   ) {
     const savedKey = saved.exerciseKey;
     // 今日のこの種目の値だと確認できたときだけキャッシュを使う。
@@ -399,11 +427,8 @@ export async function getOrCreateDailyMission(
   }
 
   const recentKeys = Array.isArray(saved.recentKeys) ? saved.recentKeys : [];
-  const exerciseKey = pickDailyMissionExercise(
-    dateKey,
-    freeExercises,
-    recentKeys,
-  );
+  const exerciseKey =
+    plannedKey || pickDailyMissionExercise(dateKey, freeExercises, recentKeys);
   if (!exerciseKey) return null;
 
   const bestValue = await resolveBest(exerciseKey);
