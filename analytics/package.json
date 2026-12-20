@@ -12,10 +12,12 @@
     "announce": "node select-weekly.js && node export-firestore.js && node build-digest.js && (node collect-suggestions.js || echo [suggestions] 回収に失敗しました（announce は続行）)",
     "publish": "node publish-report.js",
     "suggestions": "node collect-suggestions.js",
-    "test": "node --test"
+    "test": "node --test",
+    "year": "node year-summary.js && node year-card.js"
   },
   "dependencies": {
     "firebase-admin": "^13.0.0",
-    "marked": "^14.1.2"
+    "marked": "^14.1.2",
+    "@resvg/resvg-js": "^2.6.2"
   }
 }
