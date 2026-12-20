@@ -143,6 +143,13 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // year_summaries コレクション（年間の振り返り: 1人1枚カードの元データ）
+    // weekly_reports と同じく、ローカルPCの admin SDK（analytics/publish-year.js）からのみ配信。
+    match /year_summaries/{year} {
+      allow read: if request.auth != null;
+      allow write: if false;
+    }
+
     // weekly_champions コレクション（歴代チャンプ記録）
     match /weekly_champions/{docId} {
       allow read: if request.auth != null;

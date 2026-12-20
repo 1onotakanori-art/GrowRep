@@ -1,9 +1,11 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
 import { useMode } from '../context/ModeContext';
 import { useScores } from '../hooks/useScores';
 import { useWeeklyReportUnseen } from '../hooks/useWeeklyReportUnseen';
+import { hasYearSummary } from '../lib/year-summary-engine';
+import { YEAR_SUMMARY_FEATURED_YEAR } from '../lib/year-summary';
 import { rankUsers } from '../lib/scoring';
 import { activeWeeklyKeysOf } from '../lib/time-jst';
 import { formatDailyCount, guessExerciseUnit } from '../lib/daily-mission';
@@ -28,6 +30,15 @@ export default function HomeView({
   const { freeExercises, weeklyChallenge, dailyMission } = useData();
   const { records, loading } = useScores();
   const weeklyUnseen = useWeeklyReportUnseen();
+  // 年間の振り返りが配信されていればリンクを出す
+  const [yearReady, setYearReady] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    hasYearSummary(YEAR_SUMMARY_FEATURED_YEAR).then((ok) => alive && setYearReady(ok));
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const name = userData?.userName || (isGuest ? 'ゲスト' : 'ユーザー');
 
@@ -70,6 +81,17 @@ export default function HomeView({
             <span>先週の結果・週報・ユーザー別カルテ</span>
           </span>
           <span className={styles.weeklyBannerNew}>NEW</span>
+          <i className="fa-solid fa-chevron-right" />
+        </button>
+      )}
+
+      {yearReady && (
+        <button className={styles.yearLink} onClick={() => onNavigate('year')}>
+          <i className="fa-solid fa-calendar-check" />
+          <span className={styles.weeklyBannerText}>
+            <strong>{YEAR_SUMMARY_FEATURED_YEAR}年の振り返り</strong>
+            <span>投稿・得意な部位・自己ベスト更新を1枚のカードに</span>
+          </span>
           <i className="fa-solid fa-chevron-right" />
         </button>
       )}
