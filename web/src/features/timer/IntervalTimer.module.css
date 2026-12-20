@@ -13,10 +13,10 @@
   min-height: calc(100dvh - var(--header-h));
 }
 
-/* --- モード切替（インターバル / BPM） --- */
+/* --- モード切替（ノーマル / インターバル / BPM） --- */
 .modeToggle {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 4px;
   padding: 4px;
   border-radius: var(--radius);
@@ -28,10 +28,10 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
-  padding: 10px 8px;
+  gap: 5px;
+  padding: 10px 4px;
   border-radius: 12px;
-  font-size: 14px;
+  font-size: clamp(12px, 3.5vw, 14px);
   font-weight: 800;
   color: var(--text-2);
   white-space: nowrap;
@@ -351,4 +351,48 @@
   .beatDots span.dotOn {
     transform: none;
   }
+}
+
+/* --- インターバル（トレーニング／レスト） --- */
+.workRestFields {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.workRestFields .settingRow {
+  padding-block: 6px;
+}
+.settingRow input:disabled {
+  opacity: 0.55;
+}
+.modeToggle button:disabled {
+  opacity: 0.4;
+}
+.segmentLabel {
+  display: inline-block;
+  padding: 4px 16px;
+  border-radius: 999px;
+  font-size: clamp(14px, 4.2vw, 20px);
+  font-weight: 900;
+  letter-spacing: 3px;
+  color: #fff;
+}
+.segmentWork {
+  background: var(--flame);
+}
+.segmentRest {
+  background: var(--info);
+}
+.workNum {
+  color: var(--flame);
+}
+.restNum {
+  color: var(--info);
+}
+.workRestDone {
+  font-size: clamp(2rem, 11vw, 4.5rem);
+  font-weight: 900;
+  color: var(--accent);
+  transition: transform 0.12s ease;
 }

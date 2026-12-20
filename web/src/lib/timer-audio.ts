@@ -7,7 +7,23 @@
 //
 // 📝 BPMモード（mode: 'bpm'）は web 版だけの追加機能で app.js には無い。
 //    インターバルモード側の音・タイミングには一切手を入れていない。
+// 📝 画面上の呼び名: mode 'interval' =「ノーマル」（N秒ごとに1回）、
+//    mode 'workrest' =「インターバル」（トレーニング／レストを自動で進める。
+//    web 版のみ。区間と音のタイミングは work-rest.ts）。
+//    'interval' の名前は保存済みの設定（localStorage）との互換のため変えていない。
 // =====================================================================
+import {
+  DEFAULT_WORK_REST,
+  WORK_REST_TONES,
+  normalizeWorkRest,
+  prepSoundForStep,
+  workRestEvents,
+  workRestStateAt,
+  type WorkRestConfig,
+  type WorkRestEvent,
+  type WorkRestSound,
+  type WorkRestState,
+} from './work-rest';
 
 /**
  * 準備フェーズの刻み数。app.js: preparationCountdown = 10
@@ -104,8 +120,12 @@ export function countAtElapsed(
 
 // --- BPMモード（web 版のみ） ------------------------------------------
 
-/** タイマーの動作モード。'interval' = 秒指定、'bpm' = テンポ指定 */
-export type TimerMode = 'interval' | 'bpm';
+/**
+ * タイマーの動作モード。
+ * 'interval' = 秒指定（画面では「ノーマル」）、'bpm' = テンポ指定、
+ * 'workrest' = トレーニング／レストの自動進行（画面では「インターバル」）
+ */
+export type TimerMode = 'interval' | 'bpm' | 'workrest';
 
 /** タイマーの設定。start() / setConfig() に渡す */
 export interface TimerConfig {
@@ -114,6 +134,8 @@ export interface TimerConfig {
   intervalSeconds: number;
   /** mode === 'bpm' のときのテンポ */
   bpm: number;
+  /** mode === 'workrest' のときのトレーニング秒・レスト秒・セット数 */
+  workRest?: WorkRestConfig;
 }
 
 export const INTERVAL_MIN = 1;
@@ -126,11 +148,34 @@ export function clampIntervalSeconds(sec: number): number {
 
 /** 設定を正規化する（範囲外・NaN を丸める） */
 export function normalizeConfig(config: TimerConfig): TimerConfig {
-  return {
-    mode: config.mode === 'bpm' ? 'bpm' : 'interval',
+  const mode: TimerMode =
+    config.mode === 'bpm' || config.mode === 'workrest' ? config.mode : 'interval';
+  const out: TimerConfig = {
+    mode,
     intervalSeconds: clampIntervalSeconds(config.intervalSeconds),
     bpm: clampBpm(config.bpm),
   };
+  if (mode === 'workrest' || config.workRest) {
+    out.workRest = normalizeWorkRest(config.workRest);
+  }
+  return out;
+}
+
+/** 2つの設定が同じか（インターバルの秒数・セット数まで比べる） */
+function sameConfig(a: TimerConfig, b: TimerConfig): boolean {
+  const wa = a.workRest;
+  const wb = b.workRest;
+  return (
+    a.mode === b.mode &&
+    a.intervalSeconds === b.intervalSeconds &&
+    a.bpm === b.bpm &&
+    (wa === wb ||
+      (!!wa &&
+        !!wb &&
+        wa.workSeconds === wb.workSeconds &&
+        wa.restSeconds === wb.restSeconds &&
+        wa.sets === wb.sets))
+  );
 }
 
 export const BPM_MIN = 30;
@@ -285,7 +330,8 @@ export function envelopeFor(kind: SoundKind): {
 // タイマーエンジン（React 非依存）
 // ---------------------------------------------------------------------
 
-export type TimerPhase = 'idle' | 'prep' | 'running';
+/** done = インターバルモードで最後のセットまで終わった（もう一度スタートできる） */
+export type TimerPhase = 'idle' | 'prep' | 'running' | 'done';
 
 export interface TimerSnapshot {
   phase: TimerPhase;
@@ -304,6 +350,8 @@ export interface TimerSnapshot {
   prepCountdown: number;
   /** ビープと同時に立つ視覚フィードバック用フラグ */
   beatAt: number;
+  /** インターバルモードの今の区間（それ以外のモード・準備中は null） */
+  workRest: WorkRestState | null;
 }
 
 type Listener = (s: TimerSnapshot) => void;
@@ -346,6 +394,11 @@ export class IntervalTimerEngine {
   private count = 0;
   private beatAt = 0;
 
+  /** インターバルモード: 今の区間と、鳴らす音の一覧・次に予約する位置 */
+  private workRestState: WorkRestState | null = null;
+  private workRestEventList: WorkRestEvent[] = [];
+  private nextWorkRestEvent = 0;
+
   private audioTimeOffset = 0;
   /** 次にスケジュールするメインフェーズの刻み番号（0 起点） */
   private nextScheduledStep = 0;
@@ -382,6 +435,7 @@ export class IntervalTimerEngine {
       gridElapsedMs: this.gridElapsedMs,
       prepCountdown: this.prepCountdown,
       beatAt: this.beatAt,
+      workRest: this.workRestState,
     };
   }
 
@@ -392,10 +446,13 @@ export class IntervalTimerEngine {
    */
   setConfig(next: TimerConfig) {
     const normalized = normalizeConfig(next);
+    if (sameConfig(normalized, this.config)) return;
+    // インターバルモードは区間の並びが最初に決まるので、動いている間は
+    // 設定もモードも変えない（画面側でも操作できなくしている）
+    const active = this.phase === 'prep' || this.phase === 'running';
     if (
-      normalized.mode === this.config.mode &&
-      normalized.intervalSeconds === this.config.intervalSeconds &&
-      normalized.bpm === this.config.bpm
+      active &&
+      (normalized.mode === 'workrest' || this.config.mode === 'workrest')
     ) {
       return;
     }
@@ -416,7 +473,7 @@ export class IntervalTimerEngine {
 
     this.config = normalized;
 
-    if (this.phase !== 'idle') {
+    if (active) {
       // 旧テンポで先読み済みの音を取り消してから貼り直す
       this.cancelScheduledNodes();
       this.calibrate();
@@ -431,6 +488,13 @@ export class IntervalTimerEngine {
     this.elapsedMs = Math.max(0, now - this.timerStartTime);
     this.elapsedSeconds = Math.floor(this.elapsedMs / 1000);
     this.gridElapsedMs = Math.max(0, now - this.gridStartTime);
+    if (this.config.mode === 'workrest' && this.config.workRest) {
+      const state = workRestStateAt(this.elapsedMs, this.config.workRest);
+      this.workRestState = state;
+      this.count = state.set;
+      if (state.segment === 'done') this.finish();
+      return;
+    }
     this.count =
       this.countBase +
       Math.floor(this.gridElapsedMs / (countStepSeconds(this.config) * 1000));
@@ -546,6 +610,48 @@ export class IntervalTimerEngine {
     this.beatTimeouts = [];
   }
 
+  /**
+   * インターバルモードの合図（2〜3音の組み合わせ）。web 版のみ。
+   * 各音は既存の音と同じく、開始音量から 1/50 へ指数で減衰させる。
+   */
+  private scheduleTone(kind: WorkRestSound, when?: number) {
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== 'running') return;
+    try {
+      const now = ctx.currentTime;
+      const base = when !== undefined && when > now ? when : now;
+      for (const part of WORK_REST_TONES[kind]) {
+        const startTime = base + part.offset;
+        const vol = getComputedVolume(part.volume);
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.frequency.value = part.frequency;
+        osc.type = part.type;
+        gain.gain.setValueAtTime(Math.max(0.001, vol), startTime);
+        gain.gain.exponentialRampToValueAtTime(
+          Math.max(0.001, vol / DECAY_DIVISOR),
+          startTime + part.duration,
+        );
+        osc.start(startTime);
+        osc.stop(startTime + part.duration);
+        this.scheduledNodes.push(osc);
+      }
+      if (kind !== 'restCountdown') {
+        const delay = Math.max(0, (base - now) * 1000);
+        this.beatTimeouts.push(
+          window.setTimeout(() => {
+            this.beatAt = Date.now();
+            this.emit();
+          }, delay),
+        );
+      }
+    } catch (e) {
+      console.error('[タイマー] 合図のスケジュールに失敗:', e);
+    }
+  }
+
   /** app.js: scheduleUpcomingAudio */
   private scheduleUpcoming() {
     const ctx = this.ctx;
@@ -573,13 +679,35 @@ export class IntervalTimerEngine {
         const audioTime = this.wallMsToAudioTime(wallMs);
         if (audioTime > lookAheadUntil) break;
         if (audioTime >= nowAudio - 0.3) {
-          this.scheduleOscillator(
-            'countdown',
-            Math.max(audioTime, nowAudio),
-            duration,
-          );
+          const at = Math.max(audioTime, nowAudio);
+          if (
+            this.config.mode === 'workrest' &&
+            prepSoundForStep(this.nextScheduledPrepStep, this.prepBase) ===
+              'restCountdown'
+          ) {
+            this.scheduleTone('restCountdown', at);
+          } else {
+            this.scheduleOscillator('countdown', at, duration);
+          }
         }
         this.nextScheduledPrepStep++;
+      }
+    } else if (
+      this.phase === 'running' &&
+      this.config.mode === 'workrest' &&
+      this.timerStartTime !== null
+    ) {
+      // 区間の切り替わりは最初に決めた一覧どおりに予約する
+      while (this.nextWorkRestEvent < this.workRestEventList.length) {
+        const ev = this.workRestEventList[this.nextWorkRestEvent];
+        const audioTime = this.wallMsToAudioTime(
+          this.timerStartTime + ev.at * 1000,
+        );
+        if (audioTime > lookAheadUntil) break;
+        if (audioTime >= nowAudio - 0.3) {
+          this.scheduleTone(ev.kind, Math.max(audioTime, nowAudio));
+        }
+        this.nextWorkRestEvent++;
       }
     } else if (this.phase === 'running' && this.gridStartTime !== null) {
       const stepMs = scheduleStepSeconds(this.config) * 1000;
@@ -659,7 +787,7 @@ export class IntervalTimerEngine {
   /** app.js: visibilitychange ハンドラ */
   private handleVisibilityChange() {
     if (document.visibilityState !== 'visible') return;
-    const running = this.phase !== 'idle';
+    const running = this.phase === 'prep' || this.phase === 'running';
 
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx
@@ -693,8 +821,14 @@ export class IntervalTimerEngine {
 
   /** app.js: startTimer */
   async start(config: TimerConfig) {
-    if (this.phase !== 'idle') return;
+    if (this.phase !== 'idle' && this.phase !== 'done') return;
     this.config = normalizeConfig(config);
+    this.workRestState = null;
+    this.workRestEventList =
+      this.config.mode === 'workrest'
+        ? workRestEvents(this.config.workRest ?? DEFAULT_WORK_REST)
+        : [];
+    this.nextWorkRestEvent = 0;
 
     const ctx = this.initAudio();
     if (ctx && ctx.state === 'suspended') {
@@ -753,7 +887,11 @@ export class IntervalTimerEngine {
         this.calibrate();
         this.nextScheduledStep = 0;
 
-        if (this.ctx && this.ctx.state === 'running') {
+        if (this.config.mode === 'workrest') {
+          // 開始の合図は区間の一覧（0秒の workStart）から予約される
+          this.nextWorkRestEvent = 0;
+          this.updateElapsed(Date.now());
+        } else if (this.ctx && this.ctx.state === 'running') {
           const firstBeep = this.wallMsToAudioTime(this.timerStartTime);
           this.scheduleOscillator(
             'beep',
@@ -766,6 +904,7 @@ export class IntervalTimerEngine {
     } else if (this.phase === 'running') {
       this.updateElapsed(Date.now());
     }
+    if (this.phase === 'done') return; // finish() で止めて通知済み
 
     this.calibrate();
     this.scheduleUpcoming();
@@ -774,15 +913,36 @@ export class IntervalTimerEngine {
 
   /** app.js: timerUILoop */
   private uiLoop() {
-    if (this.phase === 'idle') return;
+    if (this.phase !== 'prep' && this.phase !== 'running') return;
 
     if (this.phase === 'prep') {
       this.updatePrep(Date.now());
     } else if (this.phase === 'running') {
       this.updateElapsed(Date.now());
     }
+    // updateElapsed の中で finish() が呼ばれていれば、止めて通知済み
+    if ((this.phase as TimerPhase) === 'done') return;
     this.emit();
     this.rafId = requestAnimationFrame(() => this.uiLoop());
+  }
+
+  /**
+   * インターバルモードで最後のセットが終わったとき。stop() と違って
+   * 予約済みの音は止めない（ちょうど鳴り始めた終了の合図を切らないため）。
+   */
+  private finish() {
+    if (this.pollId !== null) {
+      clearInterval(this.pollId);
+      this.pollId = null;
+    }
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    this.phase = 'done';
+    this.stopKeepAlive();
+    this.releaseWakeLock();
+    this.emit();
   }
 
   /** app.js: stopTimer */
@@ -824,6 +984,8 @@ export class IntervalTimerEngine {
     this.gridStartTime = null;
     this.nextScheduledStep = 0;
     this.nextScheduledPrepStep = 0;
+    this.workRestState = null;
+    this.nextWorkRestEvent = 0;
     this.emit();
     await this.playTestSound();
   }
