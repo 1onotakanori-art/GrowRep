@@ -162,6 +162,36 @@ function dailyClears(ds, ctx, year) {
   return byName;
 }
 
+/**
+ * 自己ベスト更新の回数。posts は1人分。種目ごとに時刻順で見て、
+ * それまでのベストを超えた投稿を1回と数える（バーバリアンは短いほど良い）。
+ * top: 更新回数の多い種目（同数なら最初→最後の伸びが大きい順）上位3つ
+ */
+export function personalBests(posts, exByKey) {
+  const byEx = new Map();
+  for (const p of posts.slice().sort((a, b) => a.t - b.t)) {
+    if (!(p.value > 0)) continue;
+    const ex = exByKey.get(p.exerciseKey);
+    const bar = !!ex?.barbarian;
+    const e = byEx.get(p.exerciseKey);
+    if (!e) {
+      byEx.set(p.exerciseKey, { name: ex?.name || p.exerciseKey, unit: unitOf(ex?.name), bar, count: 0, from: p.value, to: p.value });
+      continue;
+    }
+    if (bar ? p.value < e.to : p.value > e.to) {
+      e.count += 1;
+      e.to = p.value;
+    }
+  }
+  const list = [...byEx.values()].filter((e) => e.count > 0);
+  const gain = (e) => (e.bar ? (e.from - e.to) / e.from : (e.to - e.from) / e.from);
+  const top = list
+    .sort((a, b) => b.count - a.count || gain(b) - gain(a))
+    .slice(0, 3)
+    .map(({ name, unit, count, from, to }) => ({ name, unit, count, from, to }));
+  return { total: list.reduce((s, e) => s + e.count, 0), top };
+}
+
 export function buildYearSummary(ds, { year = 2026 } = {}) {
   const yearStr = String(year);
   const exByKey = new Map((ds.exercises || []).map((e) => [e.key, e]));
@@ -169,23 +199,33 @@ export function buildYearSummary(ds, { year = 2026 } = {}) {
   const nameOf = (uid) => ds.users.find((u) => u.uid === uid)?.userName || uid || '不明';
   const memberUids = new Set(users.map((u) => u.uid));
 
-  const posts = (ds.posts || [])
+  const allPosts = (ds.posts || [])
     .map((p) => ({ ...p, t: tsMs(p.timestamp), value: Number(p.value) || 0 }))
     .filter((p) => p.uid && p.t !== null)
     .map((p) => ({ ...p, dateKey: dateKeyJST(p.t) }))
     .filter((p) => p.dateKey.startsWith(yearStr));
+  // 夏のレイド期間中のレイド種目への投稿は、1日に何十回も積み上げる特別な投稿なので
+  // 投稿数・種目・自己ベスト・レーダーからは外す（活動した日・連続・レイドの貢献には数える）
+  const isRaidPost = (p) =>
+    p.dateKey >= RAID_START_DATE_KEY &&
+    p.dateKey <= RAID_END_DATE_KEY &&
+    (exByKey.get(p.exerciseKey)?.tags || []).includes('レイド');
+  const posts = allPosts.filter((p) => !isRaidPost(p));
 
   // ---- メンバー間の順位づけに使う値 ----
   const postCount = {};
   const activeDays = {};
   const streak = {};
   const likesReceived = {};
+  const prCount = {};
   for (const uid of memberUids) {
     const mine = posts.filter((p) => p.uid === uid);
+    const mineAll = allPosts.filter((p) => p.uid === uid);
     postCount[uid] = mine.length;
-    activeDays[uid] = new Set(mine.map((p) => p.dateKey)).size;
-    streak[uid] = longestStreak(mine.map((p) => p.dateKey));
+    activeDays[uid] = new Set(mineAll.map((p) => p.dateKey)).size;
+    streak[uid] = longestStreak(mineAll.map((p) => p.dateKey));
     likesReceived[uid] = mine.reduce((s, p) => s + (p.likes?.length || 0), 0);
+    prCount[uid] = personalBests(mine, exByKey).total;
   }
 
   // ---- 週間チャレンジ（確定週のチャンプ） ----
@@ -247,7 +287,7 @@ export function buildYearSummary(ds, { year = 2026 } = {}) {
   let raidTeam = 0;
   for (let k = RAID_START_DATE_KEY; k <= RAID_END_DATE_KEY; k = shiftKey(k, 1)) {
     const key = history[k]?.exerciseKey || history[k]?.raidExerciseKey || null;
-    for (const p of posts) {
+    for (const p of allPosts) {
       if (p.dateKey !== k) continue;
       if (key && p.exerciseKey !== key) continue;
       raidTotals[p.uid] = (raidTotals[p.uid] || 0) + p.value;
@@ -266,6 +306,29 @@ export function buildYearSummary(ds, { year = 2026 } = {}) {
   for (const list of Object.values(ds.ratingDetail || {})) {
     for (const r of list) ratingsGiven[r.uid] = (ratingsGiven[r.uid] || 0) + 1;
   }
+
+  // ---- レーダーの偏差値化（本人指定 2026-12-21） ----
+  // 自分の部位の平均を 50 とし、ばらつきの物差しはメンバー共通（全員の「自分の平均からのずれ」の標準偏差）。
+  // 差の小さい人は控えめに、大きい人ははっきり出る。比べる軸が2つ未満の人はずれを測れないので null。
+  const rawRadar = new Map(users.map((u) => [u.uid, radarOf(u.uid)]));
+  const devs = [];
+  for (const list of rawRadar.values()) {
+    const v = list.map((r) => r.score).filter((x) => x !== null);
+    if (v.length < 2) continue;
+    const mu = v.reduce((a, b) => a + b, 0) / v.length;
+    for (const x of v) devs.push(x - mu);
+  }
+  const radarSd = devs.length ? Math.sqrt(devs.reduce((a, d) => a + d * d, 0) / devs.length) : 0;
+  const radarFor = (uid) => {
+    const list = rawRadar.get(uid);
+    const v = list.map((r) => r.score).filter((x) => x !== null);
+    const mu = v.length >= 2 ? v.reduce((a, b) => a + b, 0) / v.length : null;
+    return list.map(({ score, ...r }) => ({
+      ...r,
+      raw: score,
+      score: score === null || mu === null ? null : radarSd > 0 ? Math.round(50 + (10 * (score - mu)) / radarSd) : 50,
+    }));
+  };
 
   const members = users.map((u) => {
     const uid = u.uid;
@@ -300,19 +363,8 @@ export function buildYearSummary(ds, { year = 2026 } = {}) {
     const exList = [...byEx.values()];
     const topExercise = exList.sort((a, b) => b.posts - a.posts || b.total - a.total)[0] || null;
 
-    // 伸び：3投稿以上で、初回より良くなった種目（伸び率順に上位3つ）
-    const growth = exList
-      .filter((e) => e.posts >= 3 && e.first > 0)
-      .map((e) => ({
-        name: e.name,
-        unit: e.unit,
-        from: e.first,
-        to: e.best,
-        pct: Math.round((e.barbarian ? (e.first - e.best) / e.first : (e.best - e.first) / e.first) * 100),
-      }))
-      .filter((g) => g.pct > 0)
-      .sort((a, b) => b.pct - a.pct)
-      .slice(0, 3);
+    // 自己ベスト更新：種目ごとに、それまでの自分のベストを超えた回数（初回の投稿は数えない）
+    const pb = personalBests(mine, exByKey);
 
     const likesGiven = posts.filter((p) => p.uid !== uid && p.likes?.includes(uid)).length;
     const commentsGiven = posts.reduce((s, p) => s + (p.comments || []).filter((c) => c.uid === uid && p.uid !== uid).length, 0);
@@ -347,9 +399,13 @@ export function buildYearSummary(ds, { year = 2026 } = {}) {
           total: topExercise.total,
           best: topExercise.best,
         },
-        growth,
+        personalBests: {
+          total: pb.total,
+          rank: rankOf(prCount, uid),
+          top: pb.top,
+        },
       },
-      radar: radarOf(uid),
+      radar: radarFor(uid),
       weekly: {
         monthlyChamps: derbyChamps.byUid[uid] || 0,
         monthsDecided: derbyChamps.months.length,
@@ -390,13 +446,17 @@ export function buildYearSummary(ds, { year = 2026 } = {}) {
       exportedAt: ds.meta?.exportedAt || null,
       members: members.length,
       monthlyChampions: derbyChamps.months,
+      radarSd: Math.round(radarSd * 10) / 10,
       notes: [
         'posts は posts_free（フリー＋週間チャレンジ）。ドロップセット（posts_dropset）は含まない',
         'デイリーは 7/27 開始。クリア判定はアプリと同じ目標回数の抽選で再現',
         'レイドは 8/9〜8/16 の指定種目への合計（履歴に種目が無い日は全種目で数える）',
         'ゲストは除外',
+        '夏のレイド期間（8/9〜8/16）のレイド種目への投稿は、投稿数・月ごと・種目・自己ベスト・レーダーから外す（活動した日・最長連続・レイドの貢献には数える）',
+        '自己ベスト更新は、種目ごとにそれまでの自分のベストを超えた投稿の回数（初回は数えない）',
         '月間チャンプは月が締まったダービーのみ数える（同点1位は両方に数える）',
-        'レーダーは、種目ごとの年間ベストのメンバー内の位置(0〜100)を部位ごとに平均。50がメンバーの真ん中。比べる相手がいない種目と全身タグは数えない',
+        'レーダーの raw は、種目ごとの年間ベストのメンバー内の位置(0〜100)を部位ごとに平均した値。比べる相手がいない種目と全身タグは数えない',
+        'レーダーの score は raw の偏差値：自分の部位の平均を50、物差しはメンバー共通のばらつき（radarSd）。自分の中での得意・苦手を表す',
       ],
     },
     members: members.sort((a, b) => b.activity.posts - a.activity.posts),

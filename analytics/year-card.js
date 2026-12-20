@@ -54,10 +54,13 @@ function wrap(s, maxUnits) {
   for (const ch of String(s || '')) {
     const u = /[\x20-\x7e]/.test(ch) ? 0.55 : 1;
     // 句読点・閉じかっこは行頭に置かない（前の行にはみ出させる）
-    if (units + u > maxUnits && !/[、。，．」』）！？ー]/.test(ch)) {
-      lines.push(cur);
-      cur = '';
-      units = 0;
+    if (units + u > maxUnits && !/[、。，．」』）)！？ー]/.test(ch)) {
+      // 開きかっこは行末に残さない（次の行の頭へ送る）
+      const m = cur.match(/[（(「『]+$/);
+      const carry = m ? m[0] : '';
+      lines.push(cur.slice(0, cur.length - carry.length));
+      cur = carry;
+      units = [...carry].reduce((s, c) => s + (/[\x20-\x7e]/.test(c) ? 0.55 : 1), 0);
     }
     cur += ch;
     units += u;
@@ -108,7 +111,7 @@ function gridChart(x, y, w, h, monthly) {
   return panel(x, y, w, h) + text(x + 32, y + 54, '月ごとの投稿', { size: 28, fill: C.sub }) + legend + g;
 }
 
-/** 部位レーダー（五角形）。score は 0〜100、50 がメンバーの真ん中 */
+/** 部位レーダー（五角形）。score は偏差値（自分の平均が 50）。20〜80 を中心〜外周に描く */
 function radarChart(x, y, w, h, radar) {
   const cx = x + w / 2;
   const top = y + 100;
@@ -129,7 +132,8 @@ function radarChart(x, y, w, h, radar) {
     const [ex, ey] = pt(i, R);
     g += `<line x1="${cx}" y1="${cy}" x2="${ex.toFixed(1)}" y2="${ey.toFixed(1)}" stroke="${C.line}" stroke-width="2"/>`;
   });
-  const vpts = radar.map((r, i) => pt(i, (R * Math.max(4, r.score ?? 0)) / 100));
+  const rOf = (sc) => Math.min(1, Math.max(0.04, ((sc ?? 20) - 20) / 60));
+  const vpts = radar.map((r, i) => pt(i, R * rOf(r.score)));
   g += `<polygon points="${vpts.map((p) => p.map((v) => v.toFixed(1)).join(',')).join(' ')}" fill="${C.accent}" fill-opacity="0.35" stroke="${C.accent}" stroke-width="4" stroke-linejoin="round"/>`;
   vpts.forEach(([px, py], i) => {
     if (radar[i].score !== null) g += `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="7" fill="${C.text}"/>`;
@@ -143,7 +147,7 @@ function radarChart(x, y, w, h, radar) {
     const dx = anchor === 'start' ? -20 : anchor === 'end' ? 20 : 0;
     const color = best && r.id === best.id ? C.gold : worst && r.id === worst.id ? '#7fb8ff' : C.text;
     g += text(lx + dx, ly - 4, r.label, { size: 30, weight: 700, fill: color, anchor });
-    g += text(lx + dx, ly + 30, r.score === null ? '記録なし' : `${r.score}点`, { size: 23, fill: C.sub, anchor });
+    g += text(lx + dx, ly + 30, r.score === null ? '記録なし' : `${r.score}`, { size: 23, fill: C.sub, anchor });
   });
   let caption = '';
   if (best) caption += `得意 ${best.label}`;
@@ -151,7 +155,7 @@ function radarChart(x, y, w, h, radar) {
   return (
     panel(x, y, w, h) +
     text(x + 32, y + 54, '得意・苦手（部位別）', { size: 28, fill: C.sub }) +
-    text(x + 32, y + 90, '点線＝メンバーの真ん中(50点)', { size: 21, fill: C.muted }) +
+    text(x + 32, y + 90, '偏差値・点線＝自分の平均(50)', { size: 21, fill: C.muted }) +
     g +
     text(cx, y + h - 32, caption, { size: 26, weight: 700, fill: C.text, anchor: 'middle' })
   );
@@ -213,22 +217,40 @@ export function renderCardSvg(m) {
   out.push(panel(xr, y5, wr, ht));
   out.push(text(xr + 28, y5 + 50, 'いちばんやった種目', { size: 24, fill: C.sub }));
   if (e.top) {
-    const tl = wrap(e.top.name, 8);
-    tl.slice(0, 2).forEach((l, i) => out.push(text(xr + 28, y5 + 104 + i * 46, l, { size: 40, weight: 700 })));
-    const yb = y5 + 104 + (Math.min(2, tl.length) - 1) * 46;
-    out.push(text(xr + 28, yb + 58, `合計 ${num(e.top.total)}${e.top.unit}`, { size: 30, weight: 700, fill: C.accent }));
-    out.push(text(xr + 28, yb + 98, `${num(e.top.posts)}回投稿・ベスト ${num(e.top.best)}${e.top.unit}`, { size: 22, fill: C.sub }));
+    // 1行に収まる大きさ（40→28）を探し、収まらなければ2行（34）にして枠（高さ250）に収める
+    const fit = [[40, 8], [34, 9.5], [30, 11], [28, 12]].find(([, u]) => wrap(e.top.name, u).length === 1);
+    const two = !fit;
+    // 2行のときは、かっこの前で切れるならそこで切る（「プッシュアップ」/「(レイド)」）
+    const pi = e.top.name.search(/[（(]/);
+    const byParen = pi > 0 ? [e.top.name.slice(0, pi), e.top.name.slice(pi)] : null;
+    const tl = !two ? [e.top.name] : byParen && byParen.every((s) => wrap(s, 9.5).length === 1) ? byParen : wrap(e.top.name, 9.5);
+    const lines = tl.slice(0, 2);
+    if (tl.length > 2) lines[1] = lines[1].slice(0, -1) + '…';
+    const size = two ? 34 : fit[0];
+    const lh = two ? 40 : 46;
+    const y0 = y5 + (two ? 96 : 104);
+    lines.forEach((l, i) => out.push(text(xr + 28, y0 + i * lh, l, { size, weight: 700 })));
+    const yb = y0 + (lines.length - 1) * lh;
+    out.push(text(xr + 28, yb + (two ? 50 : 58), `合計 ${num(e.top.total)}${e.top.unit}`, { size: two ? 28 : 30, weight: 700, fill: C.accent }));
+    out.push(text(xr + 28, yb + (two ? 86 : 98), `${num(e.top.posts)}回投稿・ベスト ${num(e.top.best)}${e.top.unit}`, { size: 22, fill: C.sub }));
   }
   const yg = y5 + ht + 16;
   const hg = hl - ht - 16;
   out.push(panel(xr, yg, wr, hg));
-  out.push(text(xr + 28, yg + 50, 'いちばん伸びた種目', { size: 24, fill: C.sub }));
-  if (e.growth.length === 0) out.push(text(xr + 28, yg + 110, '比べられる記録が少なめ', { size: 26, fill: C.muted }));
-  e.growth.forEach((gr, i) => {
-    const gy = yg + 100 + i * 88;
-    out.push(text(xr + 28, gy, wrap(gr.name, 7)[0] + (wrap(gr.name, 7).length > 1 ? '…' : ''), { size: 26, weight: 700 }));
-    out.push(text(xr + 28, gy + 36, `${num(gr.from)} → ${num(gr.to)}${gr.unit}`, { size: 22, fill: C.sub }));
-    out.push(text(xr + wr - 28, gy + 22, `+${gr.pct}%`, { size: 36, weight: 700, fill: C.gold, anchor: 'end' }));
+  // 自己ベスト更新：年間の回数（メンバー内順位）と、更新の多かった種目
+  const pb = e.personalBests || { total: 0, rank: null, top: [] };
+  out.push(text(xr + 28, yg + 50, '自己ベスト更新', { size: 24, fill: C.sub }));
+  out.push(
+    `<text x="${xr + 28}" y="${yg + 118}" font-family="${FONT}" fill="${C.gold}"><tspan font-size="60" font-weight="700">${num(pb.total)}</tspan><tspan font-size="26" dx="8">回</tspan></text>`
+  );
+  if (pb.rank) out.push(text(xr + wr - 28, yg + 116, `メンバー${pb.rank}位`, { size: 22, fill: C.gold, anchor: 'end' }));
+  if (pb.top.length === 0) out.push(text(xr + 28, yg + 190, '更新の記録はまだなし', { size: 24, fill: C.muted }));
+  pb.top.slice(0, 2).forEach((t, i) => {
+    const gy = yg + 186 + i * 84;
+    const nl = wrap(t.name, 7);
+    out.push(text(xr + 28, gy, nl[0] + (nl.length > 1 ? '…' : ''), { size: 26, weight: 700 }));
+    out.push(text(xr + 28, gy + 36, `${num(t.from)} → ${num(t.to)}${t.unit}`, { size: 22, fill: C.sub }));
+    out.push(text(xr + wr - 28, gy + 20, `${t.count}回更新`, { size: 26, weight: 700, fill: C.text, anchor: 'end' }));
   });
 
   // ---- ひとこと ----

@@ -228,3 +228,25 @@
   font-size: 10px;
   font-weight: 800;
 }
+
+/* 年間の振り返りへのリンク（ウィークリーのバナーより控えめ） */
+.yearLink {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: var(--sp-4);
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1.5px solid var(--border-strong);
+  color: var(--text);
+  text-align: left;
+}
+.yearLink > i:first-child {
+  font-size: 20px;
+  color: var(--accent);
+}
+.yearLink > i:last-child {
+  color: var(--text-3);
+}

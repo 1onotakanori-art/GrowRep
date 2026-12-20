@@ -13,7 +13,8 @@
     "publish": "node publish-report.js",
     "suggestions": "node collect-suggestions.js",
     "test": "node --test",
-    "year": "node year-summary.js && node year-card.js"
+    "year": "node year-summary.js && node year-card.js",
+    "publish-year": "node publish-year.js"
   },
   "dependencies": {
     "firebase-admin": "^13.0.0",

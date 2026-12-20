@@ -17,6 +17,7 @@ import PostView from '../views/PostView';
 import RankingView from '../views/RankingView';
 import MyPageView from '../views/MyPageView';
 import WeeklyReportView from '../views/WeeklyReportView';
+import YearSummaryView from '../views/YearSummaryView';
 import ChallengeView from '../views/ChallengeView';
 import ExercisesView from '../views/ExercisesView';
 import RaidScoreView from '../views/RaidScoreView';
@@ -40,7 +41,7 @@ function ShellInner() {
   const prevNav = useRef<NavKey>('home');
   const setNav = (k: NavKey) => {
     if (k === nav) return;
-    if (k === 'report' || k === 'exercise') prevNav.current = nav;
+    if (k === 'report' || k === 'exercise' || k === 'year') prevNav.current = nav;
     setNavState(k);
     window.scrollTo(0, 0);
   };
@@ -107,6 +108,9 @@ function ShellInner() {
           )}
           {nav === 'report' && (
             <WeeklyReportView onBack={() => setNav(prevNav.current)} />
+          )}
+          {nav === 'year' && (
+            <YearSummaryView onBack={() => setNav(prevNav.current)} />
           )}
         </main>
       </ExerciseNavProvider>
