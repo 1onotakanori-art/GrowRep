@@ -19,31 +19,67 @@ import {
   type TimerMode,
   type TimerSnapshot,
 } from '../../lib/timer-audio';
+import {
+  DEFAULT_WORK_REST,
+  REST_MAX,
+  REST_MIN,
+  SETS_MAX,
+  SETS_MIN,
+  WORK_MAX,
+  WORK_MIN,
+  normalizeWorkRest,
+  workRestTotalSeconds,
+  type WorkRestConfig,
+} from '../../lib/work-rest';
 import styles from './IntervalTimer.module.css';
 
 const INTERVAL_STORAGE_KEY = 'growrep_timer_interval';
 const BPM_STORAGE_KEY = 'growrep_timer_bpm';
 const MODE_STORAGE_KEY = 'growrep_timer_mode';
+const WORK_REST_STORAGE_KEY = 'growrep_timer_work_rest';
+
+function loadMode(): TimerMode {
+  const saved = localStorage.getItem(MODE_STORAGE_KEY);
+  return saved === 'bpm' || saved === 'workrest' ? saved : 'interval';
+}
+
+function loadWorkRest(): WorkRestConfig {
+  try {
+    const raw = localStorage.getItem(WORK_REST_STORAGE_KEY);
+    return raw ? normalizeWorkRest(JSON.parse(raw)) : DEFAULT_WORK_REST;
+  } catch {
+    return DEFAULT_WORK_REST;
+  }
+}
+
+/** モード切替の並び。'interval' は保存済み設定との互換のため名前を変えず「ノーマル」と表示 */
+const MODES: { mode: TimerMode; label: string; icon: string }[] = [
+  { mode: 'interval', label: 'ノーマル', icon: 'fa-stopwatch' },
+  { mode: 'workrest', label: 'インターバル', icon: 'fa-arrows-rotate' },
+  { mode: 'bpm', label: 'BPM', icon: 'fa-music' },
+];
 
 /**
  * インターバルタイマー。音の仕様（音量・周波数・長さ・鳴るタイミング）は
  * GitHub Pages 版 app.js と同一（lib/timer-audio.ts のミラー実装）。
  * 画面いっぱいに回数と時間を表示する。
  *
- * モードは2つ:
- * - インターバル: N秒ごとに1回（app.js と同じ挙動）
+ * モードは3つ:
+ * - ノーマル: N秒ごとに1回（app.js と同じ挙動。以前は「インターバル」と呼んでいた）
+ * - インターバル: トレーニング秒 → レスト秒 を指定セット数くり返し、最後の
+ *   セットが終わると止まる。開始・終了・レスト終了前3秒で音を変える（web 版のみ）
  * - BPM: 指定テンポの1拍ごとに1回。準備のカウントダウンも同じ拍で刻み、
  *   経過時間の位置には電子メトロノーム風の振り子を出す（web 版のみ）
  *
- * 設定はモード・秒数・BPM とも実行中に変更できる。変更した瞬間の回数と
+ * ノーマル・BPM の設定は実行中に変更できる。変更した瞬間の回数と
  * 総経過時間は引き継がれ、そこから新しい刻みで数え直す。
+ * インターバルは区間の並びが最初に決まるので、動いている間は設定もモードも変えられない。
  */
 export default function IntervalTimer() {
   const engine = useMemo(() => new IntervalTimerEngine(), []);
   const [snap, setSnap] = useState<TimerSnapshot>(() => engine.snapshot());
-  const [mode, setMode] = useState<TimerMode>(() =>
-    localStorage.getItem(MODE_STORAGE_KEY) === 'bpm' ? 'bpm' : 'interval',
-  );
+  const [mode, setMode] = useState<TimerMode>(loadMode);
+  const [workRest, setWorkRest] = useState<WorkRestConfig>(loadWorkRest);
   const [intervalSec, setIntervalSec] = useState(() => {
     const saved = Number(localStorage.getItem(INTERVAL_STORAGE_KEY));
     return saved >= INTERVAL_MIN && saved <= INTERVAL_MAX ? saved : 3;
@@ -59,9 +95,16 @@ export default function IntervalTimer() {
   useEffect(() => () => engine.destroy(), [engine]);
 
   // 実行中でも設定変更をそのまま反映する（停止させない）
+  const config = useMemo(
+    () => ({ mode, intervalSeconds: intervalSec, bpm, workRest }),
+    [mode, intervalSec, bpm, workRest],
+  );
   useEffect(() => {
-    engine.setConfig({ mode, intervalSeconds: intervalSec, bpm });
-  }, [engine, mode, intervalSec, bpm]);
+    engine.setConfig(config);
+  }, [engine, config]);
+  useEffect(() => {
+    localStorage.setItem(WORK_REST_STORAGE_KEY, JSON.stringify(workRest));
+  }, [workRest]);
 
   useEffect(() => {
     localStorage.setItem(INTERVAL_STORAGE_KEY, String(intervalSec));
@@ -82,10 +125,15 @@ export default function IntervalTimer() {
     return () => window.clearTimeout(id);
   }, [snap.beatAt]);
 
-  const idle = snap.phase === 'idle';
   const prep = snap.phase === 'prep';
   const running = snap.phase === 'running';
+  const active = prep || running;
   const isBpm = mode === 'bpm';
+  const isWorkRest = mode === 'workrest';
+  // インターバルが動いている間は、モードも設定も変えられない
+  const workRestLocked = active && isWorkRest;
+  const setWorkRestField = (field: keyof WorkRestConfig) => (v: number) =>
+    setWorkRest((cur) => normalizeWorkRest({ ...cur, [field]: v }));
   const timeStr = formatElapsed(snap.elapsedSeconds);
 
   // 振り子は拍の境界でちょうど端に来るので、音と自動的に同期する
@@ -99,26 +147,70 @@ export default function IntervalTimer() {
         role="group"
         aria-label="タイマーモード"
       >
-        <button
-          type="button"
-          className={!isBpm ? styles.modeOn : ''}
-          aria-pressed={!isBpm}
-          onClick={() => setMode('interval')}
-        >
-          <i className="fa-solid fa-stopwatch" /> インターバル
-        </button>
-        <button
-          type="button"
-          className={isBpm ? styles.modeOn : ''}
-          aria-pressed={isBpm}
-          onClick={() => setMode('bpm')}
-        >
-          <i className="fa-solid fa-music" /> BPM
-        </button>
+        {MODES.map((m) => (
+          <button
+            key={m.mode}
+            type="button"
+            className={mode === m.mode ? styles.modeOn : ''}
+            aria-pressed={mode === m.mode}
+            // インターバルへの出入りは止めてから（区間の並びが最初に決まるため）
+            disabled={
+              mode !== m.mode &&
+              active &&
+              (isWorkRest || m.mode === 'workrest')
+            }
+            onClick={() => setMode(m.mode)}
+          >
+            <i className={`fa-solid ${m.icon}`} /> {m.label}
+          </button>
+        ))}
       </div>
 
       {/* key を分けて、モード切替時に入力途中の文字が残らないようにする */}
-      {isBpm ? (
+      {isWorkRest ? (
+        <div className={styles.workRestFields}>
+          <StepperField
+            key="work"
+            id="timer-work"
+            label="トレーニング"
+            unit="秒"
+            min={WORK_MIN}
+            max={WORK_MAX}
+            step={5}
+            value={workRest.workSeconds}
+            decLabel="トレーニングを5秒減らす"
+            incLabel="トレーニングを5秒増やす"
+            disabled={workRestLocked}
+            onChange={setWorkRestField('workSeconds')}
+          />
+          <StepperField
+            key="rest"
+            id="timer-rest"
+            label="レスト"
+            unit="秒"
+            min={REST_MIN}
+            max={REST_MAX}
+            value={workRest.restSeconds}
+            decLabel="レストを1秒減らす"
+            incLabel="レストを1秒増やす"
+            disabled={workRestLocked}
+            onChange={setWorkRestField('restSeconds')}
+          />
+          <StepperField
+            key="sets"
+            id="timer-sets"
+            label="セット数"
+            unit="回"
+            min={SETS_MIN}
+            max={SETS_MAX}
+            value={workRest.sets}
+            decLabel="セット数を1減らす"
+            incLabel="セット数を1増やす"
+            disabled={workRestLocked}
+            onChange={setWorkRestField('sets')}
+          />
+        </div>
+      ) : isBpm ? (
         <StepperField
           key="bpm"
           id="timer-bpm"
@@ -135,7 +227,7 @@ export default function IntervalTimer() {
         <StepperField
           key="interval"
           id="timer-interval"
-          label="インターバル"
+          label="間隔"
           unit="秒"
           min={INTERVAL_MIN}
           max={INTERVAL_MAX}
@@ -147,12 +239,19 @@ export default function IntervalTimer() {
       )}
 
       <div className={styles.stage}>
-        {prep ? (
+        {isWorkRest && !prep ? (
+          <WorkRestStage snap={snap} config={workRest} beating={beating} />
+        ) : prep ? (
           <div className={styles.prepBox}>
             <span className={styles.stageLabel}>準備時間</span>
             <span className={styles.prepNum}>{snap.prepCountdown}</span>
             {isBpm && (
               <span className={styles.metroMeta}>{bpm} BPM で刻み中</span>
+            )}
+            {isWorkRest && (
+              <span className={styles.metroMeta}>
+                最後の3秒で音が変わります
+              </span>
             )}
           </div>
         ) : (
@@ -216,12 +315,10 @@ export default function IntervalTimer() {
       </div>
 
       <div className={styles.controls}>
-        {idle ? (
+        {!active ? (
           <button
             className={styles.startBtn}
-            onClick={() =>
-              engine.start({ mode, intervalSeconds: intervalSec, bpm })
-            }
+            onClick={() => engine.start(config)}
           >
             <i className="fa-solid fa-play" /> スタート
           </button>
@@ -245,6 +342,9 @@ interface StepperFieldProps {
   min: number;
   max: number;
   value: number;
+  /** 増減ボタン1回ぶん（既定 1） */
+  step?: number;
+  disabled?: boolean;
   decLabel: string;
   incLabel: string;
   onChange: (v: number) => void;
@@ -262,6 +362,8 @@ function StepperField({
   min,
   max,
   value,
+  step: stepSize = 1,
+  disabled = false,
   decLabel,
   incLabel,
   onChange,
@@ -297,8 +399,8 @@ function StepperField({
         <button
           type="button"
           aria-label={decLabel}
-          disabled={value <= min}
-          onClick={() => step(-1)}
+          disabled={disabled || value <= min}
+          onClick={() => step(-stepSize)}
         >
           <i className="fa-solid fa-minus" />
         </button>
@@ -309,6 +411,7 @@ function StepperField({
           min={min}
           max={max}
           value={draft ?? String(value)}
+          disabled={disabled}
           onChange={(e) => handleInput(e.target.value)}
           onFocus={(e) => e.currentTarget.select()}
           onBlur={commit}
@@ -319,13 +422,95 @@ function StepperField({
         <button
           type="button"
           aria-label={incLabel}
-          disabled={value >= max}
-          onClick={() => step(1)}
+          disabled={disabled || value >= max}
+          onClick={() => step(stepSize)}
         >
           <i className="fa-solid fa-plus" />
         </button>
         <span className={styles.stepperUnit}>{unit}</span>
       </div>
     </div>
+  );
+}
+
+interface WorkRestStageProps {
+  snap: TimerSnapshot;
+  config: WorkRestConfig;
+  beating: boolean;
+}
+
+/**
+ * インターバルモードの大画面。残り秒を主役にし、トレーニング中とレスト中で
+ * 色を変える。止まっている間は設定から求めた合計時間を見せる。
+ */
+function WorkRestStage({ snap, config, beating }: WorkRestStageProps) {
+  const total = formatElapsed(workRestTotalSeconds(config));
+  const state = snap.workRest;
+
+  if (snap.phase === 'done') {
+    return (
+      <div className={styles.countBox}>
+        <span className={styles.stageLabel}>完了</span>
+        <span className={`${styles.workRestDone} ${beating ? styles.beat : ''}`}>
+          おつかれさま
+        </span>
+        <span className={styles.metroMeta}>
+          {config.sets}セット ・ 合計 {total}
+        </span>
+      </div>
+    );
+  }
+
+  if (snap.phase !== 'running' || !state) {
+    // 止まっている間（idle）: 何をくり返すかの確認
+    return (
+      <div className={styles.countBox}>
+        <span className={styles.stageLabel}>インターバル</span>
+        <span
+          className={styles.timeNum}
+          style={{ '--chars': total.length } as CSSProperties}
+        >
+          {total}
+        </span>
+        <span className={styles.metroMeta}>
+          トレーニング {config.workSeconds}秒 → レスト {config.restSeconds}秒 ×{' '}
+          {config.sets}セット
+        </span>
+      </div>
+    );
+  }
+
+  const isWork = state.segment === 'work';
+  const remain = formatElapsed(state.remainingSeconds);
+  return (
+    <>
+      <div className={styles.countBox}>
+        <span
+          className={`${styles.segmentLabel} ${
+            isWork ? styles.segmentWork : styles.segmentRest
+          }`}
+        >
+          {isWork ? 'トレーニング' : 'レスト'}
+        </span>
+        <span
+          className={`${styles.countNum} ${
+            isWork ? styles.workNum : styles.restNum
+          } ${beating ? styles.beat : ''}`}
+          style={{ '--digits': remain.length } as CSSProperties}
+        >
+          {remain}
+        </span>
+      </div>
+      <div className={styles.timeBox}>
+        <span className={styles.stageLabel}>
+          {isWork
+            ? `セット ${state.set} / ${state.totalSets}`
+            : `次は セット ${state.set + 1} / ${state.totalSets}`}
+        </span>
+        <span className={styles.metroMeta}>
+          経過 {formatElapsed(snap.elapsedSeconds)} / {total}
+        </span>
+      </div>
+    </>
   );
 }
