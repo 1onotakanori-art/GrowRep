@@ -11,17 +11,59 @@ const W = 1080;
 const H = 1920;
 const FONT =
   "'Hiragino Sans', 'Noto Sans CJK JP', 'Noto Sans JP', 'Yu Gothic', 'Yu Gothic UI', 'Meiryo', sans-serif";
-const C = {
-  bg: '#0f1220',
-  panel: '#171a2b',
-  line: '#262a42',
-  text: '#f3f4fb',
-  sub: '#a3a8c3',
-  muted: '#6f7493',
-  accent: '#8e7bff',
-  accent2: '#6c5ce7',
-  gold: '#ffd166',
+export type YearCardTheme = 'dark' | 'light';
+
+interface Palette {
+  bg: string;
+  panel: string;
+  line: string;
+  text: string;
+  sub: string;
+  muted: string;
+  accent: string;
+  accent2: string;
+  gold: string;
+  /** 苦手の部位の色 */
+  weak: string;
+  /** レーダーの点線（自分の平均） */
+  mid: string;
+  glow: number;
+}
+
+/** ダークは analytics/year-card.js（PNG）と同じ。ライトはアプリのライトテーマ（tokens.css）に合わせる */
+const PALETTES: Record<YearCardTheme, Palette> = {
+  dark: {
+    bg: '#0f1220',
+    panel: '#171a2b',
+    line: '#262a42',
+    text: '#f3f4fb',
+    sub: '#a3a8c3',
+    muted: '#6f7493',
+    accent: '#8e7bff',
+    accent2: '#6c5ce7',
+    gold: '#ffd166',
+    weak: '#7fb8ff',
+    mid: '#5a5f8a',
+    glow: 0.45,
+  },
+  light: {
+    bg: '#f4f5fb',
+    panel: '#ffffff',
+    line: '#e6e8f0',
+    text: '#1c2130',
+    sub: '#5a6274',
+    muted: '#8b93a7',
+    accent: '#6c5ce7',
+    accent2: '#8e7bff',
+    gold: '#c98a00',
+    weak: '#2f80ed',
+    mid: '#a9aecb',
+    glow: 0.12,
+  },
 };
+
+// 描画中のパレット（renderYearCardSvg の先頭で切り替える）
+let C: Palette = PALETTES.dark;
 
 const esc = (s: unknown) =>
   String(s ?? '')
@@ -45,6 +87,20 @@ interface TextOpts {
 function text(x: number, y: number, s: unknown, o: TextOpts = {}) {
   const { size = 32, weight = 400, fill = C.text, anchor = 'start', ls = 0 } = o;
   return `<text x="${x}" y="${y}" font-family="${FONT}" font-size="${size}" font-weight="${weight}" fill="${fill}" text-anchor="${anchor}" letter-spacing="${ls}">${esc(s)}</text>`;
+}
+
+/**
+ * 1つの <text> の中に、大きさや色の違う文字を続けて並べる（数字と単位など）。
+ * 位置は描画側が文字幅から決めるので、端末のフォントが違ってもずれない。
+ */
+function runs(x: number, y: number, parts: { s: unknown; size: number; weight?: number; fill?: string; dx?: number; ls?: number }[]) {
+  const spans = parts
+    .map(
+      (p) =>
+        `<tspan font-size="${p.size}" font-weight="${p.weight ?? 400}" fill="${p.fill ?? C.text}"${p.dx ? ` dx="${p.dx}"` : ''}${p.ls ? ` letter-spacing="${p.ls}"` : ''}>${esc(p.s)}</tspan>`
+    )
+    .join('');
+  return `<text x="${x}" y="${y}" font-family="${FONT}">${spans}</text>`;
 }
 
 function panel(x: number, y: number, w: number, h: number) {
@@ -80,8 +136,10 @@ function statBlock(x: number, y: number, w: number, label: string, value: string
   return (
     panel(x, y, w, 170) +
     text(x + 24, y + 44, label, { size: 24, fill: C.sub }) +
-    text(x + 24, y + 112, value, { size: 58, weight: 700 }) +
-    text(x + 24 + value.length * 33 + 8, y + 112, unit, { size: 24, fill: C.sub }) +
+    runs(x + 24, y + 112, [
+      { s: value, size: 58, weight: 700 },
+      { s: unit, size: 24, fill: C.sub, dx: 6 },
+    ]) +
     (rank ? text(x + 24, y + 150, rank, { size: 21, weight: 700, fill: C.gold }) : '')
   );
 }
@@ -133,7 +191,7 @@ function radarChart(x: number, y: number, w: number, h: number, radar: YearRadar
   let g = '';
   for (const lv of [25, 50, 75, 100]) {
     const pts = radar.map((_, i) => pt(i, (R * lv) / 100).map((v) => v.toFixed(1)).join(',')).join(' ');
-    g += `<polygon points="${pts}" fill="none" stroke="${lv === 50 ? '#5a5f8a' : C.line}" stroke-width="${lv === 50 ? 3 : 2}" ${lv === 50 ? 'stroke-dasharray="8 8"' : ''}/>`;
+    g += `<polygon points="${pts}" fill="none" stroke="${lv === 50 ? C.mid : C.line}" stroke-width="${lv === 50 ? 3 : 2}" ${lv === 50 ? 'stroke-dasharray="8 8"' : ''}/>`;
   }
   radar.forEach((_, i) => {
     const [ex, ey] = pt(i, R);
@@ -152,7 +210,7 @@ function radarChart(x: number, y: number, w: number, h: number, radar: YearRadar
     const [lx, ly] = pt(i, R + 62);
     const anchor = Math.abs(lx - cx) < 10 ? 'middle' : lx > cx ? 'start' : 'end';
     const dx = anchor === 'start' ? -20 : anchor === 'end' ? 20 : 0;
-    const color = best && r.id === best.id ? C.gold : worst && r.id === worst.id ? '#7fb8ff' : C.text;
+    const color = best && r.id === best.id ? C.gold : worst && r.id === worst.id ? C.weak : C.text;
     g += text(lx + dx, ly - 4, r.label, { size: 30, weight: 700, fill: color, anchor });
     g += text(lx + dx, ly + 30, r.score === null ? '記録なし' : `${r.score}`, { size: 23, fill: C.sub, anchor });
   });
@@ -168,7 +226,8 @@ function radarChart(x: number, y: number, w: number, h: number, radar: YearRadar
   );
 }
 
-export function renderYearCardSvg(m: YearMember, periodLabel: string): string {
+export function renderYearCardSvg(m: YearMember, periodLabel: string, theme: YearCardTheme = 'dark'): string {
+  C = PALETTES[theme];
   const a = m.activity;
   const e = m.exercises;
   const out: string[] = [];
@@ -177,13 +236,17 @@ export function renderYearCardSvg(m: YearMember, periodLabel: string): string {
   );
   out.push(`<defs>
     <linearGradient id="yc-accent" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${C.accent2}"/><stop offset="1" stop-color="${C.accent}"/></linearGradient>
-    <radialGradient id="yc-glow" cx="0.85" cy="0.05" r="0.7"><stop offset="0" stop-color="${C.accent2}" stop-opacity="0.45"/><stop offset="1" stop-color="${C.bg}" stop-opacity="0"/></radialGradient>
+    <radialGradient id="yc-glow" cx="0.85" cy="0.05" r="0.7"><stop offset="0" stop-color="${C.accent2}" stop-opacity="${C.glow}"/><stop offset="1" stop-color="${C.bg}" stop-opacity="0"/></radialGradient>
   </defs>`);
   out.push(`<rect width="${W}" height="${H}" fill="${C.bg}"/><rect width="${W}" height="${H}" fill="url(#yc-glow)"/>`);
 
   // ---- ヘッダー：左に名前、右に投稿・活動した日・最長連続 ----
-  out.push(text(60, 96, `GrowRep ${m.year}`, { size: 30, weight: 700, fill: C.accent, ls: 2 }));
-  out.push(text(60 + 262, 96, '今年いちねんのまとめ', { size: 26, fill: C.sub }));
+  out.push(
+    runs(60, 96, [
+      { s: `GrowRep ${m.year}`, size: 30, weight: 700, fill: C.accent, ls: 2 },
+      { s: '今年いちねんのまとめ', size: 26, fill: C.sub, dx: 24 },
+    ])
+  );
   const nameLines = wrap(m.userName, 6);
   const nameSize = nameLines.length > 1 ? 48 : 60;
   nameLines.slice(0, 2).forEach((l, i) => out.push(text(60, 200 + i * 58, l, { size: nameSize, weight: 700 })));
@@ -208,8 +271,10 @@ export function renderYearCardSvg(m: YearMember, periodLabel: string): string {
   const tile = (x: number, label: string, value: string, unit: string, sub: string) =>
     panel(x, y4, w4, 176) +
     text(x + 22, y4 + 44, label, { size: 23, fill: C.sub }) +
-    text(x + 22, y4 + 114, value, { size: 56, weight: 700 }) +
-    text(x + 22 + value.length * 32 + 6, y4 + 114, unit, { size: 24, fill: C.sub }) +
+    runs(x + 22, y4 + 114, [
+      { s: value, size: 56, weight: 700 },
+      { s: unit, size: 24, fill: C.sub, dx: 6 },
+    ]) +
     (sub ? text(x + 22, y4 + 152, sub, { size: 19, fill: C.muted }) : '');
   out.push(tile(60, '週間チャンプ', num(m.weekly.champWeeks), '回', `${m.weekly.confirmedWeeks}週のうち`));
   out.push(tile(60 + (w4 + 16), '月間チャンプ', num(m.weekly.monthlyChamps), '回', `${m.weekly.monthsDecided}か月のうち`));
@@ -252,7 +317,10 @@ export function renderYearCardSvg(m: YearMember, periodLabel: string): string {
   const pb = e.personalBests || { total: 0, rank: null, top: [] };
   out.push(text(xr + 28, yg + 50, '自己ベスト更新', { size: 24, fill: C.sub }));
   out.push(
-    `<text x="${xr + 28}" y="${yg + 118}" font-family="${FONT}" fill="${C.gold}"><tspan font-size="60" font-weight="700">${num(pb.total)}</tspan><tspan font-size="26" dx="8">回</tspan></text>`
+    runs(xr + 28, yg + 118, [
+      { s: num(pb.total), size: 60, weight: 700, fill: C.gold },
+      { s: '回', size: 26, fill: C.gold, dx: 8 },
+    ])
   );
   if (pb.rank) out.push(text(xr + wr - 28, yg + 116, `メンバー${pb.rank}位`, { size: 22, fill: C.gold, anchor: 'end' }));
   if (pb.top.length === 0) out.push(text(xr + 28, yg + 190, '更新の記録はまだなし', { size: 24, fill: C.muted }));

@@ -42,6 +42,20 @@ function text(x, y, s, { size = 32, weight = 400, fill = C.text, anchor = 'start
   return `<text x="${x}" y="${y}" font-family="${FONT}" font-size="${size}" font-weight="${weight}" fill="${fill}" text-anchor="${anchor}" letter-spacing="${ls}">${esc(s)}</text>`;
 }
 
+/**
+ * 1つの <text> の中に、大きさや色の違う文字を続けて並べる（数字と単位など）。
+ * 位置は描画側が文字幅から決めるので、フォントが違ってもずれない（web/src/lib/year-card-svg.ts と同じ）。
+ */
+function runs(x, y, parts) {
+  const spans = parts
+    .map(
+      (p) =>
+        `<tspan font-size="${p.size}" font-weight="${p.weight ?? 400}" fill="${p.fill ?? C.text}"${p.dx ? ` dx="${p.dx}"` : ''}${p.ls ? ` letter-spacing="${p.ls}"` : ''}>${esc(p.s)}</tspan>`
+    )
+    .join('');
+  return `<text x="${x}" y="${y}" font-family="${FONT}">${spans}</text>`;
+}
+
 function panel(x, y, w, h, inner = '') {
   return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="28" fill="${C.panel}" stroke="${C.line}" stroke-width="2"/>${inner}`;
 }
@@ -73,8 +87,10 @@ function statBlock(x, y, w, label, value, unit, rank) {
   return (
     panel(x, y, w, 170) +
     text(x + 24, y + 44, label, { size: 24, fill: C.sub }) +
-    text(x + 24, y + 112, value, { size: 58, weight: 700 }) +
-    text(x + 24 + value.length * 33 + 8, y + 112, unit, { size: 24, fill: C.sub }) +
+    runs(x + 24, y + 112, [
+      { s: value, size: 58, weight: 700 },
+      { s: unit, size: 24, fill: C.sub, dx: 6 },
+    ]) +
     (rank ? text(x + 24, y + 150, rank, { size: 21, weight: 700, fill: C.gold }) : '')
   );
 }
@@ -173,8 +189,12 @@ export function renderCardSvg(m) {
   out.push(`<rect width="${W}" height="${H}" fill="${C.bg}"/><rect width="${W}" height="${H}" fill="url(#glow)"/>`);
 
   // ---- ヘッダー：左に名前、右に投稿・活動した日・最長連続 ----
-  out.push(text(60, 96, `GrowRep ${m.year}`, { size: 30, weight: 700, fill: C.accent, ls: 2 }));
-  out.push(text(60 + 262, 96, '今年いちねんのまとめ', { size: 26, fill: C.sub }));
+  out.push(
+    runs(60, 96, [
+      { s: `GrowRep ${m.year}`, size: 30, weight: 700, fill: C.accent, ls: 2 },
+      { s: '今年いちねんのまとめ', size: 26, fill: C.sub, dx: 24 },
+    ])
+  );
   const nameLines = wrap(m.userName, 6);
   const nameSize = nameLines.length > 1 ? 48 : 60;
   nameLines.slice(0, 2).forEach((l, i) => out.push(text(60, 200 + i * 58, l, { size: nameSize, weight: 700 })));
@@ -198,8 +218,10 @@ export function renderCardSvg(m) {
   const tile = (x, label, value, unit, sub) =>
     panel(x, y4, w4, 176) +
     text(x + 22, y4 + 44, label, { size: 23, fill: C.sub }) +
-    text(x + 22, y4 + 114, value, { size: 56, weight: 700 }) +
-    text(x + 22 + value.length * 32 + 6, y4 + 114, unit, { size: 24, fill: C.sub }) +
+    runs(x + 22, y4 + 114, [
+      { s: value, size: 56, weight: 700 },
+      { s: unit, size: 24, fill: C.sub, dx: 6 },
+    ]) +
     (sub ? text(x + 22, y4 + 152, sub, { size: 19, fill: C.muted }) : '');
   out.push(tile(60, '週間チャンプ', num(m.weekly.champWeeks), '回', `${m.weekly.confirmedWeeks}週のうち`));
   out.push(tile(60 + (w4 + 16), '月間チャンプ', num(m.weekly.monthlyChamps), '回', `${m.weekly.monthsDecided}か月のうち`));
@@ -241,7 +263,10 @@ export function renderCardSvg(m) {
   const pb = e.personalBests || { total: 0, rank: null, top: [] };
   out.push(text(xr + 28, yg + 50, '自己ベスト更新', { size: 24, fill: C.sub }));
   out.push(
-    `<text x="${xr + 28}" y="${yg + 118}" font-family="${FONT}" fill="${C.gold}"><tspan font-size="60" font-weight="700">${num(pb.total)}</tspan><tspan font-size="26" dx="8">回</tspan></text>`
+    runs(xr + 28, yg + 118, [
+      { s: num(pb.total), size: 60, weight: 700, fill: C.gold },
+      { s: '回', size: 26, fill: C.gold, dx: 8 },
+    ])
   );
   if (pb.rank) out.push(text(xr + wr - 28, yg + 116, `メンバー${pb.rank}位`, { size: 22, fill: C.gold, anchor: 'end' }));
   if (pb.top.length === 0) out.push(text(xr + 28, yg + 190, '更新の記録はまだなし', { size: 24, fill: C.muted }));

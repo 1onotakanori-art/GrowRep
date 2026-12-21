@@ -71,4 +71,12 @@ describe('年間の振り返り', () => {
     expect(svg).toContain('記録なし');
     expect(svg).toContain('2026.1.24 – 12.31');
   });
+
+  it('ライトテーマは明るい背景、数字と単位は同じ <text> に入る', () => {
+    const light = renderYearCardSvg(member('a', 'A'), '2026', 'light');
+    const dark = renderYearCardSvg(member('a', 'A'), '2026', 'dark');
+    expect(light).toContain('fill="#f4f5fb"');
+    expect(dark).toContain('fill="#0f1220"');
+    expect(light).toMatch(/<tspan[^>]*>567<\/tspan><tspan[^>]*dx="6"[^>]*>回<\/tspan>/);
+  });
 });
