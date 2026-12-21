@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { EmptyState, Skeleton, ViewHeader } from '../components/ui';
 import { listYearSummaryYears, loadYearSummary } from '../lib/year-summary-engine';
 import { defaultMemberUid, type YearSummary } from '../lib/year-summary';
@@ -18,6 +19,8 @@ export default function YearSummaryView({
   initialYear?: number;
 }) {
   const { user } = useAuth();
+  // カードもアプリのライト／ダーク（端末の設定に合わせる場合を含む）に合わせる
+  const { resolved: theme } = useTheme();
   const [years, setYears] = useState<number[] | null>(null);
   const [year, setYear] = useState<number | null>(null);
   const [summary, setSummary] = useState<YearSummary | null>(null);
@@ -76,8 +79,8 @@ export default function YearSummaryView({
 
   const member = summary?.members.find((m) => m.uid === uid) ?? null;
   const svg = useMemo(
-    () => (member && summary ? renderYearCardSvg(member, summary.periodLabel) : ''),
-    [member, summary],
+    () => (member && summary ? renderYearCardSvg(member, summary.periodLabel, theme) : ''),
+    [member, summary, theme],
   );
 
   return (

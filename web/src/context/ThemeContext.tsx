@@ -44,8 +44,18 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     localStorage.setItem(STORAGE_KEY, theme);
   }, [theme]);
 
+  // 端末の設定（ライト／ダーク）が途中で変わっても resolved を追従させる。
+  // CSS は prefers-color-scheme で自動で切り替わるが、JS で描く部分（年間カードなど）はこれを見る
+  const [systemDark, setSystemDark] = useState(systemPrefersDark);
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = () => setSystemDark(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
   const resolved: 'light' | 'dark' =
-    theme === 'system' ? (systemPrefersDark() ? 'dark' : 'light') : theme;
+    theme === 'system' ? (systemDark ? 'dark' : 'light') : theme;
 
   const setTheme = (t: ThemeMode) => setThemeState(t);
   const toggle = () =>
