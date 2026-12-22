@@ -1,3 +1,4 @@
+import { useAuth } from '../context/AuthContext';
 import IntervalTimer from '../features/timer/IntervalTimer';
 
 /**
@@ -5,5 +6,6 @@ import IntervalTimer from '../features/timer/IntervalTimer';
  * IntervalTimer が main の余白ごと使い切る。
  */
 export default function TimerView() {
-  return <IntervalTimer />;
+  const { user } = useAuth();
+  return <IntervalTimer userId={user?.uid ?? 'anonymous'} />;
 }
