@@ -1,0 +1,166 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+/* セットの並び。多いときは横に流す */
+.sets {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+}
+.set {
+  flex: 1 0 48px;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 5px;
+  min-height: 40px;
+  padding: 8px 4px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border);
+  background: var(--surface-2);
+  font-variant-numeric: tabular-nums;
+}
+.setOn {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.setIdx {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-3);
+}
+.setVal {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-2);
+}
+.same {
+  min-height: 36px;
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 800;
+}
+.same:disabled,
+.step:disabled {
+  opacity: 0.35;
+}
+
+.entry {
+  display: grid;
+  grid-template-columns: 1fr 1.5fr 1fr 1fr 1fr;
+  gap: 6px;
+}
+.step {
+  min-height: 46px;
+  border-radius: 10px;
+  background: var(--surface-3);
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 800;
+  /* 連打で画面が拡大しないように */
+  touch-action: manipulation;
+}
+.step:active:not(:disabled) {
+  transform: scale(0.94);
+}
+.reps,
+.note {
+  min-width: 0;
+  width: 100%;
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+}
+.reps {
+  text-align: center;
+  font-size: 22px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+.note {
+  padding: 8px 12px;
+}
+
+.history {
+  flex-shrink: 0;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.history summary {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.history ul {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.history li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.history li button {
+  flex-shrink: 0;
+  padding: 10px 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.history li button.delete {
+  color: var(--danger);
+}
+.historyBody {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+.historyMeta {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.historyReps {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--text);
+}
+.historyNote {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.saveError {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--danger);
+}

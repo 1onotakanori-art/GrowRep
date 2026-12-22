@@ -31,6 +31,9 @@ import {
   workRestTotalSeconds,
   type WorkRestConfig,
 } from '../../lib/work-rest';
+import { TimerRecordHistory, TimerRecordPanel } from './TimerRecordPanel';
+import { useTimerRecords } from './useTimerRecords';
+import recordStyles from './TimerRecordPanel.module.css';
 import styles from './IntervalTimer.module.css';
 
 const INTERVAL_STORAGE_KEY = 'growrep_timer_interval';
@@ -74,8 +77,9 @@ const MODES: { mode: TimerMode; label: string; icon: string }[] = [
  * ノーマル・BPM の設定は実行中に変更できる。変更した瞬間の回数と
  * 総経過時間は引き継がれ、そこから新しい刻みで数え直す。
  * インターバルは区間の並びが最初に決まるので、動いている間は設定もモードも変えられない。
+ * その間は設定欄の場所に記録メモの入力欄を出す（タイマーには触らない）。
  */
-export default function IntervalTimer() {
+export default function IntervalTimer({ userId }: { userId: string }) {
   const engine = useMemo(() => new IntervalTimerEngine(), []);
   const [snap, setSnap] = useState<TimerSnapshot>(() => engine.snapshot());
   const [mode, setMode] = useState<TimerMode>(loadMode);
@@ -88,6 +92,9 @@ export default function IntervalTimer() {
     const saved = Number(localStorage.getItem(BPM_STORAGE_KEY));
     return saved >= BPM_MIN && saved <= BPM_MAX ? saved : DEFAULT_BPM;
   });
+  const memo = useTimerRecords(userId);
+  // 今回のスタートで作った記録（過去の記録を編集中かどうかの区別に使う）
+  const [runId, setRunId] = useState<number | null>(null);
   const beatRef = useRef(0);
   const [beating, setBeating] = useState(false);
 
@@ -132,6 +139,19 @@ export default function IntervalTimer() {
   const isWorkRest = mode === 'workrest';
   // インターバルが動いている間は、モードも設定も変えられない
   const workRestLocked = active && isWorkRest;
+  const segment = snap.workRest;
+  const justEndedSet =
+    segment && segment.segment !== 'work' && memo.current?.id === runId
+      ? segment.set
+      : null;
+  const handleStart = () => {
+    if (isWorkRest) setRunId(memo.begin(workRest));
+    engine.start(config);
+  };
+  const handleReset = () => {
+    memo.select(null);
+    engine.reset();
+  };
   const setWorkRestField = (field: keyof WorkRestConfig) => (v: number) =>
     setWorkRest((cur) => normalizeWorkRest({ ...cur, [field]: v }));
   const timeStr = formatElapsed(snap.elapsedSeconds);
@@ -167,7 +187,7 @@ export default function IntervalTimer() {
       </div>
 
       {/* key を分けて、モード切替時に入力途中の文字が残らないようにする */}
-      {isWorkRest ? (
+      {workRestLocked ? null : isWorkRest ? (
         <div className={styles.workRestFields}>
           <StepperField
             key="work"
@@ -180,7 +200,6 @@ export default function IntervalTimer() {
             value={workRest.workSeconds}
             decLabel="トレーニングを5秒減らす"
             incLabel="トレーニングを5秒増やす"
-            disabled={workRestLocked}
             onChange={setWorkRestField('workSeconds')}
           />
           <StepperField
@@ -193,7 +212,6 @@ export default function IntervalTimer() {
             value={workRest.restSeconds}
             decLabel="レストを1秒減らす"
             incLabel="レストを1秒増やす"
-            disabled={workRestLocked}
             onChange={setWorkRestField('restSeconds')}
           />
           <StepperField
@@ -206,7 +224,6 @@ export default function IntervalTimer() {
             value={workRest.sets}
             decLabel="セット数を1減らす"
             incLabel="セット数を1増やす"
-            disabled={workRestLocked}
             onChange={setWorkRestField('sets')}
           />
         </div>
@@ -236,6 +253,20 @@ export default function IntervalTimer() {
           incLabel="1秒増やす"
           onChange={setIntervalSec}
         />
+      )}
+
+      {isWorkRest && memo.current && (
+        <TimerRecordPanel
+          key={memo.current.id}
+          record={memo.current}
+          justEndedSet={justEndedSet}
+          onChange={memo.update}
+        />
+      )}
+      {isWorkRest && memo.saveFailed && (
+        <p className={recordStyles.saveError} role="alert">
+          記録メモを端末に保存できませんでした
+        </p>
       )}
 
       <div className={styles.stage}>
@@ -318,7 +349,7 @@ export default function IntervalTimer() {
         {!active ? (
           <button
             className={styles.startBtn}
-            onClick={() => engine.start(config)}
+            onClick={handleStart}
           >
             <i className="fa-solid fa-play" /> スタート
           </button>
@@ -327,10 +358,21 @@ export default function IntervalTimer() {
             <i className="fa-solid fa-pause" /> ストップ
           </button>
         )}
-        <button className={styles.resetBtn} onClick={() => engine.reset()}>
+        <button className={styles.resetBtn} onClick={handleReset}>
           <i className="fa-solid fa-rotate-right" /> リセット
         </button>
       </div>
+
+      {isWorkRest && !active && (
+        <TimerRecordHistory
+          records={memo.records}
+          onEdit={(id) => {
+            memo.select(id);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onDelete={memo.remove}
+        />
+      )}
     </div>
   );
 }
@@ -344,7 +386,6 @@ interface StepperFieldProps {
   value: number;
   /** 増減ボタン1回ぶん（既定 1） */
   step?: number;
-  disabled?: boolean;
   decLabel: string;
   incLabel: string;
   onChange: (v: number) => void;
@@ -363,7 +404,6 @@ function StepperField({
   max,
   value,
   step: stepSize = 1,
-  disabled = false,
   decLabel,
   incLabel,
   onChange,
@@ -399,7 +439,7 @@ function StepperField({
         <button
           type="button"
           aria-label={decLabel}
-          disabled={disabled || value <= min}
+          disabled={value <= min}
           onClick={() => step(-stepSize)}
         >
           <i className="fa-solid fa-minus" />
@@ -411,7 +451,6 @@ function StepperField({
           min={min}
           max={max}
           value={draft ?? String(value)}
-          disabled={disabled}
           onChange={(e) => handleInput(e.target.value)}
           onFocus={(e) => e.currentTarget.select()}
           onBlur={commit}
@@ -422,7 +461,7 @@ function StepperField({
         <button
           type="button"
           aria-label={incLabel}
-          disabled={disabled || value >= max}
+          disabled={value >= max}
           onClick={() => step(stepSize)}
         >
           <i className="fa-solid fa-plus" />

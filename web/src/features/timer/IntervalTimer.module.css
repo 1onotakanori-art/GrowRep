@@ -363,9 +363,6 @@
 .workRestFields .settingRow {
   padding-block: 6px;
 }
-.settingRow input:disabled {
-  opacity: 0.55;
-}
 .modeToggle button:disabled {
   opacity: 0.4;
 }
@@ -395,4 +392,11 @@
   font-weight: 900;
   color: var(--accent);
   transition: transform 0.12s ease;
+}
+/* 低い画面では、記録メモの入力欄とストップボタンが一緒に収まるよう残り秒を控えめにする */
+@media (max-height: 740px) {
+  .workNum,
+  .restNum {
+    font-size: 11vh;
+  }
 }
