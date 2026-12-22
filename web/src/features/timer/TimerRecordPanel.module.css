@@ -2,104 +2,82 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 8px 12px;
+  padding: 8px;
   border-radius: var(--radius);
   background: var(--surface);
   border: 1px solid var(--border);
   flex-shrink: 0;
 }
 
-/* セットの並び。多いときは横に流す */
-.sets {
-  display: flex;
-  gap: 6px;
-  overflow-x: auto;
-}
-.set {
-  flex: 1 0 48px;
-  display: flex;
-  align-items: baseline;
-  justify-content: center;
-  gap: 5px;
-  min-height: 40px;
-  padding: 8px 4px;
-  border-radius: 10px;
-  border: 1.5px solid var(--border);
-  background: var(--surface-2);
-  font-variant-numeric: tabular-nums;
-}
-.setOn {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-.setIdx {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--text-3);
-}
-.setVal {
-  font-size: 16px;
-  font-weight: 800;
-  color: var(--text);
-}
-
+/* 終わった記録・過去の記録を開いているときだけ出す見出し */
 .head {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  padding-inline: 4px;
   font-size: 13px;
   font-weight: 700;
   color: var(--text-2);
 }
-.same {
-  min-height: 36px;
-  padding: 6px 14px;
-  border-radius: var(--radius-pill);
-  background: var(--accent-soft);
-  color: var(--accent);
+.close {
+  padding: 6px 10px;
   font-size: 13px;
   font-weight: 800;
-}
-.same:disabled,
-.step:disabled {
-  opacity: 0.35;
+  color: var(--accent);
 }
 
-.entry {
+/* セット数ぶんの窓。5つで折り返す（列数は --cols。4セットなら4列で幅いっぱい） */
+.sets {
   display: grid;
-  grid-template-columns: 1fr 1.5fr 1fr 1fr 1fr;
+  grid-template-columns: repeat(var(--cols, 5), minmax(0, 1fr));
   gap: 6px;
 }
-.step {
-  min-height: 46px;
-  border-radius: 10px;
-  background: var(--surface-3);
-  color: var(--text);
-  font-size: 16px;
-  font-weight: 800;
-  /* 連打で画面が拡大しないように */
-  touch-action: manipulation;
-}
-.step:active:not(:disabled) {
-  transform: scale(0.94);
-}
-.reps,
-.note {
-  min-width: 0;
-  width: 100%;
+.set {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 3px 2px 2px;
   border: 1.5px solid var(--border);
   border-radius: 10px;
   background: var(--bg);
-  color: var(--text);
+  cursor: text;
+}
+/* いまのセット（レスト中は、終わったばかりのセット） */
+.setNow {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.set:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.setIdx {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--text-3);
 }
 .reps {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: transparent;
   text-align: center;
-  font-size: 22px;
+  font-size: 21px;
   font-weight: 900;
+  line-height: 30px;
+  height: 30px;
   font-variant-numeric: tabular-nums;
 }
 .note {
+  width: 100%;
+  min-width: 0;
   padding: 8px 12px;
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
 }
 
 .history {

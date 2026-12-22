@@ -2,12 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   REPS_MAX,
   TIMER_RECORDS_MAX,
-  addReps,
   createRecord,
   isEmptyRecord,
   parseRecords,
   parseReps,
-  previousReps,
+  resizeRecord,
   serializeRecords,
   setReps,
   startRecord,
@@ -23,13 +22,6 @@ describe('回数の入力', () => {
     expect(isEmptyRecord(r)).toBe(true);
   });
 
-  it('＋／−は未記入を0とみなし、範囲内に収める', () => {
-    const r = createRecord(1, CONFIG);
-    expect(addReps(r, 1, 10).reps).toEqual([null, 10, null, null]);
-    expect(addReps(r, 0, -1).reps[0]).toBe(0);
-    expect(addReps(setReps(r, 0, REPS_MAX), 0, 5).reps[0]).toBe(REPS_MAX);
-  });
-
   it('文字の入力は数字だけ読み、空なら未記入に戻す', () => {
     expect(parseReps('12')).toBe(12);
     expect(parseReps('１２')).toBe(12);
@@ -38,10 +30,14 @@ describe('回数の入力', () => {
     expect(parseReps('12345')).toBe(REPS_MAX);
   });
 
-  it('「前と同じ」は直近の記入済みセットを使う', () => {
-    const r = setReps(createRecord(1, CONFIG), 0, 15);
-    expect(previousReps(r, 0)).toBeNull();
-    expect(previousReps(r, 2)).toBe(15);
+  it('セット数を変えても、書いてある回数とメモは残る', () => {
+    const r = { ...setReps(createRecord(1, CONFIG), 0, 15), note: '懸垂' };
+    const more = resizeRecord(r, { ...CONFIG, sets: 6 });
+    expect(more.reps).toEqual([15, null, null, null, null, null]);
+    expect(more.config.sets).toBe(6);
+    expect(more.note).toBe('懸垂');
+    expect(more.id).toBe(1);
+    expect(resizeRecord(r, { ...CONFIG, sets: 2 }).reps).toEqual([15, null]);
   });
 
   it('合計は未記入を数えない。0回は記入済み扱い', () => {
