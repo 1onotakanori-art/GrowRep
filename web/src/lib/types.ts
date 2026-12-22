@@ -33,6 +33,10 @@ export interface Post {
   likes?: string[];
   comments?: Comment[];
   timestamp?: Timestamp | null; // serverTimestamp（既存 posts_free の実フィールド名）
+  /** 連続種目をまとめて投稿したときの1周のID。同じ周の投稿で共通 */
+  setId?: string;
+  /** その周の種目数（全部でいくつの連続種目だったか） */
+  setSize?: number;
 }
 
 export interface FreeExercise {

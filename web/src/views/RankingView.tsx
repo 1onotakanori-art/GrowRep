@@ -12,6 +12,8 @@ import {
   filterExercises,
   type ExerciseFilter,
 } from '../lib/exercise-filter';
+import { continuousLabels } from '../lib/continuous-set';
+import SetBreakdown from '../features/ranking/SetBreakdown';
 import ScoreRadar from '../features/ranking/ScoreRadar';
 import {
   RankShift,
@@ -37,7 +39,7 @@ export default function RankingView() {
   const { user } = useAuth();
   const { freeExercises } = useData();
   const { mode } = useMode();
-  const { records, exerciseKeys, loading, error } = useScores();
+  const { records, exerciseKeys, continuousKeys, base, loading, error } = useScores();
   // フリーモードはランキングを開いた時に種目別を先に見せる
   const [tab, setTab] = useState<Tab>(mode === 'free' ? 'byExercise' : 'total');
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -69,11 +71,15 @@ export default function RankingView() {
   const shown = useMemo(
     () =>
       simActive
-        ? simulateWeeklyRecords(records, exerciseKeys, freeExercises, overrides)
+        ? simulateWeeklyRecords(records, exerciseKeys, freeExercises, overrides, base)
         : records,
-    [simActive, records, exerciseKeys, freeExercises, overrides],
+    [simActive, records, exerciseKeys, freeExercises, overrides, base],
   );
   const ranked = useMemo(() => rankUsers(shown), [shown]);
+  const setLabels = useMemo(
+    () => continuousLabels(continuousKeys, freeExercises),
+    [continuousKeys, freeExercises],
+  );
   const movement = useMemo(
     () => (simActive ? rankMovement(records, shown) : {}),
     [simActive, records, shown],
@@ -157,7 +163,11 @@ export default function RankingView() {
 
       {tab === 'total' && (
         <>
-          <ScoreRadar records={shown} exerciseKeys={exerciseKeys} />
+          <ScoreRadar
+            records={shown}
+            exerciseKeys={exerciseKeys}
+            shortNames={setLabels.short}
+          />
           <div className={styles.board}>
             {ranked.map(({ userId, rec, rank }) => {
               const isMe = userId === user?.uid;
@@ -238,6 +248,7 @@ export default function RankingView() {
                             </div>
                           );
                         }
+                        if (continuousKeys.includes(key)) return null;
                         return (
                           <div key={key} className={styles.bItem}>
                             <span className={styles.bName}>{ex.name}</span>
@@ -255,6 +266,16 @@ export default function RankingView() {
                           </div>
                         );
                       })}
+                      {!simActive && continuousKeys.length > 0 && (
+                        <SetBreakdown
+                          title={setLabels.title}
+                          short={setLabels.short}
+                          keys={continuousKeys}
+                          sets={rec.sets || []}
+                          scores={rec.scores}
+                          freeExercises={freeExercises}
+                        />
+                      )}
                       {(rec.streakBonus || 0) > 0 && (
                         <div className={styles.streakRow}>
                           <i className="fa-solid fa-fire" /> ストリーク加点 +

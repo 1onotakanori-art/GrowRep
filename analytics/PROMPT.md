@@ -72,6 +72,7 @@
 
 ### 週間チャレンジ（`weeklyChallenge`）— 先週の本戦
 - `exercises` … 先週の種目（`barbarian: true` は短いほど良い。実況で必ず区別）。
+- `continuousSet` … 連続種目の週だけ入る。その種目の値は「採用された1周」の記録なので、個別の自己ベストとして書かない。
 - `standings[]` … 順位・合計点・`perExercise`（種目別の値と得点、`isLeader: true` はその種目の1位）。
 - `champion` … 王者。`perfect: true` なら全種目1位の完全優勝（最大の見せ場）。
 - `leadMargin` … 1位と2位の点差。接戦か独走かはここで判断。

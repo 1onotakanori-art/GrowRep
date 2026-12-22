@@ -185,6 +185,7 @@ async function main() {
     exerciseKey: p.exerciseType || null,
     value: typeof p.value === 'number' ? p.value : Number(p.value) || 0,
     timestamp: p.timestamp || null,
+    setId: p.setId || null, // 連続種目の1周のID（continuous-set.js）
     likes: Array.isArray(p.likes) ? p.likes : [],
     comments: Array.isArray(p.comments)
       ? p.comments.map((c) => ({

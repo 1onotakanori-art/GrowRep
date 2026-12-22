@@ -5,6 +5,13 @@
 //    計算式を変更しないこと（両アプリでランキングが一致する必要がある）。
 // =====================================================================
 import { isWeekdayJST, weekdayIndexJST } from './time-jst';
+import {
+  adoptContinuousSets,
+  continuousKeysOf,
+  type ScoredSet,
+  type SetBase,
+  type SetItem,
+} from './continuous-set';
 import type { FreeExerciseMap, WeeklyConfig } from './types';
 
 export interface PostInput {
@@ -12,6 +19,8 @@ export interface PostInput {
   exerciseType: string;
   value: number;
   timestamp?: Date | null;
+  /** 連続種目の1周のID（まとめて投稿したときだけ） */
+  setId?: string | null;
 }
 
 export interface UserRecord {
@@ -22,6 +31,8 @@ export interface UserRecord {
   streakDays?: number;
   streakBonus?: number;
   postedDays?: Set<number>;
+  /** 連続種目の週だけ: この週のセット（古い順）。adopted が得点に使うセット */
+  sets?: ScoredSet[];
 }
 
 export type UserRecords = Record<string, UserRecord>;
@@ -98,12 +109,16 @@ function applyBest(
   }
 }
 
-/** 種目ごとの%スコアを計算して各ユーザーに書き込む。addToTotal で合計に加算するか制御。 */
+/**
+ * 種目ごとの%スコアを計算して各ユーザーに書き込む。addToTotal で合計に加算するか制御。
+ * base は連続種目の100%の基準（採用されなかったセットの記録も含む最高）。
+ */
 function computePercentages(
   userRecords: UserRecords,
   exerciseKeys: string[],
   freeExercises: FreeExerciseMap,
   addToTotal: boolean,
+  base: SetBase = {},
 ): void {
   exerciseKeys.forEach((exercise) => {
     const isBarbarian = !!(
@@ -111,7 +126,7 @@ function computePercentages(
     );
 
     if (isBarbarian) {
-      let minVal = Infinity;
+      let minVal = base[exercise] ?? Infinity;
       Object.values(userRecords).forEach((user) => {
         const val = user.exercises[exercise];
         if (val !== undefined && val > 0 && val < minVal) minVal = val;
@@ -126,7 +141,7 @@ function computePercentages(
         if (addToTotal) user.totalScore += pct;
       });
     } else {
-      let maxVal = 0;
+      let maxVal = base[exercise] ?? 0;
       Object.values(userRecords).forEach((user) => {
         const val = user.exercises[exercise] || 0;
         if (val > maxVal) maxVal = val;
@@ -173,9 +188,18 @@ export function computeFreeScores(
   return userRecords;
 }
 
+export interface WeeklyScores {
+  records: UserRecords;
+  /** セットで採点した種目（無い週は空） */
+  continuousKeys: string[];
+  /** 連続種目の100%の基準 */
+  base: SetBase;
+}
+
 /**
  * 週間チャレンジの総合得点集計（純粋）。app.js: getAllUsersScoresWeekly の集計部。
  * 今週の平日・アクティブ種目のみを対象。下位3採用 + ストリーク加点。
+ * 「連続種目」が2つ以上ある週は、その種目を1周（セット）単位で採点する。
  */
 export function computeWeeklyScores(
   posts: PostInput[],
@@ -188,8 +212,25 @@ export function computeWeeklyScores(
     weeklyConfig: WeeklyConfig;
   },
 ): UserRecords {
+  return computeWeeklyScoresDetailed(posts, freeExercises, usersData, opts).records;
+}
+
+/** computeWeeklyScores に、セット採点の対象種目と基準を添えて返す。 */
+export function computeWeeklyScoresDetailed(
+  posts: PostInput[],
+  freeExercises: FreeExerciseMap,
+  usersData: Record<string, string>,
+  opts: {
+    weekStart: Date;
+    weekEnd: Date;
+    exerciseKeys: string[];
+    weeklyConfig: WeeklyConfig;
+  },
+): WeeklyScores {
   const { weekStart, weekEnd, exerciseKeys, weeklyConfig } = opts;
   const userRecords: UserRecords = {};
+  const continuousKeys = continuousKeysOf(exerciseKeys, freeExercises, weekStart);
+  const setItems: SetItem[] = [];
 
   posts.forEach((post) => {
     if (!post.timestamp) return;
@@ -215,10 +256,26 @@ export function computeWeeklyScores(
       freeExercises[exerciseType] && freeExercises[exerciseType].barbarian
     );
     applyBest(userRecords[userId], exerciseType, value, isBarbarian);
+    setItems.push({
+      userId,
+      exerciseType,
+      value,
+      at: postDate.getTime(),
+      setId: post.setId,
+    });
   });
 
+  const base = adoptContinuousSets(
+    userRecords,
+    setItems,
+    exerciseKeys,
+    continuousKeys,
+    (k) => !!freeExercises[k]?.barbarian,
+    sumAdoptedScores,
+  );
+
   // %計算（合計は後段で下位3採用するので addToTotal=false）
-  computePercentages(userRecords, exerciseKeys, freeExercises, false);
+  computePercentages(userRecords, exerciseKeys, freeExercises, false, base);
 
   const streakEnabled = !!weeklyConfig.enableStreak;
   Object.values(userRecords).forEach((user) => {
@@ -232,7 +289,7 @@ export function computeWeeklyScores(
     user.totalScore = baseTotal + user.streakBonus;
   });
 
-  return userRecords;
+  return { records: userRecords, continuousKeys, base };
 }
 
 /**
@@ -245,11 +302,12 @@ export function rescoreWeeklyRecords(
   userRecords: UserRecords,
   exerciseKeys: string[],
   freeExercises: FreeExerciseMap,
+  base: SetBase = {},
 ): void {
   Object.values(userRecords).forEach((user) => {
     user.scores = {};
   });
-  computePercentages(userRecords, exerciseKeys, freeExercises, false);
+  computePercentages(userRecords, exerciseKeys, freeExercises, false, base);
   Object.values(userRecords).forEach((user) => {
     user.totalScore =
       sumAdoptedScores(exerciseKeys.map((k) => user.scores[k] || 0)) +

@@ -3,9 +3,10 @@ import { getAllPosts, getWeeklyPosts } from './posts';
 import { getUsersMap } from './users';
 import {
   computeFreeScores,
-  computeWeeklyScores,
+  computeWeeklyScoresDetailed,
   type PostInput,
   type UserRecords,
+  type WeeklyScores,
 } from './scoring';
 import { activeWeeklyKeysOf } from './time-jst';
 import type {
@@ -22,6 +23,7 @@ function toInput(posts: Post[]): PostInput[] {
     exerciseType: p.exerciseType,
     value: Number(p.value) || 0,
     timestamp: (p.timestamp as Timestamp | null)?.toDate?.() || null,
+    setId: p.setId || null,
   }));
 }
 
@@ -47,7 +49,7 @@ export async function loadWeeklyScores(
   freeExercises: FreeExerciseMap,
   weeklyChallenge: WeeklyChallenge,
   weeklyConfig: WeeklyConfig,
-): Promise<{ records: UserRecords; exerciseKeys: string[] }> {
+): Promise<WeeklyScores & { exerciseKeys: string[] }> {
   const { weekStart, weekEnd } = weeklyChallenge;
   const exerciseKeys = activeWeeklyKeysOf(weeklyChallenge).filter(
     (k) => freeExercises[k],
@@ -56,11 +58,11 @@ export async function loadWeeklyScores(
     getWeeklyPosts(weekStart, weekEnd),
     usersNameMap(),
   ]);
-  const records = computeWeeklyScores(toInput(posts), freeExercises, usersData, {
+  const scores = computeWeeklyScoresDetailed(toInput(posts), freeExercises, usersData, {
     weekStart,
     weekEnd,
     exerciseKeys,
     weeklyConfig,
   });
-  return { records, exerciseKeys };
+  return { ...scores, exerciseKeys };
 }

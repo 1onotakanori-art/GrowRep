@@ -7,6 +7,7 @@
 // scoring.ts の rescoreWeeklyRecords（本番の集計と同じ式）に任せる。
 // =====================================================================
 import { rankUsers, rescoreWeeklyRecords, type UserRecords } from './scoring';
+import type { SetBase } from './continuous-set';
 import type { FreeExerciseMap } from './types';
 
 /** userId → 種目キー → 仮の記録値 */
@@ -57,6 +58,8 @@ export function simulateWeeklyRecords(
   exerciseKeys: string[],
   freeExercises: FreeExerciseMap,
   overrides: SimOverrides,
+  /** 連続種目の100%の基準（採用されなかったセットの最高を含む） */
+  base100: SetBase = {},
 ): UserRecords {
   const out: UserRecords = {};
   for (const [userId, rec] of Object.entries(base)) {
@@ -73,7 +76,7 @@ export function simulateWeeklyRecords(
       streakBonus: rec.streakBonus || 0,
     };
   }
-  rescoreWeeklyRecords(out, exerciseKeys, freeExercises);
+  rescoreWeeklyRecords(out, exerciseKeys, freeExercises, base100);
   return out;
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useMemo, useState, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { useDropset } from '../../context/DropsetContext';
@@ -10,8 +10,13 @@ import {
   addComment,
   deleteComment,
   deletePost,
+  deletePosts,
+  removeLikes,
   type LoadedPost,
 } from '../../lib/posts';
+import { buildFeedCards, type FeedCard } from '../../lib/feed-groups';
+import { continuousKeysOf, continuousLabels } from '../../lib/continuous-set';
+import { activeWeeklyKeysOf } from '../../lib/time-jst';
 import { POSTS_PAGE_SIZE } from '../../lib/constants';
 import { formatWeight } from '../../lib/dropset';
 import { Skeleton, EmptyState, ExerciseIcon } from '../../components/ui';
@@ -33,7 +38,7 @@ function formatDate(ts: LoadedPost['timestamp']): string {
 
 export default function Feed() {
   const { user } = useAuth();
-  const { freeExercises } = useData();
+  const { freeExercises, weeklyChallenge } = useData();
   const { exercises: dropsetExercises } = useDropset();
   const { refreshToken } = useMode();
   const { toast } = useToast();
@@ -44,18 +49,21 @@ export default function Feed() {
   const [openComments, setOpenComments] = useState<Record<string, boolean>>({});
   const [commentText, setCommentText] = useState<Record<string, string>>({});
 
-  const load = useCallback(async (lim: number) => {
-    setLoading(true);
-    try {
-      const { posts: p, hasMore: hm } = await getPosts(lim);
-      setPosts(p);
-      setHasMore(hm);
-    } catch {
-      toast('投稿の読み込みに失敗しました', 'error');
-    } finally {
-      setLoading(false);
-    }
-  }, [toast]);
+  const load = useCallback(
+    async (lim: number) => {
+      setLoading(true);
+      try {
+        const { posts: p, hasMore: hm } = await getPosts(lim);
+        setPosts(p);
+        setHasMore(hm);
+      } catch {
+        toast('投稿の読み込みに失敗しました', 'error');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [toast],
+  );
 
   useEffect(() => {
     load(limit);
@@ -123,21 +131,83 @@ export default function Feed() {
     }
   }
 
+  // 連続種目の1周は1枚にまとめて出す
+  const cards = useMemo(() => {
+    const keys = weeklyChallenge
+      ? continuousKeysOf(
+          activeWeeklyKeysOf(weeklyChallenge),
+          freeExercises,
+          weeklyChallenge.weekStart,
+        )
+      : [];
+    const week =
+      weeklyChallenge && keys.length > 0
+        ? {
+            keys,
+            startMs: weeklyChallenge.weekStart.getTime(),
+            endMs: weeklyChallenge.weekEnd.getTime(),
+          }
+        : null;
+    return buildFeedCards(posts, week, hasMore);
+  }, [posts, hasMore, weeklyChallenge, freeExercises]);
+
+  async function onLikeSet(card: FeedCard) {
+    if (!user) return;
+    const mine = card.posts.filter((p) => p.likes?.includes(user.uid));
+    if (mine.length === 0) return onLike(card.posts[0]);
+    const ids = mine.map((p) => p.id);
+    setPosts((prev) =>
+      prev.map((p) =>
+        ids.includes(p.id)
+          ? { ...p, likes: (p.likes || []).filter((u) => u !== user.uid) }
+          : p,
+      ),
+    );
+    try {
+      await removeLikes(ids, user.uid);
+    } catch {
+      load(limit);
+    }
+  }
+
+  async function onDeleteSet(card: FeedCard) {
+    if (!confirm(`この1周（${card.posts.length}種目）の投稿を削除しますか？`))
+      return;
+    try {
+      const ids = card.posts.map((p) => p.id);
+      await deletePosts(ids);
+      setPosts((prev) => prev.filter((p) => !ids.includes(p.id)));
+      toast('投稿を削除しました', 'success');
+    } catch {
+      toast('削除に失敗しました', 'error');
+    }
+  }
+
   if (loading && posts.length === 0) return <Skeleton count={4} />;
   if (posts.length === 0)
     return <EmptyState icon="fa-comments" message="まだ投稿がありません" />;
 
   return (
     <div className={styles.feed}>
-      {posts.map((post) => {
+      {cards.map((card) => {
+        const post = card.posts[0];
         const isDropset = post.kind === 'dropset';
         const ex = isDropset
           ? dropsetExercises[post.exerciseType]
           : freeExercises[post.exerciseType];
-        const isBarbarian = !isDropset && !!freeExercises[post.exerciseType]?.barbarian;
-        const liked = !!(user && post.likes?.includes(user.uid));
-        const likeCount = post.likes?.length || 0;
-        const commentCount = post.comments?.length || 0;
+        const isBarbarian =
+          !isDropset && !!freeExercises[post.exerciseType]?.barbarian;
+        const likedBy = new Set(card.posts.flatMap((p) => p.likes || []));
+        const liked = !!(user && likedBy.has(user.uid));
+        const likeCount = likedBy.size;
+        const comments = card.posts.flatMap((p) =>
+          (p.comments || []).map((c, index) => ({ c, index, post: p })),
+        );
+        const commentCount = comments.length;
+        const setKeys = card.posts.map((p) => p.exerciseType);
+        const labels = card.isSet
+          ? continuousLabels(setKeys, freeExercises)
+          : null;
         const mine = user?.uid === post.userId;
         return (
           <div key={post.id} className={styles.post}>
@@ -147,12 +217,16 @@ export default function Feed() {
               </span>
               <div className={styles.headMain}>
                 <span className={styles.user}>{post.userName}</span>
-                <span className={styles.date}>{formatDate(post.timestamp)}</span>
+                <span className={styles.date}>
+                  {formatDate(post.timestamp)}
+                </span>
               </div>
               {mine && (
                 <button
                   className={styles.del}
-                  onClick={() => onDeletePost(post)}
+                  onClick={() =>
+                    card.isSet ? onDeleteSet(card) : onDeletePost(post)
+                  }
                   aria-label="投稿を削除"
                 >
                   <i className="fa-solid fa-trash" />
@@ -160,39 +234,67 @@ export default function Feed() {
               )}
             </div>
 
-            <div className={styles.body}>
-              <span className={styles.exName}>
-                {ex?.name || post.exerciseType}
-              </span>
-              {isDropset ? (
-                <span className={styles.dsWrap}>
-                  <span className={styles.value}>
-                    {formatWeight(post.weight ?? 0)}
-                    <span className={styles.unit}>kg</span>
+            {labels ? (
+              <div className={styles.setBody}>
+                <div className={styles.setHead}>
+                  <span className={styles.exName}>{labels.title}</span>
+                  <span className={styles.setCount}>
+                    {card.posts.length}/{card.size}種目
                   </span>
-                  <span className={styles.dsReps}>
-                    {(post.reps || []).join('-')}
-                    {post.cleared ? (
-                      <span className={styles.dsCleared}>
-                        <i className="fa-solid fa-circle-check" /> クリア
+                </div>
+                <div className={styles.setGrid}>
+                  {card.posts.map((p) => (
+                    <div key={p.id} className={styles.setCell}>
+                      <span className={styles.setLabel}>
+                        {labels.short[p.exerciseType]}
                       </span>
-                    ) : (
-                      <span className={styles.dsStalled}>停滞</span>
-                    )}
+                      <span className={styles.setValue}>
+                        {p.value}
+                        <span className={styles.unit}>
+                          {freeExercises[p.exerciseType]?.barbarian ? '秒' : ''}
+                        </span>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className={styles.body}>
+                <span className={styles.exName}>
+                  {ex?.name || post.exerciseType}
+                </span>
+                {isDropset ? (
+                  <span className={styles.dsWrap}>
+                    <span className={styles.value}>
+                      {formatWeight(post.weight ?? 0)}
+                      <span className={styles.unit}>kg</span>
+                    </span>
+                    <span className={styles.dsReps}>
+                      {(post.reps || []).join('-')}
+                      {post.cleared ? (
+                        <span className={styles.dsCleared}>
+                          <i className="fa-solid fa-circle-check" /> クリア
+                        </span>
+                      ) : (
+                        <span className={styles.dsStalled}>停滞</span>
+                      )}
+                    </span>
                   </span>
-                </span>
-              ) : (
-                <span className={styles.value}>
-                  {post.value}
-                  <span className={styles.unit}>{isBarbarian ? '秒' : ''}</span>
-                </span>
-              )}
-            </div>
+                ) : (
+                  <span className={styles.value}>
+                    {post.value}
+                    <span className={styles.unit}>
+                      {isBarbarian ? '秒' : ''}
+                    </span>
+                  </span>
+                )}
+              </div>
+            )}
 
             <div className={styles.actions}>
               <button
                 className={liked ? styles.likedBtn : styles.actBtn}
-                onClick={() => onLike(post)}
+                onClick={() => (card.isSet ? onLikeSet(card) : onLike(post))}
               >
                 <i className={`fa-${liked ? 'solid' : 'regular'} fa-heart`} />
                 {likeCount > 0 && <span>{likeCount}</span>}
@@ -210,18 +312,20 @@ export default function Feed() {
 
             {openComments[post.id] && (
               <div className={styles.comments}>
-                {(post.comments || []).map((c, i) => {
+                {comments.map(({ c, index, post: owner }, i) => {
                   const cmine = user?.uid === c.userId;
                   return (
                     <div key={i} className={styles.comment}>
                       <span className={styles.cUser}>
-                        {c.userName || (c as { userEmail?: string }).userEmail || '名無し'}
+                        {c.userName ||
+                          (c as { userEmail?: string }).userEmail ||
+                          '名無し'}
                       </span>
                       <span className={styles.cText}>{c.text}</span>
                       {cmine && (
                         <button
                           className={styles.cDel}
-                          onClick={() => onDeleteComment(post, i)}
+                          onClick={() => onDeleteComment(owner, index)}
                           aria-label="コメント削除"
                         >
                           <i className="fa-solid fa-xmark" />
@@ -237,7 +341,10 @@ export default function Feed() {
                     value={commentText[post.id] || ''}
                     maxLength={500}
                     onChange={(e) =>
-                      setCommentText((c) => ({ ...c, [post.id]: e.target.value }))
+                      setCommentText((c) => ({
+                        ...c,
+                        [post.id]: e.target.value,
+                      }))
                     }
                     onKeyDown={(e) =>
                       e.key === 'Enter' && onSubmitComment(post)

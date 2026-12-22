@@ -10,6 +10,8 @@
  * 数値はここで確定させ、Cowork には解釈・物語化だけを任せる設計。
  */
 
+import { continuousKeysOf, adoptContinuousSets } from './continuous-set.js';
+
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
 const DAY = 24 * 60 * 60 * 1000;
 const SCORE_EPS = 1e-3;
@@ -172,10 +174,19 @@ function adoptedKeyCount(totalKeys, keep = 3) {
 
 /**
  * 1週分の週間チャレンジ得点を計算する（app.js の getAllUsersScoresWeekly / buildWeeklyChampionPayload と同等）
+ * 「連続種目」タグの種目が2つ以上ある週は、その種目を1周（セット）単位で採点する。
+ * savedContinuous は確定済みの週が champion 記録に残した対象種目（あればタグより優先）。
  * @returns Map<uid, { ex:{key:bestValue}, scores:{key:pct}, totalScore }>
  */
-function computeWeekRecords(posts, exByKey, weekStartMs, weekEndMs, exerciseKeys) {
+function computeWeekRecords(posts, exByKey, weekStartMs, weekEndMs, exerciseKeys, savedContinuous) {
   const keys = exerciseKeys.filter((k) => exByKey.has(k));
+  const continuousKeys = continuousKeysOf(
+    keys,
+    (k) => exByKey.get(k)?.tags,
+    weekStartMs,
+    savedContinuous
+  );
+  const setItems = [];
   const rec = new Map();
   for (const p of posts) {
     const t = tsMs(p.timestamp);
@@ -193,7 +204,18 @@ function computeWeekRecords(posts, exByKey, weekStartMs, weekEndMs, exerciseKeys
     } else if (cur === undefined || cur < v) {
       r.ex[p.exerciseKey] = v;
     }
+    setItems.push({ userId: p.uid, exerciseType: p.exerciseKey, value: v, at: t, setId: p.setId });
   }
+  const views = {};
+  for (const [uid, r] of rec) views[uid] = { exercises: r.ex };
+  const setBase = adoptContinuousSets(
+    views,
+    setItems,
+    keys,
+    continuousKeys,
+    (k) => !!exByKey.get(k)?.barbarian,
+    sumAdoptedScores
+  );
   // 種目ごとの%計算と、種目別ベスト保持者
   const exerciseLeader = {};
   for (const key of keys) {
@@ -208,6 +230,7 @@ function computeWeekRecords(posts, exByKey, weekStartMs, weekEndMs, exerciseKeys
           leaderUid = uid;
         }
       }
+      if (setBase[key]) minVal = setBase[key];
       for (const r of rec.values()) {
         const v = r.ex[key];
         const pct = v !== undefined && v > 0 && minVal !== Infinity ? (minVal / v) * 100 : 0;
@@ -224,6 +247,7 @@ function computeWeekRecords(posts, exByKey, weekStartMs, weekEndMs, exerciseKeys
           leaderUid = uid;
         }
       }
+      if (setBase[key]) maxVal = setBase[key];
       for (const r of rec.values()) {
         const v = r.ex[key] || 0;
         const pct = maxVal > 0 ? (v / maxVal) * 100 : 0;
@@ -236,7 +260,7 @@ function computeWeekRecords(posts, exByKey, weekStartMs, weekEndMs, exerciseKeys
   for (const r of rec.values()) {
     r.totalScore = sumAdoptedScores(keys.map((k) => r.scores[k] || 0));
   }
-  return { rec, exerciseLeader, keys };
+  return { rec, exerciseLeader, keys, continuousKeys };
 }
 
 /**
@@ -255,7 +279,13 @@ function champExercisesByDocId(ds) {
       : c.exercises && typeof c.exercises === 'object'
         ? Object.keys(c.exercises)
         : [];
-    if (keys.length) m.set(c.id, { keys, weekStart: c.weekStart, weekEnd: c.weekEnd });
+    if (keys.length)
+      m.set(c.id, {
+        keys,
+        weekStart: c.weekStart,
+        weekEnd: c.weekEnd,
+        continuousKeys: c.continuousKeys,
+      });
   }
   return m;
 }
@@ -282,6 +312,7 @@ function resolveReportWeek(ds) {
       weekStartMs: wsMs,
       weekEndMs: tsMs(c.weekEnd) ?? wsMs + 7 * DAY,
       exercises: c.keys,
+      continuousKeys: c.continuousKeys,
       isManualOverride: false,
       overrideLabel: null,
     });
@@ -377,12 +408,13 @@ function buildWeeklyChallenge(ds, exByKey, nameOf) {
   const { weekStartMs, weekEndMs } = target;
   const targetKeys = target.exercises;
 
-  const { rec, exerciseLeader, keys } = computeWeekRecords(
+  const { rec, exerciseLeader, keys, continuousKeys } = computeWeekRecords(
     ds.posts,
     exByKey,
     weekStartMs,
     weekEndMs,
-    targetKeys
+    targetKeys,
+    target.continuousKeys
   );
 
   const exercises = targetKeys.map((k) => {
@@ -461,6 +493,14 @@ function buildWeeklyChallenge(ds, exByKey, nameOf) {
     isManualOverride: !!target.isManualOverride,
     overrideLabel: target.overrideLabel || null,
     maxScore: adoptedKeyCount(keys.length) * 100,
+    // 連続種目の週だけ: 値と得点は「通しでやった1周」のもの（種目ごとの週ベストではない）
+    continuousSet: continuousKeys.length
+      ? {
+          exercises: continuousKeys.map((k) => exByKey.get(k)?.name || k),
+          note:
+            'この種目は1周まとめて採点。perExercise の値は採用された1周の記録で、個別の自己ベストとは限らない。100点の基準は週内の全記録の最高。',
+        }
+      : null,
     exercises,
     champion: leader
       ? { userName: leader.userName, totalScore: leader.totalScore, perfect: leader.perfect, doneCount: leader.doneCount }
@@ -504,6 +544,7 @@ function buildMonthlyDerby(ds, exByKey, nameOf) {
       weekStartMs: wsMs,
       weekEndMs: champ ? tsMs(champ.weekEnd) ?? tsMs(weekEnd) ?? wsMs + 7 * DAY : tsMs(weekEnd) ?? wsMs + 7 * DAY,
       exercises: finalExercises,
+      continuousKeys: champ?.continuousKeys,
     });
   };
 
@@ -519,7 +560,7 @@ function buildMonthlyDerby(ds, exByKey, nameOf) {
   const weekMeta = [];
   const summary = new Map(); // uid -> { total, weeklyScores[] }
   weeks.forEach((w, wi) => {
-    const { rec } = computeWeekRecords(ds.posts, exByKey, w.weekStartMs, w.weekEndMs, w.exercises);
+    const { rec } = computeWeekRecords(ds.posts, exByKey, w.weekStartMs, w.weekEndMs, w.exercises, w.continuousKeys);
     weekMeta.push({
       weekNum: wi + 1,
       label: periodLabel(w.weekStartMs),

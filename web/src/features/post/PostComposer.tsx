@@ -3,7 +3,8 @@ import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { useMode } from '../../context/ModeContext';
 import { useToast } from '../../context/ToastContext';
-import { submitPost } from '../../lib/posts';
+import { submitContinuousSet, submitPost } from '../../lib/posts';
+import { continuousKeysOf } from '../../lib/continuous-set';
 import {
   getModeExercises,
   isWeeklyPostLockedByDailyMission,
@@ -21,6 +22,7 @@ import { favoritesFirst } from '../../lib/favorites';
 import { exerciseCreatorName } from '../../lib/exercise-creator';
 import { useFavorites } from '../../hooks/useFavorites';
 import type { NavKey } from '../../shell/BottomNav';
+import ContinuousSetForm, { type SetEntry } from './ContinuousSetForm';
 import styles from './PostComposer.module.css';
 
 export default function PostComposer({
@@ -39,7 +41,14 @@ export default function PostComposer({
   const { favorites } = useFavorites();
 
   const exercises = useMemo(
-    () => getModeExercises(mode, freeExercises, weeklyChallenge, new Date(), dailyMission),
+    () =>
+      getModeExercises(
+        mode,
+        freeExercises,
+        weeklyChallenge,
+        new Date(),
+        dailyMission,
+      ),
     [mode, freeExercises, weeklyChallenge, dailyMission],
   );
 
@@ -65,6 +74,39 @@ export default function PostComposer({
   // 週間チャレンジは、その日のデイリーミッションをクリアするまで投稿できない
   const dailyLocked =
     mode === 'weekly' && isWeeklyPostLockedByDailyMission(dailyMission);
+
+  // 「連続種目」が2つ以上ある週は、その種目だけ1周分をまとめて入力する
+  const continuousKeys = useMemo(
+    () =>
+      mode === 'weekly' && !dailyLocked
+        ? continuousKeysOf(
+            exercises.filter((e) => !e.locked).map((e) => e.key),
+            freeExercises,
+            weeklyChallenge?.weekStart,
+          )
+        : [],
+    [mode, dailyLocked, exercises, freeExercises, weeklyChallenge],
+  );
+
+  async function handleSubmitSet(entries: SetEntry[]): Promise<boolean> {
+    if (!user) return false;
+    if (dailyLocked) {
+      toast('今日のデイリーミッションをクリアすると投稿できます', 'error');
+      return false;
+    }
+    setBusy(true);
+    try {
+      await submitContinuousSet(user, entries, continuousKeys.length);
+      toast('1セットを投稿しました！', 'success');
+      refresh();
+      return true;
+    } catch {
+      toast('投稿に失敗しました', 'error');
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function handleSubmit(key: string) {
     if (!user) return;
@@ -122,7 +164,10 @@ export default function PostComposer({
         />
       )}
       {searchable && visible.length === 0 && (
-        <EmptyState icon="fa-magnifying-glass" message="該当する種目がありません" />
+        <EmptyState
+          icon="fa-magnifying-glass"
+          message="該当する種目がありません"
+        />
       )}
       {dailyLocked && (
         <div className={styles.dailyLockNotice}>
@@ -140,7 +185,16 @@ export default function PostComposer({
           )}
         </div>
       )}
+      {continuousKeys.length > 0 && (
+        <ContinuousSetForm
+          keys={continuousKeys}
+          freeExercises={freeExercises}
+          busy={busy}
+          onSubmit={handleSubmitSet}
+        />
+      )}
       {visible.map(({ key, ex, locked, lockReason }) => {
+        if (continuousKeys.includes(key)) return null;
         if (locked && lockReason === 'daily') {
           return (
             <div
@@ -201,9 +255,7 @@ export default function PostComposer({
                 className={`fa-solid fa-chevron-${open ? 'up' : 'down'} ${styles.chev}`}
               />
             </button>
-            {ex.rule && !open && (
-              <p className={styles.rule}>{ex.rule}</p>
-            )}
+            {ex.rule && !open && <p className={styles.rule}>{ex.rule}</p>}
             <ExerciseTagsRow
               exerciseKey={key}
               tags={ex.tags || []}

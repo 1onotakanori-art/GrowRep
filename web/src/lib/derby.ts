@@ -10,6 +10,12 @@ import {
 import { db } from './firebase';
 import { buildChampionDocMeta, isWeekdayJST } from './time-jst';
 import { isChampionWeekDecided } from './weekly-engine';
+import {
+  adoptContinuousSets,
+  continuousKeysOf,
+  type SetItem,
+} from './continuous-set';
+import { sumAdoptedScores } from './scoring';
 import type { FreeExerciseMap, Post, UserData, WeeklyChallenge } from './types';
 
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
@@ -123,8 +129,15 @@ export async function computeMonthlyDerbyData(
   });
 
   const champExByDoc: Record<string, string[]> = {};
+  const champContinuousByDoc: Record<string, string[]> = {};
   champsSnap.forEach((d) => {
-    const data = d.data() as { exercises?: Record<string, unknown> };
+    const data = d.data() as {
+      exercises?: Record<string, unknown>;
+      continuousKeys?: string[];
+    };
+    if (Array.isArray(data?.continuousKeys)) {
+      champContinuousByDoc[d.id] = data.continuousKeys;
+    }
     if (data && data.exercises && typeof data.exercises === 'object') {
       const keys = Object.keys(data.exercises);
       if (keys.length > 0) champExByDoc[d.id] = keys;
@@ -200,6 +213,13 @@ export async function computeMonthlyDerbyData(
     const { weekStart, weekEnd, exercises, monJST } = week;
     const exerciseKeys = exercises.filter((k) => freeExercises[k]);
     const userRecords: Record<string, DerbyUserWeek> = {};
+    const continuousKeys = continuousKeysOf(
+      exerciseKeys,
+      freeExercises,
+      weekStart,
+      champContinuousByDoc[week.docId],
+    );
+    const setItems: SetItem[] = [];
 
     posts.forEach((post) => {
       const ts = post.timestamp as Timestamp | null;
@@ -235,14 +255,31 @@ export async function computeMonthlyDerbyData(
         if (cur === undefined || cur < numVal)
           userRecords[userId].exercises[post.exerciseType] = numVal;
       }
+      setItems.push({
+        userId,
+        exerciseType: post.exerciseType,
+        value: numVal,
+        at: postDate.getTime(),
+        setId: post.setId,
+      });
     });
+
+    // 連続種目は週間ランキングと同じセットを採用する
+    const setBase = adoptContinuousSets(
+      userRecords,
+      setItems,
+      exerciseKeys,
+      continuousKeys,
+      (k) => !!freeExercises[k]?.barbarian,
+      sumAdoptedScores,
+    );
 
     exerciseKeys.forEach((exKey) => {
       const isBarbarian = !!(
         freeExercises[exKey] && freeExercises[exKey].barbarian
       );
       if (isBarbarian) {
-        let minVal = Infinity;
+        let minVal = setBase[exKey] ?? Infinity;
         Object.values(userRecords).forEach((u) => {
           const v = u.exercises[exKey];
           if (v !== undefined && v > 0 && v < minVal) minVal = v;
@@ -257,7 +294,7 @@ export async function computeMonthlyDerbyData(
           u.totalScore += pct;
         });
       } else {
-        let maxVal = 0;
+        let maxVal = setBase[exKey] ?? 0;
         Object.values(userRecords).forEach((u) => {
           const v = u.exercises[exKey] || 0;
           if (v > maxVal) maxVal = v;
