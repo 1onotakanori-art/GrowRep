@@ -1,111 +1,110 @@
-import { memo, useEffect, useState } from 'react';
+import { memo, useRef, type CSSProperties } from 'react';
 import {
   NOTE_MAX,
-  addReps,
   isEmptyRecord,
   parseReps,
-  previousReps,
   setReps,
   totalReps,
   type TimerRecord,
 } from '../../lib/timer-records';
 import styles from './TimerRecordPanel.module.css';
 
+/** 1段に並べる窓の数 */
+const COLUMNS = 5;
+
+function formatDate(ms: number): string {
+  return new Date(ms).toLocaleString('ja-JP', {
+    month: 'numeric',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 interface PanelProps {
   record: TimerRecord;
-  /** いま終わったばかりのセット（1起点）。レスト中と完了時だけ入る */
-  justEndedSet: number | null;
+  /** いまのセット（1起点）。レスト中は終わったばかりのセット。止まっている間は null */
+  activeSet: number | null;
+  /** 終わった記録や過去の記録を開いているとき true（いつの記録かと「閉じる」を出す） */
+  past: boolean;
   onChange: (id: number, update: (r: TimerRecord) => TimerRecord) => void;
+  onClose: () => void;
+  onTypingChange: (typing: boolean) => void;
 }
 
 /**
- * 記録メモの入力。タイマーと同じ画面に置き、ボタンだけでも回数を入れられる。
+ * 記録メモの入力欄。セット数ぶんの窓を並べ、それぞれに回数を直接打ち込む。
  *
- * セットが終わった瞬間に、そのセットへ自動で切り替わる。次のセットが始まっても
- * 切り替えない（レストが短く、始まってから書き終えることがあるため）。
+ * どの窓を打っているかは本人だけが変える。セットが進んでも枠の色で知らせるだけで、
+ * フォーカスは動かさない（打っている途中の数字が別のセットに入らないように）。
  *
  * タイマーは毎フレーム再描画されるので、memo で入力欄を巻き込まないようにしている。
  */
 export const TimerRecordPanel = memo(function TimerRecordPanel({
   record,
-  justEndedSet,
+  activeSet,
+  past,
   onChange,
+  onClose,
+  onTypingChange,
 }: PanelProps) {
-  const [selected, setSelected] = useState(() =>
-    Math.max(0, record.reps.indexOf(null)),
-  );
-  useEffect(() => {
-    if (justEndedSet !== null) setSelected(justEndedSet - 1);
-  }, [justEndedSet]);
-
-  const value = record.reps[selected];
-  const prev = previousReps(record, selected);
-  const update = (fn: (r: TimerRecord) => TimerRecord) => onChange(record.id, fn);
-  const step = (delta: number) => (
-    <button
-      type="button"
-      className={styles.step}
-      aria-label={delta > 0 ? `${delta}回増やす` : `${-delta}回減らす`}
-      disabled={delta < 0 && !value}
-      onClick={() => update((r) => addReps(r, selected, delta))}
-    >
-      {delta > 0 ? `+${delta}` : `−${-delta}`}
-    </button>
-  );
+  const ref = useRef<HTMLElement>(null);
+  const cols = Math.min(COLUMNS, record.reps.length);
 
   return (
-    <section className={styles.panel} aria-label="記録メモ">
-      <div className={styles.sets} role="group" aria-label="記録するセット">
+    <section
+      ref={ref}
+      className={styles.panel}
+      aria-label="記録メモ"
+      onFocus={(e) => {
+        if (e.target instanceof HTMLInputElement) onTypingChange(true);
+      }}
+      onBlur={() => {
+        // 窓から窓へ移っただけなら入力中のまま。少し待つのは、ストップなどを押した瞬間に
+        // 配置が戻ってボタンを押し損ねないようにするため
+        window.setTimeout(() => {
+          const el = document.activeElement;
+          if (!(el instanceof HTMLInputElement && ref.current?.contains(el))) {
+            onTypingChange(false);
+          }
+        }, 200);
+      }}
+    >
+      {past && (
+        <div className={styles.head}>
+          <span>{formatDate(record.id)} の記録メモ</span>
+          <button type="button" className={styles.close} onClick={onClose}>
+            閉じる
+          </button>
+        </div>
+      )}
+
+      <div className={styles.sets} style={{ '--cols': cols } as CSSProperties}>
         {record.reps.map((v, i) => (
-          <button
+          <label
             key={i}
-            type="button"
-            className={`${styles.set} ${i === selected ? styles.setOn : ''}`}
-            aria-pressed={i === selected}
-            aria-label={`セット${i + 1} ${v === null ? '未記入' : `${v}回`}`}
-            onClick={() => setSelected(i)}
+            className={`${styles.set} ${i + 1 === activeSet ? styles.setNow : ''}`}
           >
             <span className={styles.setIdx}>{i + 1}</span>
-            <span className={styles.setVal}>{v ?? '–'}</span>
-          </button>
+            <input
+              className={styles.reps}
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder="–"
+              aria-label={`セット${i + 1}の回数`}
+              value={v ?? ''}
+              onChange={(e) => {
+                const next = parseReps(e.target.value);
+                onChange(record.id, (r) => setReps(r, i, next));
+              }}
+              onFocus={(e) => e.currentTarget.select()}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.currentTarget.blur();
+              }}
+            />
+          </label>
         ))}
-      </div>
-
-      <div className={styles.head}>
-        <span>セット{selected + 1}の回数</span>
-        <button
-          type="button"
-          className={styles.same}
-          disabled={prev === null || prev === value}
-          onClick={() => update((r) => setReps(r, selected, prev))}
-        >
-          前と同じ{prev !== null && ` ${prev}回`}
-        </button>
-      </div>
-
-      <div className={styles.entry}>
-        {step(-1)}
-        {/* key: セットが切り替わったら入力欄ごと替え、打ちかけの数字が次のセットに入らないようにする */}
-        <input
-          key={selected}
-          className={styles.reps}
-          type="text"
-          inputMode="numeric"
-          placeholder="–"
-          aria-label={`セット${selected + 1}の回数`}
-          value={value ?? ''}
-          onChange={(e) => {
-            const next = parseReps(e.target.value);
-            update((r) => setReps(r, selected, next));
-          }}
-          onFocus={(e) => e.currentTarget.select()}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') e.currentTarget.blur();
-          }}
-        />
-        {step(1)}
-        {step(5)}
-        {step(10)}
       </div>
 
       <input
@@ -117,7 +116,7 @@ export const TimerRecordPanel = memo(function TimerRecordPanel({
         value={record.note}
         onChange={(e) => {
           const note = e.target.value;
-          update((r) => ({ ...r, note }));
+          onChange(record.id, (r) => ({ ...r, note }));
         }}
         onKeyDown={(e) => {
           // 日本語の変換を確定する Enter では閉じない
@@ -132,15 +131,6 @@ interface HistoryProps {
   records: TimerRecord[];
   onEdit: (id: number) => void;
   onDelete: (id: number) => void;
-}
-
-function formatDate(ms: number): string {
-  return new Date(ms).toLocaleString('ja-JP', {
-    month: 'numeric',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
 }
 
 /** これまでの記録メモ。タイマーが止まっている間だけ出す */

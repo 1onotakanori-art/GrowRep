@@ -1,14 +1,15 @@
 // =====================================================================
 // インターバルモードの記録メモ（セットごとの回数＋ひとことメモ）— 純粋ロジック
 //
-// - スタートを押すたびに1件できる。何も書かなかったものは残さない
+// - スタートを押すたびに1件できる。スタート前に書き始めたものは、そのまま今回の記録になる
+// - 何も書かなかったものは残さない
 // - 保存先は端末の localStorage だけ（投稿・ランキングには影響しない）
 // - タイマーの進行とは独立。ここの処理がタイマーを止めたり設定を変えたりすることはない
 // =====================================================================
 import { normalizeWorkRest, type WorkRestConfig } from './work-rest';
 
 export interface TimerRecord {
-  /** スタートを押した時刻（ミリ秒）。並び順と識別に使う */
+  /** 記録を作った時刻（ミリ秒）。並び順と識別に使う */
   id: number;
   config: WorkRestConfig;
   /** セットごとの回数。未記入は null。長さは config.sets */
@@ -45,18 +46,10 @@ export function setReps(r: TimerRecord, index: number, value: number | null): Ti
   return { ...r, reps: r.reps.map((v, i) => (i === index ? value : v)) };
 }
 
-/** ＋／−ボタン。未記入は 0 から数える */
-export function addReps(r: TimerRecord, index: number, delta: number): TimerRecord {
-  const next = (r.reps[index] ?? 0) + delta;
-  return setReps(r, index, Math.max(0, Math.min(REPS_MAX, next)));
-}
-
-/** index より前で、いちばん近い記入済みの回数（「前と同じ」用） */
-export function previousReps(r: TimerRecord, index: number): number | null {
-  for (let i = index - 1; i >= 0; i--) {
-    if (r.reps[i] !== null) return r.reps[i];
-  }
-  return null;
+/** 設定に合わせてセットの数を増減する。書いてある回数とメモは残す */
+export function resizeRecord(r: TimerRecord, config: WorkRestConfig): TimerRecord {
+  const base = createRecord(r.id, config);
+  return { ...base, reps: base.reps.map((_, i) => r.reps[i] ?? null), note: r.note };
 }
 
 export function totalReps(r: TimerRecord): number {
