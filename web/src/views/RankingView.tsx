@@ -14,6 +14,7 @@ import {
 } from '../lib/exercise-filter';
 import { continuousLabels } from '../lib/continuous-set';
 import SetBreakdown from '../features/ranking/SetBreakdown';
+import SetScoringGuide from '../features/ranking/SetScoringGuide';
 import ScoreRadar from '../features/ranking/ScoreRadar';
 import {
   RankShift,
@@ -168,6 +169,16 @@ export default function RankingView() {
             exerciseKeys={exerciseKeys}
             shortNames={setLabels.short}
           />
+          {continuousKeys.length > 0 && (
+            <SetScoringGuide
+              title={setLabels.title}
+              short={setLabels.short}
+              keys={continuousKeys}
+              exerciseCount={exerciseKeys.length}
+              records={shown}
+              freeExercises={freeExercises}
+            />
+          )}
           <div className={styles.board}>
             {ranked.map(({ userId, rec, rank }) => {
               const isMe = userId === user?.uid;
