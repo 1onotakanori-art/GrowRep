@@ -1,76 +1,103 @@
 import { useEffect, useState, type CSSProperties, type RefObject } from 'react';
 
-/** キーボードが開ききるまでの待ち時間（ミリ秒）。resize が来ない端末でも一度は合わせる */
-const SETTLE_MS = 350;
+/**
+ * iOS がキーボードに合わせて画面をずらし終えるまでの目安（ミリ秒）。
+ * ずれるタイミングは決まっていないので、この間は何度か位置を合わせ直す
+ */
+const SETTLE_MS = 1200;
+const RETRY_MS = [0, 120, 300, 500, 800];
 const GAP = 8;
 
 /**
- * 入力中もタイマーが見えるように、画面の位置を合わせる。
+ * 記録メモの入力中、タイマーと入力欄が重ならずに両方見えるように位置を合わせる。
  *
  * iOS はキーボードを開いても画面の高さ（dvh）を変えず、見えている範囲だけを
- * 狭めて上へずらす。そこで visualViewport から次の2つを測って CSS 変数で渡す。
- * - --keyboard: キーボードの高さ。画面の下に足して、下端の入力欄まで上げられるようにする
- * - --visual-top: 見えている範囲の上端。貼り付けたタイマーをその中に収める
+ * 狭めて上へずらす。しかもフォーカスした瞬間の古い配置でずらすので、行き過ぎる。
+ * そこで、
+ * 1. タイマーと入力欄が見えている高さに収まるなら、ずれを戻す（scrollTo(0, 0)）
+ * 2. それでも残ったずれは --typing-shift にして、中身ごと下げる
+ * 3. 収まらない（セットが多い）ときは、タイマーだけ上端（--visual-top）に貼り付け、
+ *    入力欄がその下に隠れたぶんだけ戻す
  */
 export function useTypingLayout(
   typing: boolean,
   stage: RefObject<HTMLElement>,
 ): CSSProperties | undefined {
-  const [view, setView] = useState({ keyboard: 0, top: 0 });
+  const [view, setView] = useState({ top: 0, shift: 0 });
 
   useEffect(() => {
     if (!typing) return;
     const vv = window.visualViewport;
-    let raf = 0;
+    let settleUntil = 0;
+    let timers: number[] = [];
 
-    const measure = () => {
-      const keyboard = vv ? Math.max(0, Math.round(
-            Math.max(window.innerHeight, document.documentElement.clientHeight) -
-              vv.height,
-          )) : 0;
-      const top = vv ? Math.max(0, Math.round(vv.offsetTop)) : 0;
-      setView((cur) =>
-        cur.keyboard === keyboard && cur.top === top ? cur : { keyboard, top },
-      );
-    };
+    const place = () => {
+      const timer = stage.current;
+      const screen = timer?.parentElement;
+      const panel = timer?.nextElementSibling;
+      if (!timer || !screen || !panel) return;
 
-    // タイマーの下に入力欄が続く位置までスクロールする
-    const align = () => {
-      measure();
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => {
+      const style = getComputedStyle(screen);
+      const headerHeight = parseFloat(style.getPropertyValue('--header-h')) || 0;
+      const visibleHeight = vv?.height ?? window.innerHeight;
+      const needed =
+        headerHeight +
+        GAP * 2 +
+        timer.getBoundingClientRect().height +
+        parseFloat(style.rowGap || '0') +
+        panel.getBoundingClientRect().height;
+      const fits = needed <= visibleHeight;
+      const settling = Date.now() < settleUntil;
+
+      if (fits && settling && (window.scrollY > 0 || (vv?.offsetTop ?? 0) > 0)) {
+        window.scrollTo(0, 0);
+      }
+
+      const top = Math.max(0, Math.round(vv?.offsetTop ?? 0));
+      // 中身の本来の上端。screen の位置は --typing-shift の影響を受けない
+      const natural =
+        screen.getBoundingClientRect().top +
+        (parseFloat(style.getPropertyValue('--sp-4')) || 0);
+      const shift = fits
+        ? Math.max(0, Math.round(Math.max(headerHeight, top) + GAP - natural))
+        : 0;
+      setView((cur) => (cur.top === top && cur.shift === shift ? cur : { top, shift }));
+
+      if (!fits && settling) {
         const input = document.activeElement;
-        const timer = stage.current;
-        if (!timer || !(input instanceof HTMLElement)) return;
-        const visibleTop = vv?.offsetTop ?? 0;
-        const visibleBottom = visibleTop + (vv?.height ?? window.innerHeight);
-        const box = input.getBoundingClientRect();
-        const timerBottom = timer.getBoundingClientRect().bottom;
-        if (box.bottom > visibleBottom - GAP) {
-          window.scrollBy(0, box.bottom - visibleBottom + GAP);
-        } else if (box.top < timerBottom + GAP) {
-          window.scrollBy(0, box.top - timerBottom - GAP);
+        if (input instanceof HTMLElement && panel.contains(input)) {
+          const hidden =
+            Math.max(headerHeight, top) +
+            GAP * 2 +
+            timer.getBoundingClientRect().height -
+            input.getBoundingClientRect().top;
+          if (hidden > 0) window.scrollBy(0, -hidden);
         }
-      });
+      }
     };
 
-    const settle = window.setTimeout(align, SETTLE_MS);
-    vv?.addEventListener('resize', align);
-    vv?.addEventListener('scroll', measure);
-    document.addEventListener('focusin', align);
+    const settle = () => {
+      settleUntil = Date.now() + SETTLE_MS;
+      timers.forEach((id) => window.clearTimeout(id));
+      timers = RETRY_MS.map((ms) => window.setTimeout(place, ms));
+    };
+
+    settle();
+    vv?.addEventListener('resize', settle);
+    vv?.addEventListener('scroll', place);
+    document.addEventListener('focusin', settle);
     return () => {
-      window.clearTimeout(settle);
-      cancelAnimationFrame(raf);
-      vv?.removeEventListener('resize', align);
-      vv?.removeEventListener('scroll', measure);
-      document.removeEventListener('focusin', align);
-      setView({ keyboard: 0, top: 0 });
+      timers.forEach((id) => window.clearTimeout(id));
+      vv?.removeEventListener('resize', settle);
+      vv?.removeEventListener('scroll', place);
+      document.removeEventListener('focusin', settle);
+      setView({ top: 0, shift: 0 });
     };
   }, [typing, stage]);
 
   if (!typing) return undefined;
   return {
-    '--keyboard': `${view.keyboard}px`,
     '--visual-top': `${view.top}px`,
+    '--typing-shift': `${view.shift}px`,
   } as CSSProperties;
 }

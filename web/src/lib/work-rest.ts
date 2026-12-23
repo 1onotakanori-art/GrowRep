@@ -13,8 +13,10 @@
 //   workStart     … トレーニング開始。上がる2音
 //   workEnd       … トレーニング終了（レストへ）。下がる2音
 //   finish        … 最後のセットの終了。下がる3音で長め
-//   restCountdown … レスト終了の3秒前から 3・2・1 と鳴る短い音
+//   restCountdown … レスト終了の3秒前から 3・2・1 と鳴る高く短い音
 //                    （準備時間の最後の3秒も同じ音にして、開始の合図をそろえる）
+//   workCountdown … トレーニング終了の3秒前から 3・2・1 と鳴る低く短い音
+//   tick          … それ以外の毎秒。ノーマルモードのチックと同じ音
 //
 // 音の再生とスケジュールは timer-audio.ts の IntervalTimerEngine 側。
 // =====================================================================
@@ -41,8 +43,8 @@ export const DEFAULT_WORK_REST: WorkRestConfig = {
   sets: 4,
 };
 
-/** レスト終了前（と準備の最後）にカウントダウン音を鳴らす秒数 */
-export const REST_COUNTDOWN_SECONDS = 3;
+/** 区間が終わる前（と準備の最後）にカウントダウン音を鳴らす秒数 */
+export const COUNTDOWN_LAST_SECONDS = 3;
 
 function clampInt(v: unknown, min: number, max: number, fallback: number): number {
   const n = Number(v);
@@ -103,35 +105,53 @@ export function workRestStateAt(elapsedMs: number, config: WorkRestConfig): Work
   };
 }
 
-export type WorkRestSound = 'workStart' | 'workEnd' | 'finish' | 'restCountdown';
+export type WorkRestSound =
+  | 'workStart'
+  | 'workEnd'
+  | 'finish'
+  | 'restCountdown'
+  | 'workCountdown';
 
 export interface WorkRestEvent {
   /** 開始（準備明け）からの秒 */
   at: number;
-  kind: WorkRestSound;
+  /** tick は既存のチック音（timer-audio.ts の TICK_SOUND）で鳴らす */
+  kind: WorkRestSound | 'tick';
 }
 
 /**
- * 鳴らす音の一覧（時刻順）。
- * レストが3秒未満のときは、トレーニング終了の音と重ならない分だけ数える。
+ * 鳴らす音の一覧（時刻順）。毎秒かならず1つ鳴る。
+ * 区間の境目は合図、終わる前の3秒はカウントダウン、残りはチック。
+ * 区間が3秒以下のときは、始まりの合図と重ならない分だけ数える。
  */
 export function workRestEvents(config: WorkRestConfig): WorkRestEvent[] {
   const c = normalizeWorkRest(config);
   const cycle = c.workSeconds + c.restSeconds;
   const events: WorkRestEvent[] = [];
+  // 区間の頭（合図が鳴る秒）を除いた、1秒ごとの音
+  const pushSeconds = (
+    start: number,
+    seconds: number,
+    countdown: 'workCountdown' | 'restCountdown',
+  ) => {
+    for (let s = 1; s < seconds; s++) {
+      events.push({
+        at: start + s,
+        kind: seconds - s <= COUNTDOWN_LAST_SECONDS ? countdown : 'tick',
+      });
+    }
+  };
   for (let i = 0; i < c.sets; i++) {
     const start = i * cycle;
     const end = start + c.workSeconds;
     events.push({ at: start, kind: 'workStart' });
+    pushSeconds(start, c.workSeconds, 'workCountdown');
     if (i === c.sets - 1) {
       events.push({ at: end, kind: 'finish' });
       break;
     }
     events.push({ at: end, kind: 'workEnd' });
-    for (let k = REST_COUNTDOWN_SECONDS; k >= 1; k--) {
-      const at = end + c.restSeconds - k;
-      if (at > end) events.push({ at, kind: 'restCountdown' });
-    }
+    pushSeconds(end, c.restSeconds, 'restCountdown');
   }
   return events;
 }
@@ -144,7 +164,7 @@ export function prepSoundForStep(
   step: number,
   prepSeconds: number,
 ): 'countdown' | 'restCountdown' {
-  return step >= prepSeconds - REST_COUNTDOWN_SECONDS ? 'restCountdown' : 'countdown';
+  return step >= prepSeconds - COUNTDOWN_LAST_SECONDS ? 'restCountdown' : 'countdown';
 }
 
 // ---------------------------------------------------------------------
@@ -163,11 +183,14 @@ export interface TonePart {
 
 /**
  * 既存の音は sine の 440 / 660 / 880Hz 単音。それと混ざらないよう、
- * 開始・終了は2〜3音の上がり下がり、カウントダウンは高めの矩形波にする。
+ * 開始・終了は2〜3音の上がり下がり、カウントダウンは矩形波にする
+ * （レスト明けは高く、トレーニング明けはその1オクターブ下）。
  */
 export const WORK_REST_TONES: Record<WorkRestSound, TonePart[]> = {
   // ピッ・ピッ・ピッ（高く短い矩形波）
   restCountdown: [{ frequency: 1175, duration: 0.15, offset: 0, volume: 0.35, type: 'square' }],
+  // ブッ・ブッ・ブッ（低く短い矩形波）
+  workCountdown: [{ frequency: 587, duration: 0.15, offset: 0, volume: 0.35, type: 'square' }],
   // ピッ↗ポーン（ド → ソ）
   workStart: [
     { frequency: 1047, duration: 0.18, offset: 0, volume: 1, type: 'sine' },
