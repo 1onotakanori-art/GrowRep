@@ -263,7 +263,6 @@ let weeklyChampionBackfillDoneInSession = false;
 let weeklySimulatorEnabled = false;
 let weeklySimulatorOverrides = {};
 let weeklySimulatorBaseScores = null;
-let weeklySetBase = {}; // 連続種目の100%の基準（getAllUsersScoresWeekly が入れる）
 let weeklySimulatorExerciseKeys = [];
 let weeklySimulatorExpandedUserId = null;
 let weeklySimulatorPreviousRanks = {};
@@ -325,7 +324,7 @@ function calculateWeeklySimulatedScores(baseUsersScores, exerciseKeys) {
         const isBarbarian = !!(freeExercises[key] && freeExercises[key].barbarian);
 
         if (isBarbarian) {
-            let minVal = weeklySetBase[key] || Infinity;
+            let minVal = Infinity;
             Object.values(simulated).forEach((user) => {
                 const value = user.exercises[key] || 0;
                 if (value > 0 && value < minVal) {
@@ -341,7 +340,7 @@ function calculateWeeklySimulatedScores(baseUsersScores, exerciseKeys) {
             return;
         }
 
-        let maxVal = weeklySetBase[key] || 0;
+        let maxVal = 0;
         Object.values(simulated).forEach((user) => {
             const value = user.exercises[key] || 0;
             if (value > maxVal) {
@@ -6301,6 +6300,7 @@ function sumAdoptedScores(scoreValues, keep = 3) {
 const CONTINUOUS_TAG = '連続種目';
 const CONTINUOUS_MIN_KEYS = 2;
 const CONTINUOUS_WINDOW_MS = 10 * 60 * 1000;
+const CONTINUOUS_ADOPT_MAX_ROUNDS = 20;
 const CONTINUOUS_SINCE_MS = Date.UTC(2026, 11, 20, 8, 0, 0); // この週より前は従来の集計のまま
 
 function continuousKeysOf(exerciseKeys, tagsOf, weekStartMs, saved) {
@@ -6335,46 +6335,64 @@ function groupSetPosts(posts, keys) {
     return groups;
 }
 
+// 採用セットは100%の基準で決まり、基準は採用セットの記録で決まるので、変わらなくなるまで交互に決め直す。
+// 採用されなかったセットの記録は、だれの得点にも影響しない。
 function adoptContinuousSets(records, posts, exerciseKeys, continuousKeys, isBarbarian, sumScores) {
-    const base = {};
-    if (continuousKeys.length === 0) return base;
+    if (continuousKeys.length === 0) return;
 
     const best = {};
-    exerciseKeys.forEach(key => {
-        Object.values(records).forEach(rec => {
-            const v = rec.exercises[key];
-            if (!(v > 0)) return;
-            if (best[key] === undefined || (isBarbarian(key) ? v < best[key] : v > best[key])) best[key] = v;
-        });
-    });
-    continuousKeys.forEach(key => {
-        if (best[key] !== undefined) base[key] = best[key];
-    });
+    const setBest = (key, values) => {
+        const vals = values.filter(v => v > 0);
+        best[key] = vals.length === 0 ? undefined : isBarbarian(key) ? Math.min(...vals) : Math.max(...vals);
+    };
+    // 基準を超える記録は100%で数える（採用されればその記録が基準になるため）
     const pct = (key, v) => {
-        if (!(v > 0) || !best[key]) return 0;
-        return (isBarbarian(key) ? best[key] / v : v / best[key]) * 100;
+        if (!(v > 0)) return 0;
+        const b = best[key];
+        if (b === undefined) return 100;
+        return Math.min(1, isBarbarian(key) ? b / v : v / b) * 100;
     };
 
     const groups = groupSetPosts(posts, continuousKeys);
-    Object.entries(records).forEach(([userId, rec]) => {
-        let pick = -1;
-        let pickSum = 0;
-        const sets = groups.filter(g => g.userId === userId).map(g => {
+    const players = Object.entries(records).map(([userId, rec]) => ({
+        rec,
+        pick: -1,
+        sets: groups.filter(g => g.userId === userId).map(g => {
             const values = {};
             g.items.forEach(p => { values[p.exerciseType] = p.value; });
             return { at: g.at, values, score: 0, adopted: false };
+        })
+    }));
+
+    // いまの基準で全員のセットを採点し、採用するセットを選ぶ。だれかが変わったら true
+    const choose = () => {
+        let changed = false;
+        players.forEach(pl => {
+            let pick = -1;
+            let pickSum = 0;
+            pl.sets.forEach((s, i) => {
+                const pcts = exerciseKeys.map(k => pct(k, continuousKeys.includes(k) ? s.values[k] : pl.rec.exercises[k]));
+                const sum = pcts.reduce((a, b) => a + b, 0);
+                s.score = sumScores(pcts);
+                const lead = pick < 0 ? 1 : s.score - pl.sets[pick].score;
+                // 合計が同じなら全種目の%の和、それも同じなら先に出したセット
+                if (lead > 1e-6 || (lead > -1e-6 && sum > pickSum + 1e-6)) {
+                    pick = i;
+                    pickSum = sum;
+                }
+            });
+            if (pick !== pl.pick) changed = true;
+            pl.pick = pick;
         });
-        sets.forEach((s, i) => {
-            const pcts = exerciseKeys.map(k => pct(k, continuousKeys.includes(k) ? s.values[k] : rec.exercises[k]));
-            const sum = pcts.reduce((a, b) => a + b, 0);
-            s.score = sumScores(pcts);
-            const lead = pick < 0 ? 1 : s.score - sets[pick].score;
-            // 合計が同じなら全種目の%の和、それも同じなら先に出したセット
-            if (lead > 1e-6 || (lead > -1e-6 && sum > pickSum + 1e-6)) {
-                pick = i;
-                pickSum = sum;
-            }
-        });
+        return changed;
+    };
+
+    exerciseKeys.forEach(key => setBest(key, players.map(pl => pl.rec.exercises[key])));
+    for (let i = 0; i < CONTINUOUS_ADOPT_MAX_ROUNDS && choose(); i++) {
+        continuousKeys.forEach(key => setBest(key, players.map(pl => pl.pick < 0 ? undefined : pl.sets[pl.pick].values[key])));
+    }
+
+    players.forEach(({ rec, sets, pick }) => {
         continuousKeys.forEach(k => { delete rec.exercises[k]; });
         if (pick >= 0) {
             sets[pick].adopted = true;
@@ -6382,7 +6400,6 @@ function adoptContinuousSets(records, posts, exerciseKeys, continuousKeys, isBar
         }
         rec.sets = sets;
     });
-    return base;
 }
 // ===== continuous-set:end =====
 
@@ -7439,10 +7456,9 @@ async function getAllUsersScoresWeekly(forceRefresh = false) {
         });
 
         // 連続種目は1周（セット）単位で採用する
-        const setBase = adoptContinuousSets(
+        adoptContinuousSets(
             userRecords, setItems, exerciseKeys, continuousKeys, isBarbarianKey, sumAdoptedScores
         );
-        weeklySetBase = setBase;
 
         // %計算（通常: 最高得点を100%、バーバリアン: 最短タイムを100%）
         exerciseKeys.forEach(exercise => {
@@ -7450,7 +7466,7 @@ async function getAllUsersScoresWeekly(forceRefresh = false) {
 
             if (isBarbarian) {
                 // バーバリアン方式: bestTime / selfTime * 100
-                let minVal = setBase[exercise] || Infinity;
+                let minVal = Infinity;
                 Object.values(userRecords).forEach(user => {
                     const val = user.exercises[exercise];
                     if (val !== undefined && val > 0 && val < minVal) minVal = val;
@@ -7463,7 +7479,7 @@ async function getAllUsersScoresWeekly(forceRefresh = false) {
                 });
             } else {
                 // 通常方式: selfValue / maxValue * 100
-                let maxVal = setBase[exercise] || 0;
+                let maxVal = 0;
                 Object.values(userRecords).forEach(user => {
                     const val = user.exercises[exercise] || 0;
                     if (val > maxVal) maxVal = val;
@@ -11257,7 +11273,7 @@ async function buildWeeklyChampionPayload(weeklyData, options = {}) {
     });
 
     // 連続種目は1周（セット）単位で採用する
-    const setBase = adoptContinuousSets(
+    adoptContinuousSets(
         userRecords, setItems, exerciseKeys, continuousKeys, isBarbarianKey, sumAdoptedScores
     );
 
@@ -11280,7 +11296,7 @@ async function buildWeeklyChampionPayload(weeklyData, options = {}) {
                 return a.userId.localeCompare(b.userId);
             });
 
-        const bestValue = setBase[exerciseKey] || (leaderboard.length > 0 ? leaderboard[0].value : 0);
+        const bestValue = leaderboard.length > 0 ? leaderboard[0].value : 0;
         const top5 = [];
         let previousValue = null;
         let currentRank = 0;
@@ -12109,7 +12125,7 @@ async function computeMonthlyDerbyData(year, month) {
         });
 
         // 連続種目は週間ランキングと同じセットを採用する
-        const setBase = adoptContinuousSets(
+        adoptContinuousSets(
             userRecords, setItems, exerciseKeys, continuousKeys, isBarbarianKey, sumAdoptedScores
         );
 
@@ -12117,7 +12133,7 @@ async function computeMonthlyDerbyData(year, month) {
         exerciseKeys.forEach(exKey => {
             const isBarbarian = freeExercises[exKey] && freeExercises[exKey].barbarian;
             if (isBarbarian) {
-                let minVal = setBase[exKey] || Infinity;
+                let minVal = Infinity;
                 Object.values(userRecords).forEach(u => {
                     const v = u.exercises[exKey];
                     if (v !== undefined && v > 0 && v < minVal) minVal = v;
@@ -12129,7 +12145,7 @@ async function computeMonthlyDerbyData(year, month) {
                     u.totalScore += pct;
                 });
             } else {
-                let maxVal = setBase[exKey] || 0;
+                let maxVal = 0;
                 Object.values(userRecords).forEach(u => {
                     const v = u.exercises[exKey] || 0;
                     if (v > maxVal) maxVal = v;

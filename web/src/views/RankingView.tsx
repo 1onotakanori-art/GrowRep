@@ -14,6 +14,7 @@ import {
 } from '../lib/exercise-filter';
 import { continuousLabels } from '../lib/continuous-set';
 import SetBreakdown from '../features/ranking/SetBreakdown';
+import SetScoringGuide from '../features/ranking/SetScoringGuide';
 import ScoreRadar from '../features/ranking/ScoreRadar';
 import {
   RankShift,
@@ -39,7 +40,7 @@ export default function RankingView() {
   const { user } = useAuth();
   const { freeExercises } = useData();
   const { mode } = useMode();
-  const { records, exerciseKeys, continuousKeys, base, loading, error } = useScores();
+  const { records, exerciseKeys, continuousKeys, loading, error } = useScores();
   // フリーモードはランキングを開いた時に種目別を先に見せる
   const [tab, setTab] = useState<Tab>(mode === 'free' ? 'byExercise' : 'total');
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -71,9 +72,9 @@ export default function RankingView() {
   const shown = useMemo(
     () =>
       simActive
-        ? simulateWeeklyRecords(records, exerciseKeys, freeExercises, overrides, base)
+        ? simulateWeeklyRecords(records, exerciseKeys, freeExercises, overrides)
         : records,
-    [simActive, records, exerciseKeys, freeExercises, overrides, base],
+    [simActive, records, exerciseKeys, freeExercises, overrides],
   );
   const ranked = useMemo(() => rankUsers(shown), [shown]);
   const setLabels = useMemo(
@@ -168,6 +169,16 @@ export default function RankingView() {
             exerciseKeys={exerciseKeys}
             shortNames={setLabels.short}
           />
+          {continuousKeys.length > 0 && (
+            <SetScoringGuide
+              title={setLabels.title}
+              short={setLabels.short}
+              keys={continuousKeys}
+              exerciseCount={exerciseKeys.length}
+              records={shown}
+              freeExercises={freeExercises}
+            />
+          )}
           <div className={styles.board}>
             {ranked.map(({ userId, rec, rank }) => {
               const isMe = userId === user?.uid;

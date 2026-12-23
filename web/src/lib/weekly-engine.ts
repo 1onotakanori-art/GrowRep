@@ -630,7 +630,7 @@ export async function buildWeeklyChampionPayload(
   });
 
   // 連続種目は1周（セット）単位で採用する（得点計算は scoring.ts と同じ）
-  const setBase = adoptContinuousSets(
+  adoptContinuousSets(
     userRecords,
     setItems,
     exerciseKeys,
@@ -659,8 +659,7 @@ export async function buildWeeklyChampionPayload(
         return a.userId.localeCompare(b.userId);
       });
 
-    const bestValue =
-      setBase[exerciseKey] ?? (leaderboard.length > 0 ? leaderboard[0].value : 0);
+    const bestValue = leaderboard.length > 0 ? leaderboard[0].value : 0;
     const top5: Array<Record<string, unknown>> = [];
     let previousValue: number | null = null;
     let currentRank = 0;

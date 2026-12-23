@@ -208,7 +208,7 @@ function computeWeekRecords(posts, exByKey, weekStartMs, weekEndMs, exerciseKeys
   }
   const views = {};
   for (const [uid, r] of rec) views[uid] = { exercises: r.ex };
-  const setBase = adoptContinuousSets(
+  adoptContinuousSets(
     views,
     setItems,
     keys,
@@ -230,7 +230,6 @@ function computeWeekRecords(posts, exByKey, weekStartMs, weekEndMs, exerciseKeys
           leaderUid = uid;
         }
       }
-      if (setBase[key]) minVal = setBase[key];
       for (const r of rec.values()) {
         const v = r.ex[key];
         const pct = v !== undefined && v > 0 && minVal !== Infinity ? (minVal / v) * 100 : 0;
@@ -247,7 +246,6 @@ function computeWeekRecords(posts, exByKey, weekStartMs, weekEndMs, exerciseKeys
           leaderUid = uid;
         }
       }
-      if (setBase[key]) maxVal = setBase[key];
       for (const r of rec.values()) {
         const v = r.ex[key] || 0;
         const pct = maxVal > 0 ? (v / maxVal) * 100 : 0;
