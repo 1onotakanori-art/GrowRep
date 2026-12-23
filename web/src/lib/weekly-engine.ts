@@ -39,6 +39,11 @@ import {
   longestConsecutiveDays,
   computeStreakBonus,
 } from './scoring';
+import {
+  adoptContinuousSets,
+  continuousKeysOf,
+  type SetItem,
+} from './continuous-set';
 import { RANKING_TIE_EPSILON } from './constants';
 import { isWeeklyPausedWeekStart, WEEKLY_PAUSE_LABEL } from './raid-mode';
 import {
@@ -546,6 +551,8 @@ export interface ChampionPayload {
   exercises: Record<string, { name: string; value: number }>;
   exerciseTop5: Record<string, unknown>;
   championBreakdown: Record<string, unknown>;
+  /** セットで採点した連続種目（無い週は空） */
+  continuousKeys: string[];
 }
 
 export async function buildWeeklyChampionPayload(
@@ -571,6 +578,8 @@ export async function buildWeeklyChampionPayload(
     postedDays: Set<number>;
   }
   const userRecords: Record<string, Rec> = {};
+  const continuousKeys = continuousKeysOf(exerciseKeys, freeExercises, weekStart);
+  const setItems: SetItem[] = [];
 
   posts.forEach((post) => {
     const ts = post.timestamp as unknown as Timestamp | undefined;
@@ -611,7 +620,24 @@ export async function buildWeeklyChampionPayload(
       if (!cur || cur < numericValue)
         userRecords[userId].exercises[post.exerciseType] = numericValue;
     }
+    setItems.push({
+      userId,
+      exerciseType: post.exerciseType,
+      value: numericValue,
+      at: postDate.getTime(),
+      setId: post.setId,
+    });
   });
+
+  // 連続種目は1周（セット）単位で採用する（得点計算は scoring.ts と同じ）
+  const setBase = adoptContinuousSets(
+    userRecords,
+    setItems,
+    exerciseKeys,
+    continuousKeys,
+    (k) => !!freeExercises[k]?.barbarian,
+    sumAdoptedScores,
+  );
 
   const exerciseTop5: Record<string, unknown> = {};
   const exerciseRecords: Record<string, { name: string; value: number }> = {};
@@ -633,7 +659,8 @@ export async function buildWeeklyChampionPayload(
         return a.userId.localeCompare(b.userId);
       });
 
-    const bestValue = leaderboard.length > 0 ? leaderboard[0].value : 0;
+    const bestValue =
+      setBase[exerciseKey] ?? (leaderboard.length > 0 ? leaderboard[0].value : 0);
     const top5: Array<Record<string, unknown>> = [];
     let previousValue: number | null = null;
     let currentRank = 0;
@@ -748,6 +775,7 @@ export async function buildWeeklyChampionPayload(
     exercises: exerciseRecords,
     exerciseTop5,
     championBreakdown,
+    continuousKeys,
   };
 }
 
@@ -833,6 +861,8 @@ export async function finalizeWeeklyChampion(
       scoringBase: 'exercise_top_is_100',
       exerciseTop5: payload.exerciseTop5,
       championBreakdown: payload.championBreakdown,
+      // あとから種目のタグが変わっても、この週の採点方法が変わらないように残す
+      continuousKeys: payload.continuousKeys,
       predictionResults,
       detailGeneratedAt: serverTimestamp(),
       detailSource,

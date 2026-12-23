@@ -200,3 +200,16 @@
 .predBtn:disabled {
   opacity: 0.5;
 }
+
+/* 連続種目（1周まとめて採点）の説明 */
+.setNote {
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.setNote i {
+  color: var(--accent);
+}

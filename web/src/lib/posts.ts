@@ -48,6 +48,9 @@ export interface LoadedPost {
   kind: FeedKind;
   /** 回数 / 秒数 / セット数（kind === 'free' のみ） */
   value?: number;
+  /** 連続種目の1周のIDと全種目数（まとめて投稿したときだけ） */
+  setId?: string;
+  setSize?: number;
   /** 挑戦した重量(kg)（kind === 'dropset' のみ） */
   weight?: number;
   /** 各セットでできた回数（kind === 'dropset' のみ） */
@@ -103,6 +106,8 @@ export async function getPosts(
       userEmail: data.userEmail,
       exerciseType: data.exerciseType,
       value: data.value,
+      setId: data.setId,
+      setSize: data.setSize,
       likes: data.likes,
       comments: data.comments,
       timestamp: data.timestamp ?? null,
@@ -237,6 +242,48 @@ export async function submitPosts(
       comments: [],
     });
   }
+  await batch.commit();
+}
+
+/**
+ * 連続種目の1周をまとめて投稿する。種目ごとに1件ずつ、共通の setId を付けて
+ * 1つのバッチで書く（途中で失敗して一部だけ残らないように）。
+ */
+export async function submitContinuousSet(
+  user: User,
+  entries: { key: string; value: number }[],
+  setSize: number,
+): Promise<void> {
+  if (entries.length === 0) return;
+  const setId = doc(collection(db, COL)).id;
+  const batch = writeBatch(db);
+  for (const { key, value } of entries) {
+    batch.set(doc(collection(db, COL)), {
+      userId: user.uid,
+      userEmail: user.email,
+      exerciseType: key,
+      value,
+      setId,
+      setSize,
+      timestamp: serverTimestamp(),
+      likes: [],
+      comments: [],
+    });
+  }
+  await batch.commit();
+}
+
+/** 自分のいいねを、まとめて表示している投稿すべてから外す。 */
+export async function removeLikes(postIds: string[], uid: string): Promise<void> {
+  const batch = writeBatch(db);
+  postIds.forEach((id) => batch.update(doc(db, COL, id), { likes: arrayRemove(uid) }));
+  await batch.commit();
+}
+
+/** 連続種目の1周をまるごと削除する。 */
+export async function deletePosts(postIds: string[]): Promise<void> {
+  const batch = writeBatch(db);
+  postIds.forEach((id) => batch.delete(doc(db, COL, id)));
   await batch.commit();
 }
 

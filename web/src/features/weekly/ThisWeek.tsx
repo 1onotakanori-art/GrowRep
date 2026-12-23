@@ -32,6 +32,7 @@ import {
   getUserExerciseRatings,
 } from '../../lib/ratings';
 import type { ExerciseRatingSummary } from '../../lib/types';
+import { continuousKeysOf, continuousLabels } from '../../lib/continuous-set';
 import { EmptyState } from '../../components/ui';
 import ExerciseCard from '../exercises/ExerciseCard';
 import RatingModal from '../exercises/RatingModal';
@@ -101,6 +102,10 @@ export default function ThisWeek() {
   const activeKeys = useMemo(
     () => activeWeeklyKeysOf(weeklyChallenge),
     [weeklyChallenge],
+  );
+  const continuousKeys = useMemo(
+    () => continuousKeysOf(activeKeys, freeExercises, weeklyChallenge?.weekStart),
+    [activeKeys, freeExercises, weeklyChallenge],
   );
   const lockedCount = weeklyChallenge
     ? weeklyChallenge.exercises.length - activeKeys.length
@@ -184,6 +189,15 @@ export default function ThisWeek() {
           <i className="fa-solid fa-calendar-week" /> {periodLabel}
         </span>
       </div>
+
+      {continuousKeys.length > 0 && (
+        <p className={styles.setNote}>
+          <i className="fa-solid fa-link" />{' '}
+          {continuousLabels(continuousKeys, freeExercises).title}は、1周の
+          {continuousKeys.length}
+          種目をまとめて採点します。週でいちばん点の高い1周が採用されます。
+        </p>
+      )}
 
       <div className={styles.exList}>
         {activeKeys.map((k, i) => {

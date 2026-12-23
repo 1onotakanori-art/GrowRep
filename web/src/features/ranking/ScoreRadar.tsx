@@ -18,9 +18,12 @@ const COLORS = [
 export default function ScoreRadar({
   records,
   exerciseKeys,
+  shortNames = {},
 }: {
   records: UserRecords;
   exerciseKeys: string[];
+  /** 軸に出す短い名前（連続種目は名前の先頭が同じになるので区別できるものを渡す） */
+  shortNames?: Record<string, string>;
 }) {
   const { user } = useAuth();
   const { freeExercises } = useData();
@@ -96,7 +99,7 @@ export default function ScoreRadar({
               textAnchor="middle"
               dominantBaseline="middle"
             >
-              {(freeExercises[k]?.name || k).slice(0, 5)}
+              {(shortNames[k] || freeExercises[k]?.name || k).slice(0, 5)}
             </text>
           );
         })}

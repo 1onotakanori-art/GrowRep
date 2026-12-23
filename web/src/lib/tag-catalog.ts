@@ -36,8 +36,9 @@ export const DEFAULT_TAG_CATALOG: TagCatalog = {
     },
     { id: 'load', label: '負荷', tags: ['自重', 'ウェイト'] },
     { id: 'pace', label: 'ペース', tags: ['1秒1回', '2秒1回', '3秒1回', '6秒1回'] },
+    // '連続種目' は continuous-set.ts の CONTINUOUS_TAG。週に2つ以上あるとセットで採点する
     // '10-8-6' は dropset.ts の DROPSET_TAG。ドロップセット種目にだけ自動で付く
-    { id: FORMAT_CATEGORY_ID, label: '形式', tags: ['耐久', '1分間', '10-8-6'] },
+    { id: FORMAT_CATEGORY_ID, label: '形式', tags: ['耐久', '1分間', '連続種目', '10-8-6'] },
     // 'レイド' は raid-mode.ts の RAID_TAG。付けた種目がレイドの候補になる
     { id: 'event', label: 'イベント', tags: ['レイド', 'スペシャル神谷ウィー'] },
   ],

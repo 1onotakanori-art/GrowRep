@@ -263,6 +263,7 @@ let weeklyChampionBackfillDoneInSession = false;
 let weeklySimulatorEnabled = false;
 let weeklySimulatorOverrides = {};
 let weeklySimulatorBaseScores = null;
+let weeklySetBase = {}; // 連続種目の100%の基準（getAllUsersScoresWeekly が入れる）
 let weeklySimulatorExerciseKeys = [];
 let weeklySimulatorExpandedUserId = null;
 let weeklySimulatorPreviousRanks = {};
@@ -324,7 +325,7 @@ function calculateWeeklySimulatedScores(baseUsersScores, exerciseKeys) {
         const isBarbarian = !!(freeExercises[key] && freeExercises[key].barbarian);
 
         if (isBarbarian) {
-            let minVal = Infinity;
+            let minVal = weeklySetBase[key] || Infinity;
             Object.values(simulated).forEach((user) => {
                 const value = user.exercises[key] || 0;
                 if (value > 0 && value < minVal) {
@@ -340,7 +341,7 @@ function calculateWeeklySimulatedScores(baseUsersScores, exerciseKeys) {
             return;
         }
 
-        let maxVal = 0;
+        let maxVal = weeklySetBase[key] || 0;
         Object.values(simulated).forEach((user) => {
             const value = user.exercises[key] || 0;
             if (value > maxVal) {
@@ -6293,6 +6294,107 @@ function sumAdoptedScores(scoreValues, keep = 3) {
     return asc.slice(0, keep).reduce((s, v) => s + v, 0); // 下位 keep 件だけ採用
 }
 
+// ===== continuous-set:start =====
+// 連続種目のセット集計。「連続種目」タグの種目が週に2つ以上あるとき、その種目だけを
+// 通しでやった1周（セット）で採点する。仕様の説明は web/src/lib/continuous-set.ts。
+// ⚠️ app.js / analytics/continuous-set.js / web/src/lib/continuous-set.ts は同じ処理。直すときは3つとも直す。
+const CONTINUOUS_TAG = '連続種目';
+const CONTINUOUS_MIN_KEYS = 2;
+const CONTINUOUS_WINDOW_MS = 10 * 60 * 1000;
+const CONTINUOUS_SINCE_MS = Date.UTC(2026, 11, 20, 8, 0, 0); // この週より前は従来の集計のまま
+
+function continuousKeysOf(exerciseKeys, tagsOf, weekStartMs, saved) {
+    if (Array.isArray(saved)) return exerciseKeys.filter(k => saved.includes(k));
+    if (!(weekStartMs >= CONTINUOUS_SINCE_MS - 60 * 1000)) return [];
+    const keys = exerciseKeys.filter(k => (tagsOf(k) || []).includes(CONTINUOUS_TAG));
+    return keys.length >= CONTINUOUS_MIN_KEYS ? keys : [];
+}
+
+function groupSetPosts(posts, keys) {
+    const sorted = posts
+        .filter(p => keys.includes(p.exerciseType) && p.value > 0)
+        .sort((a, b) => a.at - b.at);
+    const groups = [];
+    const byId = {};
+    const open = {};
+    sorted.forEach(p => {
+        const id = p.setId ? `${p.userId}/${p.setId}` : null;
+        let g = id ? byId[id] : open[p.userId];
+        if (g && !id && (p.at - g.at > CONTINUOUS_WINDOW_MS ||
+            g.items.some(x => x.exerciseType === p.exerciseType))) {
+            g = null;
+        }
+        if (!g) {
+            g = { userId: p.userId, at: p.at, items: [] };
+            groups.push(g);
+            if (id) byId[id] = g;
+            else open[p.userId] = g;
+        }
+        g.items.push(p);
+    });
+    return groups;
+}
+
+function adoptContinuousSets(records, posts, exerciseKeys, continuousKeys, isBarbarian, sumScores) {
+    const base = {};
+    if (continuousKeys.length === 0) return base;
+
+    const best = {};
+    exerciseKeys.forEach(key => {
+        Object.values(records).forEach(rec => {
+            const v = rec.exercises[key];
+            if (!(v > 0)) return;
+            if (best[key] === undefined || (isBarbarian(key) ? v < best[key] : v > best[key])) best[key] = v;
+        });
+    });
+    continuousKeys.forEach(key => {
+        if (best[key] !== undefined) base[key] = best[key];
+    });
+    const pct = (key, v) => {
+        if (!(v > 0) || !best[key]) return 0;
+        return (isBarbarian(key) ? best[key] / v : v / best[key]) * 100;
+    };
+
+    const groups = groupSetPosts(posts, continuousKeys);
+    Object.entries(records).forEach(([userId, rec]) => {
+        let pick = -1;
+        let pickSum = 0;
+        const sets = groups.filter(g => g.userId === userId).map(g => {
+            const values = {};
+            g.items.forEach(p => { values[p.exerciseType] = p.value; });
+            return { at: g.at, values, score: 0, adopted: false };
+        });
+        sets.forEach((s, i) => {
+            const pcts = exerciseKeys.map(k => pct(k, continuousKeys.includes(k) ? s.values[k] : rec.exercises[k]));
+            const sum = pcts.reduce((a, b) => a + b, 0);
+            s.score = sumScores(pcts);
+            const lead = pick < 0 ? 1 : s.score - sets[pick].score;
+            // 合計が同じなら全種目の%の和、それも同じなら先に出したセット
+            if (lead > 1e-6 || (lead > -1e-6 && sum > pickSum + 1e-6)) {
+                pick = i;
+                pickSum = sum;
+            }
+        });
+        continuousKeys.forEach(k => { delete rec.exercises[k]; });
+        if (pick >= 0) {
+            sets[pick].adopted = true;
+            Object.assign(rec.exercises, sets[pick].values);
+        }
+        rec.sets = sets;
+    });
+    return base;
+}
+// ===== continuous-set:end =====
+
+/** 種目に付いたタグ（continuousKeysOf 用） */
+function exerciseTagsOf(key) {
+    return (freeExercises[key] && freeExercises[key].tags) || [];
+}
+
+function isBarbarianKey(key) {
+    return !!(freeExercises[key] && freeExercises[key].barbarian);
+}
+
 /**
  * 日時のJST平日インデックスを返す（月=0, 火=1, ..., 金=4）。土日は -1。
  * @param {Date} date
@@ -7271,6 +7373,8 @@ async function getAllUsersScoresWeekly(forceRefresh = false) {
         const { weekStart, weekEnd, exercises } = weeklyChallenge;
         // 水曜公開枠を考慮したアクティブ種目のみを集計対象にする（解禁前は先頭3種目）
         const exerciseKeys = getActiveWeeklyKeys(exercises).filter(k => freeExercises[k]);
+        const continuousKeys = continuousKeysOf(exerciseKeys, exerciseTagsOf, weekStart.getTime());
+        const setItems = [];
 
         // posts（今週分のみ）と users・設定を並列取得（直列ウォーターフォール＋全期間スキャンを解消）
         const [postsSnapshot, usersMap, weeklyConfig] = await Promise.all([
@@ -7331,7 +7435,14 @@ async function getAllUsersScoresWeekly(forceRefresh = false) {
                     userRecords[userId].exercises[exerciseType] = value;
                 }
             }
+            setItems.push({ userId, exerciseType, value: Number(value) || 0, at: postDate.getTime(), setId: post.setId });
         });
+
+        // 連続種目は1周（セット）単位で採用する
+        const setBase = adoptContinuousSets(
+            userRecords, setItems, exerciseKeys, continuousKeys, isBarbarianKey, sumAdoptedScores
+        );
+        weeklySetBase = setBase;
 
         // %計算（通常: 最高得点を100%、バーバリアン: 最短タイムを100%）
         exerciseKeys.forEach(exercise => {
@@ -7339,7 +7450,7 @@ async function getAllUsersScoresWeekly(forceRefresh = false) {
 
             if (isBarbarian) {
                 // バーバリアン方式: bestTime / selfTime * 100
-                let minVal = Infinity;
+                let minVal = setBase[exercise] || Infinity;
                 Object.values(userRecords).forEach(user => {
                     const val = user.exercises[exercise];
                     if (val !== undefined && val > 0 && val < minVal) minVal = val;
@@ -7352,7 +7463,7 @@ async function getAllUsersScoresWeekly(forceRefresh = false) {
                 });
             } else {
                 // 通常方式: selfValue / maxValue * 100
-                let maxVal = 0;
+                let maxVal = setBase[exercise] || 0;
                 Object.values(userRecords).forEach(user => {
                     const val = user.exercises[exercise] || 0;
                     if (val > maxVal) maxVal = val;
@@ -11091,6 +11202,8 @@ async function buildWeeklyChampionPayload(weeklyData, options = {}) {
 
     const weeklyConfig = await getWeeklyConfig();
     const streakEnabled = !!weeklyConfig.enableStreak;
+    const continuousKeys = continuousKeysOf(exerciseKeys, exerciseTagsOf, weekStart.getTime());
+    const setItems = [];
 
     const postsSnapshot = externalPostsSnapshot || await db.collection('posts_free').get();
     const usersSnapshot = externalUsersSnapshot || await db.collection('users').get();
@@ -11140,7 +11253,13 @@ async function buildWeeklyChampionPayload(weeklyData, options = {}) {
                 userRecords[userId].exercises[exerciseType] = numericValue;
             }
         }
+        setItems.push({ userId, exerciseType, value: numericValue, at: postDate.getTime(), setId: post.setId });
     });
+
+    // 連続種目は1周（セット）単位で採用する
+    const setBase = adoptContinuousSets(
+        userRecords, setItems, exerciseKeys, continuousKeys, isBarbarianKey, sumAdoptedScores
+    );
 
     const exerciseTop5 = {};
     const exerciseRecords = {};
@@ -11161,7 +11280,7 @@ async function buildWeeklyChampionPayload(weeklyData, options = {}) {
                 return a.userId.localeCompare(b.userId);
             });
 
-        const bestValue = leaderboard.length > 0 ? leaderboard[0].value : 0;
+        const bestValue = setBase[exerciseKey] || (leaderboard.length > 0 ? leaderboard[0].value : 0);
         const top5 = [];
         let previousValue = null;
         let currentRank = 0;
@@ -11261,7 +11380,8 @@ async function buildWeeklyChampionPayload(weeklyData, options = {}) {
         champTotalScore: champion.totalScore,
         exercises: exerciseRecords,
         exerciseTop5,
-        championBreakdown
+        championBreakdown,
+        continuousKeys
     };
 }
 
@@ -11369,6 +11489,8 @@ async function finalizeWeeklyChampion(weeklyData, options = {}) {
             scoringBase: 'exercise_top_is_100',
             exerciseTop5: championPayload.exerciseTop5,
             championBreakdown: championPayload.championBreakdown,
+            // あとから種目のタグが変わっても、この週の採点方法が変わらないように残す
+            continuousKeys: championPayload.continuousKeys,
             predictionResults, // { predictions:{uid:predictedUid}, correctUserIds:[] } | null
             detailGeneratedAt: firebase.firestore.FieldValue.serverTimestamp(),
             detailSource
@@ -11870,12 +11992,14 @@ async function computeMonthlyDerbyData(year, month) {
     // 確定チャンプ記録の種目（正）。history は週途中の種目変更でズレることがあるため、
     // chamption がある週はそちらの種目を真とする。
     const champExByDoc = {};
+    const champContinuousByDoc = {};
     champsSnap.forEach(doc => {
         const d = doc.data();
         if (d && d.exercises && typeof d.exercises === 'object') {
             const keys = Object.keys(d.exercises);
             if (keys.length > 0) champExByDoc[doc.id] = keys;
         }
+        if (d && Array.isArray(d.continuousKeys)) champContinuousByDoc[doc.id] = d.continuousKeys;
     });
 
     if (!freeExercisesLoaded) await loadFreeExercises();
@@ -11940,6 +12064,10 @@ async function computeMonthlyDerbyData(year, month) {
         const week = derbyWeeks[i];
         const { weekStart, weekEnd, exercises, monJST } = week;
         const exerciseKeys = exercises.filter(k => freeExercises[k]);
+        const continuousKeys = continuousKeysOf(
+            exerciseKeys, exerciseTagsOf, weekStart.getTime(), champContinuousByDoc[week.docId]
+        );
+        const setItems = [];
 
         const userRecords = {};
 
@@ -11977,13 +12105,19 @@ async function computeMonthlyDerbyData(year, month) {
                     userRecords[userId].exercises[exerciseType] = numVal;
                 }
             }
+            setItems.push({ userId, exerciseType, value: numVal, at: postDate.getTime(), setId: post.setId });
         });
+
+        // 連続種目は週間ランキングと同じセットを採用する
+        const setBase = adoptContinuousSets(
+            userRecords, setItems, exerciseKeys, continuousKeys, isBarbarianKey, sumAdoptedScores
+        );
 
         // 得点（%）計算
         exerciseKeys.forEach(exKey => {
             const isBarbarian = freeExercises[exKey] && freeExercises[exKey].barbarian;
             if (isBarbarian) {
-                let minVal = Infinity;
+                let minVal = setBase[exKey] || Infinity;
                 Object.values(userRecords).forEach(u => {
                     const v = u.exercises[exKey];
                     if (v !== undefined && v > 0 && v < minVal) minVal = v;
@@ -11995,7 +12129,7 @@ async function computeMonthlyDerbyData(year, month) {
                     u.totalScore += pct;
                 });
             } else {
-                let maxVal = 0;
+                let maxVal = setBase[exKey] || 0;
                 Object.values(userRecords).forEach(u => {
                     const v = u.exercises[exKey] || 0;
                     if (v > maxVal) maxVal = v;
