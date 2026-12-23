@@ -9,9 +9,7 @@
   margin: calc(var(--sp-4) * -1) calc(var(--sp-4) * -1)
     calc((var(--nav-h) + var(--sp-6)) * -1);
   padding: var(--sp-4) var(--sp-4)
-    calc(
-      var(--nav-h) + env(safe-area-inset-bottom) + var(--sp-4) + var(--keyboard, 0px)
-    );
+    calc(var(--nav-h) + env(safe-area-inset-bottom) + var(--sp-4));
   min-height: calc(100dvh - var(--header-h));
 }
 
@@ -426,36 +424,67 @@
 }
 
 /*
- * 記録メモの入力中。1行に縮めてヘッダーの下に貼り付ける。
- * iOS はキーボードを開くと画面ごと上へずらすので、そのぶん（--visual-top）も足す。
+ * 記録メモの入力中。モード切替と設定欄を畳み、タイマーを1行に縮める。
+ * ページが短くなるので、ふつうはスクロールせずにタイマーと入力欄が両方見える。
+ * iOS がキーボードに合わせて画面を上へずらしたときは、ずれたぶん（--typing-shift）
+ * だけ中身を下げる。タイマーと入力欄が一緒に下がるので、重ならない。
  */
+.screenTyping {
+  padding-top: calc(var(--sp-4) + var(--typing-shift, 0px));
+}
+.screenTyping .modeToggle,
+.screenTyping .workRestFields {
+  display: none;
+}
+
+/* 左にバッジとセット数を小さく重ね、右に残り秒を大きく出す */
 .stageTyping {
+  /* セットが多くて1画面に収まらないときだけ、上に貼り付いて残る */
   position: sticky;
   top: calc(max(var(--header-h), var(--visual-top, 0px)) + 8px);
   z-index: 5;
   flex: 0 0 auto;
-  flex-direction: row;
-  justify-content: space-between;
-  padding: 8px 14px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  align-content: center;
+  gap: 4px 12px;
+  padding: 6px 14px;
   box-shadow: var(--shadow);
 }
 .stageTyping .countBox,
+.stageTyping .timeBox,
 .stageTyping .prepBox {
-  flex-direction: row;
-  gap: 12px;
-  width: auto;
+  display: contents;
 }
-.stageTyping .timeBox {
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 0;
-  width: auto;
+.stageTyping .stageLabel,
+.stageTyping .segmentLabel {
+  grid-column: 1;
+  justify-self: start;
+  white-space: nowrap;
+}
+.stageTyping .segmentLabel {
+  padding: 2px 10px;
+  font-size: 12px;
+  letter-spacing: 1px;
+}
+.stageTyping .metroMeta {
+  grid-column: 1;
+  grid-row: 2;
+  font-size: 13px;
+  white-space: nowrap;
 }
 .stageTyping .countNum,
 .stageTyping .timeNum,
-.stageTyping .prepNum {
-  font-size: 44px;
+.stageTyping .prepNum,
+.stageTyping .workRestDone {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  justify-self: end;
+  font-size: min(68px, 17vw);
   line-height: 1;
+  white-space: nowrap;
+  transform-origin: right center;
 }
 .stageTyping .workRestDone {
   font-size: 26px;

@@ -75,7 +75,8 @@ const MODES: { mode: TimerMode; label: string; icon: string }[] = [
  * モードは3つ:
  * - ノーマル: N秒ごとに1回（app.js と同じ挙動。以前は「インターバル」と呼んでいた）
  * - インターバル: トレーニング秒 → レスト秒 を指定セット数くり返し、最後の
- *   セットが終わると止まる。開始・終了・レスト終了前3秒で音を変える（web 版のみ）
+ *   セットが終わると止まる。毎秒チックを鳴らし、開始・終了と、それぞれの
+ *   終了前3秒で音を変える（web 版のみ）
  * - BPM: 指定テンポの1拍ごとに1回。準備のカウントダウンも同じ拍で刻み、
  *   経過時間の位置には電子メトロノーム風の振り子を出す（web 版のみ）
  *
@@ -85,7 +86,8 @@ const MODES: { mode: TimerMode; label: string; icon: string }[] = [
  * 設定欄は同じ場所に残したまま、触れない表示にする。
  *
  * インターバルの記録メモは、タイマーのすぐ下に常に出す（タイマーには触らない）。
- * 入力中はタイマーを小さくして上に貼り付け、キーボードを開いても残り秒が見えるようにする。
+ * 入力中はモード切替と設定欄を畳み、タイマーを1行にして入力欄のすぐ上に置く。
+ * ページが短くなるので、キーボードを開いてもスクロールせずに両方が見える。
  */
 export default function IntervalTimer({ userId }: { userId: string }) {
   const engine = useMemo(() => new IntervalTimerEngine(), []);
@@ -181,7 +183,10 @@ export default function IntervalTimer({ userId }: { userId: string }) {
   const activeBeat = running ? beatInBar(snap.gridElapsedMs, bpm) : -1;
 
   return (
-    <div className={styles.screen} style={layoutVars}>
+    <div
+      className={`${styles.screen} ${compact ? styles.screenTyping : ''}`}
+      style={layoutVars}
+    >
       <div
         className={styles.modeToggle}
         role="group"

@@ -638,7 +638,7 @@ export class IntervalTimerEngine {
         osc.stop(startTime + part.duration);
         this.scheduledNodes.push(osc);
       }
-      if (kind !== 'restCountdown') {
+      if (kind !== 'restCountdown' && kind !== 'workCountdown') {
         const delay = Math.max(0, (base - now) * 1000);
         this.beatTimeouts.push(
           window.setTimeout(() => {
@@ -697,7 +697,7 @@ export class IntervalTimerEngine {
       this.config.mode === 'workrest' &&
       this.timerStartTime !== null
     ) {
-      // 区間の切り替わりは最初に決めた一覧どおりに予約する
+      // 毎秒の音も区間の合図も、最初に決めた一覧どおりに予約する
       while (this.nextWorkRestEvent < this.workRestEventList.length) {
         const ev = this.workRestEventList[this.nextWorkRestEvent];
         const audioTime = this.wallMsToAudioTime(
@@ -705,7 +705,9 @@ export class IntervalTimerEngine {
         );
         if (audioTime > lookAheadUntil) break;
         if (audioTime >= nowAudio - 0.3) {
-          this.scheduleTone(ev.kind, Math.max(audioTime, nowAudio));
+          const at = Math.max(audioTime, nowAudio);
+          if (ev.kind === 'tick') this.scheduleOscillator('tick', at);
+          else this.scheduleTone(ev.kind, at);
         }
         this.nextWorkRestEvent++;
       }
