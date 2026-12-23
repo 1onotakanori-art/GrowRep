@@ -64,8 +64,12 @@ describe('workRestStateAt', () => {
 describe('workRestEvents（鳴らす音と時刻）', () => {
   it('4min連続: 開始・終了・レスト終了前3秒・最後の終了', () => {
     const events = workRestEvents(FOUR_MIN);
-    expect(events.slice(0, 6)).toEqual([
+    const signals = events.filter((e) => e.kind !== 'tick');
+    expect(signals.slice(0, 9)).toEqual([
       { at: 0, kind: 'workStart' },
+      { at: 57, kind: 'workCountdown' },
+      { at: 58, kind: 'workCountdown' },
+      { at: 59, kind: 'workCountdown' },
       { at: 60, kind: 'workEnd' },
       { at: 67, kind: 'restCountdown' },
       { at: 68, kind: 'restCountdown' },
@@ -77,15 +81,24 @@ describe('workRestEvents（鳴らす音と時刻）', () => {
     expect(events.filter((e) => e.kind === 'workEnd')).toHaveLength(3);
     expect(events.filter((e) => e.kind === 'finish')).toHaveLength(1);
     expect(events.filter((e) => e.kind === 'restCountdown')).toHaveLength(9);
+    expect(events.filter((e) => e.kind === 'workCountdown')).toHaveLength(12);
   });
 
-  it('時刻順に並んでいる', () => {
+  it('最初から最後まで、毎秒ちょうど1つずつ時刻順に鳴る', () => {
     const ats = workRestEvents(FOUR_MIN).map((e) => e.at);
-    expect([...ats].sort((a, b) => a - b)).toEqual(ats);
+    expect(ats).toEqual(Array.from({ length: 271 }, (_, i) => i));
+  });
+
+  it('合図とカウントダウン以外の秒はチック（トレーニング中もレスト中も）', () => {
+    const kindAt = (sec: number) => workRestEvents(FOUR_MIN)[sec].kind;
+    expect([1, 30, 56].map(kindAt)).toEqual(['tick', 'tick', 'tick']);
+    expect([61, 66].map(kindAt)).toEqual(['tick', 'tick']);
   });
 
   it('レストが3秒未満なら、終了の音と重ならない分だけ数える', () => {
-    const events = workRestEvents({ workSeconds: 20, restSeconds: 2, sets: 2 });
+    const events = workRestEvents({ workSeconds: 20, restSeconds: 2, sets: 2 }).filter(
+      (e) => e.kind !== 'tick' && e.kind !== 'workCountdown',
+    );
     expect(events).toEqual([
       { at: 0, kind: 'workStart' },
       { at: 20, kind: 'workEnd' },
@@ -95,10 +108,14 @@ describe('workRestEvents（鳴らす音と時刻）', () => {
     ]);
   });
 
-  it('1セットだけなら開始と最後の終了だけ', () => {
-    expect(workRestEvents({ workSeconds: 30, restSeconds: 10, sets: 1 })).toEqual([
+  it('1セットだけなら、開始・最後の3カウント・終了でレストの音は無い', () => {
+    expect(workRestEvents({ workSeconds: 5, restSeconds: 10, sets: 1 })).toEqual([
       { at: 0, kind: 'workStart' },
-      { at: 30, kind: 'finish' },
+      { at: 1, kind: 'tick' },
+      { at: 2, kind: 'workCountdown' },
+      { at: 3, kind: 'workCountdown' },
+      { at: 4, kind: 'workCountdown' },
+      { at: 5, kind: 'finish' },
     ]);
   });
 });
@@ -130,6 +147,13 @@ describe('音色', () => {
         expect([440, 660, 880]).not.toContain(p.frequency);
       });
     expect(WORK_REST_TONES.restCountdown[0].type).not.toBe('sine');
+    expect(WORK_REST_TONES.workCountdown[0].type).not.toBe('sine');
+  });
+
+  it('レスト前のカウントダウンは、トレーニング前より低い', () => {
+    expect(WORK_REST_TONES.workCountdown[0].frequency).toBeLessThan(
+      WORK_REST_TONES.restCountdown[0].frequency,
+    );
   });
 });
 

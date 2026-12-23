@@ -123,6 +123,8 @@
   background: var(--surface);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-sm);
+  /* 過去の記録を開いたとき、ヘッダーに隠れない位置で止める */
+  scroll-margin-top: calc(var(--header-h) + 8px);
 }
 
 .stageLabel {
@@ -357,11 +359,15 @@
 .workRestFields {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   flex-shrink: 0;
 }
 .workRestFields .settingRow {
-  padding-block: 6px;
+  padding-block: 3px;
+}
+/* 動いている間も場所は変えず、触れないことだけ見せる */
+.fieldsLocked {
+  opacity: 0.5;
 }
 .modeToggle button:disabled {
   opacity: 0.4;
@@ -393,10 +399,105 @@
   color: var(--accent);
   transition: transform 0.12s ease;
 }
-/* 低い画面では、記録メモの入力欄とストップボタンが一緒に収まるよう残り秒を控えめにする */
-@media (max-height: 740px) {
-  .workNum,
-  .restNum {
-    font-size: 11vh;
-  }
+.metaRow {
+  flex-direction: row;
+  justify-content: center;
+  gap: 14px;
+}
+
+/*
+ * インターバルの大画面。設定欄と記録メモに挟まれて高さが端末ごとに変わるので、
+ * 残った高さ（cqh）から数字の大きさを決める。
+ */
+.stageFit {
+  container-type: size;
+  min-height: 132px;
+}
+.stageFit .countNum {
+  font-size: clamp(44px, 100cqh - 76px, 150vw / var(--digits, 4));
+}
+.stageFit .timeNum {
+  font-size: clamp(40px, 100cqh - 56px, 27vw);
+}
+.stageFit .prepNum {
+  font-size: clamp(44px, 100cqh - 56px, 46vw);
+}
+
+/*
+ * 記録メモの入力中。モード切替と設定欄を畳み、タイマーを1行に縮める。
+ * ページが短くなるので、ふつうはスクロールせずにタイマーと入力欄が両方見える。
+ * iOS がキーボードに合わせて画面を上へずらしたときは、ずれたぶん（--typing-shift）
+ * だけ中身を下げる。タイマーと入力欄が一緒に下がるので、重ならない。
+ */
+.screenTyping {
+  padding-top: calc(var(--sp-4) + var(--typing-shift, 0px));
+}
+.screenTyping .modeToggle,
+.screenTyping .workRestFields {
+  display: none;
+}
+
+/* 左にバッジとセット数を小さく重ね、右に残り秒を大きく出す */
+.stageTyping {
+  /* セットが多くて1画面に収まらないときだけ、上に貼り付いて残る */
+  position: sticky;
+  top: calc(max(var(--header-h), var(--visual-top, 0px)) + 8px);
+  z-index: 5;
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  align-content: center;
+  gap: 4px 12px;
+  padding: 6px 14px;
+  box-shadow: var(--shadow);
+}
+.stageTyping .countBox,
+.stageTyping .timeBox,
+.stageTyping .prepBox {
+  display: contents;
+}
+.stageTyping .stageLabel,
+.stageTyping .segmentLabel {
+  grid-column: 1;
+  justify-self: start;
+  white-space: nowrap;
+}
+.stageTyping .segmentLabel {
+  padding: 2px 10px;
+  font-size: 12px;
+  letter-spacing: 1px;
+}
+.stageTyping .metroMeta {
+  grid-column: 1;
+  grid-row: 2;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.stageTyping .countNum,
+.stageTyping .timeNum,
+.stageTyping .prepNum,
+.stageTyping .workRestDone {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  justify-self: end;
+  font-size: min(68px, 17vw);
+  line-height: 1;
+  white-space: nowrap;
+  transform-origin: right center;
+}
+.stageTyping .workRestDone {
+  font-size: 26px;
+}
+.stageTyping .countBox .metroMeta,
+.stageTyping .prepBox .metroMeta,
+.stageTyping .elapsed {
+  display: none;
+}
+
+/* 低い画面でも、ストップボタンは常にナビの上に見せておく */
+.controlsPinned {
+  position: sticky;
+  bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 8px);
+  z-index: 4;
 }

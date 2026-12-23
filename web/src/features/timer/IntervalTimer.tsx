@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -31,8 +32,10 @@ import {
   workRestTotalSeconds,
   type WorkRestConfig,
 } from '../../lib/work-rest';
+import { createRecord, type TimerRecord } from '../../lib/timer-records';
 import { TimerRecordHistory, TimerRecordPanel } from './TimerRecordPanel';
 import { useTimerRecords } from './useTimerRecords';
+import { useTypingLayout } from './useTypingLayout';
 import recordStyles from './TimerRecordPanel.module.css';
 import styles from './IntervalTimer.module.css';
 
@@ -40,6 +43,8 @@ const INTERVAL_STORAGE_KEY = 'growrep_timer_interval';
 const BPM_STORAGE_KEY = 'growrep_timer_bpm';
 const MODE_STORAGE_KEY = 'growrep_timer_mode';
 const WORK_REST_STORAGE_KEY = 'growrep_timer_work_rest';
+/** まだ保存していない空の記録メモの id（実際の id は作った時刻なので重ならない） */
+const BLANK_ID = 0;
 
 function loadMode(): TimerMode {
   const saved = localStorage.getItem(MODE_STORAGE_KEY);
@@ -70,14 +75,19 @@ const MODES: { mode: TimerMode; label: string; icon: string }[] = [
  * モードは3つ:
  * - ノーマル: N秒ごとに1回（app.js と同じ挙動。以前は「インターバル」と呼んでいた）
  * - インターバル: トレーニング秒 → レスト秒 を指定セット数くり返し、最後の
- *   セットが終わると止まる。開始・終了・レスト終了前3秒で音を変える（web 版のみ）
+ *   セットが終わると止まる。毎秒チックを鳴らし、開始・終了と、それぞれの
+ *   終了前3秒で音を変える（web 版のみ）
  * - BPM: 指定テンポの1拍ごとに1回。準備のカウントダウンも同じ拍で刻み、
  *   経過時間の位置には電子メトロノーム風の振り子を出す（web 版のみ）
  *
  * ノーマル・BPM の設定は実行中に変更できる。変更した瞬間の回数と
  * 総経過時間は引き継がれ、そこから新しい刻みで数え直す。
  * インターバルは区間の並びが最初に決まるので、動いている間は設定もモードも変えられない。
- * その間は設定欄の場所に記録メモの入力欄を出す（タイマーには触らない）。
+ * 設定欄は同じ場所に残したまま、触れない表示にする。
+ *
+ * インターバルの記録メモは、タイマーのすぐ下に常に出す（タイマーには触らない）。
+ * 入力中はモード切替と設定欄を畳み、タイマーを1行にして入力欄のすぐ上に置く。
+ * ページが短くなるので、キーボードを開いてもスクロールせずに両方が見える。
  */
 export default function IntervalTimer({ userId }: { userId: string }) {
   const engine = useMemo(() => new IntervalTimerEngine(), []);
@@ -93,8 +103,8 @@ export default function IntervalTimer({ userId }: { userId: string }) {
     return saved >= BPM_MIN && saved <= BPM_MAX ? saved : DEFAULT_BPM;
   });
   const memo = useTimerRecords(userId);
-  // 今回のスタートで作った記録（過去の記録を編集中かどうかの区別に使う）
-  const [runId, setRunId] = useState<number | null>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [typing, setTyping] = useState(false);
   const beatRef = useRef(0);
   const [beating, setBeating] = useState(false);
 
@@ -140,20 +150,32 @@ export default function IntervalTimer({ userId }: { userId: string }) {
   // インターバルが動いている間は、モードも設定も変えられない
   const workRestLocked = active && isWorkRest;
   const segment = snap.workRest;
-  const justEndedSet =
-    segment && segment.segment !== 'work' && memo.current?.id === runId
-      ? segment.set
-      : null;
+  // 記録メモの入力中（インターバル以外には入力欄が無い）
+  const compact = isWorkRest && typing;
+  const layoutVars = useTypingLayout(compact, stageRef);
+
+  // まだ何も書いていないときは、いまの設定のセット数ぶんの空欄を見せる
+  const blank = useMemo(() => createRecord(BLANK_ID, workRest), [workRest]);
+  const { create, update } = memo;
+  const handleRecordChange = useCallback(
+    (id: number, fn: (r: TimerRecord) => TimerRecord) =>
+      id === BLANK_ID ? create(workRest, fn) : update(id, fn),
+    [create, update, workRest],
+  );
   const handleStart = () => {
-    if (isWorkRest) setRunId(memo.begin(workRest));
+    if (isWorkRest) memo.begin(workRest);
     engine.start(config);
   };
   const handleReset = () => {
-    memo.select(null);
+    memo.close();
     engine.reset();
   };
-  const setWorkRestField = (field: keyof WorkRestConfig) => (v: number) =>
-    setWorkRest((cur) => normalizeWorkRest({ ...cur, [field]: v }));
+  const setWorkRestField = (field: keyof WorkRestConfig) => (v: number) => {
+    const next = normalizeWorkRest({ ...workRest, [field]: v });
+    if (next[field] === workRest[field]) return;
+    setWorkRest(next);
+    memo.configure(next);
+  };
   const timeStr = formatElapsed(snap.elapsedSeconds);
 
   // 振り子は拍の境界でちょうど端に来るので、音と自動的に同期する
@@ -161,7 +183,10 @@ export default function IntervalTimer({ userId }: { userId: string }) {
   const activeBeat = running ? beatInBar(snap.gridElapsedMs, bpm) : -1;
 
   return (
-    <div className={styles.screen}>
+    <div
+      className={`${styles.screen} ${compact ? styles.screenTyping : ''}`}
+      style={layoutVars}
+    >
       <div
         className={styles.modeToggle}
         role="group"
@@ -187,8 +212,12 @@ export default function IntervalTimer({ userId }: { userId: string }) {
       </div>
 
       {/* key を分けて、モード切替時に入力途中の文字が残らないようにする */}
-      {workRestLocked ? null : isWorkRest ? (
-        <div className={styles.workRestFields}>
+      {isWorkRest ? (
+        <div
+          className={`${styles.workRestFields} ${
+            workRestLocked ? styles.fieldsLocked : ''
+          }`}
+        >
           <StepperField
             key="work"
             id="timer-work"
@@ -200,6 +229,7 @@ export default function IntervalTimer({ userId }: { userId: string }) {
             value={workRest.workSeconds}
             decLabel="トレーニングを5秒減らす"
             incLabel="トレーニングを5秒増やす"
+            disabled={workRestLocked}
             onChange={setWorkRestField('workSeconds')}
           />
           <StepperField
@@ -212,6 +242,7 @@ export default function IntervalTimer({ userId }: { userId: string }) {
             value={workRest.restSeconds}
             decLabel="レストを1秒減らす"
             incLabel="レストを1秒増やす"
+            disabled={workRestLocked}
             onChange={setWorkRestField('restSeconds')}
           />
           <StepperField
@@ -224,6 +255,7 @@ export default function IntervalTimer({ userId }: { userId: string }) {
             value={workRest.sets}
             decLabel="セット数を1減らす"
             incLabel="セット数を1増やす"
+            disabled={workRestLocked}
             onChange={setWorkRestField('sets')}
           />
         </div>
@@ -255,21 +287,12 @@ export default function IntervalTimer({ userId }: { userId: string }) {
         />
       )}
 
-      {isWorkRest && memo.current && (
-        <TimerRecordPanel
-          key={memo.current.id}
-          record={memo.current}
-          justEndedSet={justEndedSet}
-          onChange={memo.update}
-        />
-      )}
-      {isWorkRest && memo.saveFailed && (
-        <p className={recordStyles.saveError} role="alert">
-          記録メモを端末に保存できませんでした
-        </p>
-      )}
-
-      <div className={styles.stage}>
+      <div
+        ref={stageRef}
+        className={`${styles.stage} ${
+          compact ? styles.stageTyping : isWorkRest ? styles.stageFit : ''
+        }`}
+      >
         {isWorkRest && !prep ? (
           <WorkRestStage snap={snap} config={workRest} beating={beating} />
         ) : prep ? (
@@ -345,7 +368,27 @@ export default function IntervalTimer({ userId }: { userId: string }) {
         )}
       </div>
 
-      <div className={styles.controls}>
+      {isWorkRest && (
+        <TimerRecordPanel
+          record={memo.current ?? blank}
+          activeSet={active && segment ? segment.set : null}
+          past={!active && memo.current !== null && !memo.isDraft}
+          onChange={handleRecordChange}
+          onClose={memo.close}
+          onTypingChange={setTyping}
+        />
+      )}
+      {isWorkRest && memo.saveFailed && (
+        <p className={recordStyles.saveError} role="alert">
+          記録メモを端末に保存できませんでした
+        </p>
+      )}
+
+      <div
+        className={`${styles.controls} ${
+          isWorkRest && !compact ? styles.controlsPinned : ''
+        }`}
+      >
         {!active ? (
           <button
             className={styles.startBtn}
@@ -368,7 +411,7 @@ export default function IntervalTimer({ userId }: { userId: string }) {
           records={memo.records}
           onEdit={(id) => {
             memo.select(id);
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            stageRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
           }}
           onDelete={memo.remove}
         />
@@ -388,6 +431,7 @@ interface StepperFieldProps {
   step?: number;
   decLabel: string;
   incLabel: string;
+  disabled?: boolean;
   onChange: (v: number) => void;
 }
 
@@ -406,6 +450,7 @@ function StepperField({
   step: stepSize = 1,
   decLabel,
   incLabel,
+  disabled = false,
   onChange,
 }: StepperFieldProps) {
   const [draft, setDraft] = useState<string | null>(null);
@@ -439,7 +484,7 @@ function StepperField({
         <button
           type="button"
           aria-label={decLabel}
-          disabled={value <= min}
+          disabled={disabled || value <= min}
           onClick={() => step(-stepSize)}
         >
           <i className="fa-solid fa-minus" />
@@ -450,6 +495,7 @@ function StepperField({
           inputMode="numeric"
           min={min}
           max={max}
+          disabled={disabled}
           value={draft ?? String(value)}
           onChange={(e) => handleInput(e.target.value)}
           onFocus={(e) => e.currentTarget.select()}
@@ -461,7 +507,7 @@ function StepperField({
         <button
           type="button"
           aria-label={incLabel}
-          disabled={value >= max}
+          disabled={disabled || value >= max}
           onClick={() => step(stepSize)}
         >
           <i className="fa-solid fa-plus" />
@@ -540,13 +586,13 @@ function WorkRestStage({ snap, config, beating }: WorkRestStageProps) {
           {remain}
         </span>
       </div>
-      <div className={styles.timeBox}>
-        <span className={styles.stageLabel}>
+      <div className={`${styles.timeBox} ${styles.metaRow}`}>
+        <span className={styles.metroMeta}>
           {isWork
             ? `セット ${state.set} / ${state.totalSets}`
             : `次は セット ${state.set + 1} / ${state.totalSets}`}
         </span>
-        <span className={styles.metroMeta}>
+        <span className={`${styles.metroMeta} ${styles.elapsed}`}>
           経過 {formatElapsed(snap.elapsedSeconds)} / {total}
         </span>
       </div>
