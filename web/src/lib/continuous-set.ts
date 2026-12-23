@@ -7,7 +7,7 @@
 //
 // - 1周の記録は投稿が種目ごとに1件のまま、共通の setId でまとめる
 //   （旧版や個別投稿で setId が無いものは、最初の投稿から10分以内をまとめる）
-// - %の基準（100%）は今までどおり、その週の全投稿での種目ごとの最高
+// - %の基準（100%）は、採用されたセットの中での種目ごとの最高
 // - 採用するのは、その人の週の合計がいちばん高くなるセット。足りない種目は0点
 // - 連続種目でない種目は今までどおり週のベスト
 //
@@ -28,6 +28,8 @@ export const CONTINUOUS_WINDOW_MS = 10 * 60 * 1000;
 export const CONTINUOUS_SINCE_MS = Date.UTC(2026, 11, 20, 8, 0, 0);
 
 const TIE_EPSILON = 1e-6;
+/** 採用セットと基準を決め直す回数の上限 */
+const ADOPT_MAX_ROUNDS = 20;
 
 /**
  * その週にセットで採点する種目キー（週の種目の並び順）。対象が無ければ空。
@@ -118,13 +120,13 @@ interface AdoptRecord {
   sets?: ScoredSet[];
 }
 
-/** 種目ごとの100%の基準（連続種目だけ） */
-export type SetBase = Record<string, number>;
-
 /**
  * 種目ごとのベストを入れ終えた records の連続種目を、採用セットの記録に置き換える（破壊的）。
- * 返り値は連続種目の%の基準。置き換え前のベスト（＝その週の全投稿の最高）から取るので、
- * 採用されなかったセットの記録も基準には残る。
+ *
+ * 採用セットは100%の基準で決まり、基準は採用セットの記録で決まるので、交互に決め直す。
+ * 1. その週の全投稿の最高を仮の基準にして、各自の合計がいちばん高いセットを選ぶ
+ * 2. 選んだセットだけから基準を取り直し、選び直す。変わらなくなるまで繰り返す
+ * 採用されなかったセットの記録は、だれの得点にも影響しない。
  */
 export function adoptContinuousSets(
   records: Record<string, AdoptRecord>,
@@ -133,60 +135,81 @@ export function adoptContinuousSets(
   continuousKeys: string[],
   isBarbarian: (key: string) => boolean,
   sumScores: (values: number[]) => number,
-): SetBase {
-  const base: SetBase = {};
-  if (continuousKeys.length === 0) return base;
+): void {
+  if (continuousKeys.length === 0) return;
 
-  const best: Record<string, number> = {};
-  exerciseKeys.forEach((key) => {
-    Object.values(records).forEach((rec) => {
-      const v = rec.exercises[key];
-      if (!(v > 0)) return;
-      if (
-        best[key] === undefined ||
-        (isBarbarian(key) ? v < best[key] : v > best[key])
-      ) {
-        best[key] = v;
-      }
-    });
-  });
-  continuousKeys.forEach((key) => {
-    if (best[key] !== undefined) base[key] = best[key];
-  });
+  const best: Record<string, number | undefined> = {};
+  const setBest = (key: string, values: (number | undefined)[]) => {
+    const vals = values.filter((v): v is number => v !== undefined && v > 0);
+    best[key] =
+      vals.length === 0
+        ? undefined
+        : isBarbarian(key)
+          ? Math.min(...vals)
+          : Math.max(...vals);
+  };
+  // 基準を超える記録は100%で数える（採用されればその記録が基準になるため）
   const pct = (key: string, v: number | undefined): number => {
-    if (v === undefined || !(v > 0) || !best[key]) return 0;
-    return (isBarbarian(key) ? best[key] / v : v / best[key]) * 100;
+    if (v === undefined || !(v > 0)) return 0;
+    const b = best[key];
+    if (b === undefined) return 100;
+    return Math.min(1, isBarbarian(key) ? b / v : v / b) * 100;
   };
 
   const groups = groupSetPosts(posts, continuousKeys);
-  Object.entries(records).forEach(([userId, rec]) => {
-    let pick = -1;
-    let pickSum = 0;
-    const sets: ScoredSet[] = groups
+  const players = Object.entries(records).map(([userId, rec]) => ({
+    rec,
+    pick: -1,
+    sets: groups
       .filter((g) => g.userId === userId)
-      .map((g) => {
+      .map((g): ScoredSet => {
         const values: Record<string, number> = {};
         g.items.forEach((p) => {
           values[p.exerciseType] = p.value;
         });
         return { at: g.at, values, score: 0, adopted: false };
+      }),
+  }));
+
+  /** いまの基準で全員のセットを採点し、採用するセットを選ぶ。だれかが変わったら true */
+  const choose = (): boolean => {
+    let changed = false;
+    players.forEach((pl) => {
+      let pick = -1;
+      let pickSum = 0;
+      pl.sets.forEach((s, i) => {
+        const pcts = exerciseKeys.map((k) =>
+          pct(k, continuousKeys.includes(k) ? s.values[k] : pl.rec.exercises[k]),
+        );
+        const sum = pcts.reduce((a, b) => a + b, 0);
+        s.score = sumScores(pcts);
+        const lead = pick < 0 ? 1 : s.score - pl.sets[pick].score;
+        // 合計が同じなら全種目の%の和、それも同じなら先に出したセット
+        if (
+          lead > TIE_EPSILON ||
+          (lead > -TIE_EPSILON && sum > pickSum + TIE_EPSILON)
+        ) {
+          pick = i;
+          pickSum = sum;
+        }
       });
-    sets.forEach((s, i) => {
-      const pcts = exerciseKeys.map((k) =>
-        pct(k, continuousKeys.includes(k) ? s.values[k] : rec.exercises[k]),
-      );
-      const sum = pcts.reduce((a, b) => a + b, 0);
-      s.score = sumScores(pcts);
-      const lead = pick < 0 ? 1 : s.score - sets[pick].score;
-      // 合計が同じなら全種目の%の和、それも同じなら先に出したセット
-      if (
-        lead > TIE_EPSILON ||
-        (lead > -TIE_EPSILON && sum > pickSum + TIE_EPSILON)
-      ) {
-        pick = i;
-        pickSum = sum;
-      }
+      if (pick !== pl.pick) changed = true;
+      pl.pick = pick;
     });
+    return changed;
+  };
+
+  exerciseKeys.forEach((key) =>
+    setBest(key, players.map((pl) => pl.rec.exercises[key])),
+  );
+  // ふつうは2〜4回で決まる。決まり切らない組み合わせに備えて回数に上限を置く
+  for (let i = 0; i < ADOPT_MAX_ROUNDS && choose(); i++) {
+    continuousKeys.forEach((key) =>
+      setBest(key, players.map((pl) => pl.sets[pl.pick]?.values[key])),
+    );
+  }
+
+  players.forEach(({ rec, sets, pick }) => {
     continuousKeys.forEach((k) => {
       delete rec.exercises[k];
     });
@@ -196,7 +219,6 @@ export function adoptContinuousSets(
     }
     rec.sets = sets;
   });
-  return base;
 }
 
 /**

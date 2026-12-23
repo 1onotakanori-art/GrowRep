@@ -265,7 +265,7 @@ export async function computeMonthlyDerbyData(
     });
 
     // 連続種目は週間ランキングと同じセットを採用する
-    const setBase = adoptContinuousSets(
+    adoptContinuousSets(
       userRecords,
       setItems,
       exerciseKeys,
@@ -279,7 +279,7 @@ export async function computeMonthlyDerbyData(
         freeExercises[exKey] && freeExercises[exKey].barbarian
       );
       if (isBarbarian) {
-        let minVal = setBase[exKey] ?? Infinity;
+        let minVal = Infinity;
         Object.values(userRecords).forEach((u) => {
           const v = u.exercises[exKey];
           if (v !== undefined && v > 0 && v < minVal) minVal = v;
@@ -294,7 +294,7 @@ export async function computeMonthlyDerbyData(
           u.totalScore += pct;
         });
       } else {
-        let maxVal = setBase[exKey] ?? 0;
+        let maxVal = 0;
         Object.values(userRecords).forEach((u) => {
           const v = u.exercises[exKey] || 0;
           if (v > maxVal) maxVal = v;

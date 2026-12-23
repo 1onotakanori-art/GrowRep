@@ -161,14 +161,55 @@ describe('週間の得点（連続種目の週）', () => {
     expect(r.a.sets).toBeUndefined();
   });
 
-  it('採用されなかった周の記録も100%の基準に残る（100%を超えない）', () => {
-    const { records, base } = score([
-      ...round('a', jst(21, 7), [60, 1, 1, 1], { setId: '1' }),
-      ...round('a', jst(21, 8), [30, 10, 10, 10], { setId: '2' }),
+  it('採用されなかった周の記録は、だれの得点にも影響しない', () => {
+    const adopted = [
+      ...round('a', jst(21, 8), [40, 10, 10, 10], { setId: '2' }),
+      ...round('x', jst(21, 9), [40, 8, 10, 10], { setId: '3' }),
+    ];
+    // スクワットだけ全力の周。ほかが低いので採用されない
+    const extra = round('a', jst(21, 7), [60, 1, 1, 1], { setId: '1' });
+    const { records } = score([...extra, ...adopted]);
+    const without = score(adopted).records;
+    expect(records.a.sets!.map((s) => s.adopted)).toEqual([false, true]);
+    expect(records.a.scores.s).toBeCloseTo(100);
+    expect(records.x.scores.s).toBeCloseTo(100);
+    expect(records.a.totalScore).toBeCloseTo(without.a.totalScore);
+    expect(records.x.totalScore).toBeCloseTo(without.x.totalScore);
+  });
+
+  it('基準が下がって別の周のほうが高くなったら、採用を選び直す', () => {
+    // 仮の基準は x の採用されない周のスクワット100。これが外れると a は1周目が上になる
+    const keys = ['s', 'p', 'h'];
+    const { records } = score(
+      [
+        ...round('x', jst(21, 7), [100, 1, 1], { setId: 'x1', keys }),
+        ...round('x', jst(21, 8), [50, 20, 20], { setId: 'x2', keys }),
+        ...round('a', jst(21, 7), [50, 10, 10], { setId: 'a1', keys }),
+        ...round('a', jst(21, 8), [30, 12, 12], { setId: 'a2', keys }),
+      ],
+      keys,
+    );
+    expect(records.a.sets!.map((s) => [Math.round(s.score), s.adopted])).toEqual([
+      [200, true],
+      [180, false],
     ]);
-    expect(base.s).toBe(60);
-    expect(records.a.exercises.s).toBe(30);
-    expect(records.a.scores.s).toBeCloseTo(50);
+    expect(records.a.totalScore).toBeCloseTo(200);
+    expect(records.x.totalScore).toBeCloseTo(300);
+  });
+
+  it('基準を超える記録は100%で数えるので、採用されない周が採用より高く出ない', () => {
+    const keys = ['s', 'p', 'h'];
+    const { records } = score(
+      [
+        ...round('a', jst(21, 7), [40, 10, 10], { setId: '1', keys }),
+        ...round('a', jst(21, 8), [80, 9, 4], { setId: '2', keys }),
+      ],
+      keys,
+    );
+    expect(records.a.sets!.map((s) => [Math.round(s.score), s.adopted])).toEqual([
+      [300, true],
+      [230, false],
+    ]);
   });
 
   it('足りない種目は0点。1種目だけの人もランキングには残る', () => {
@@ -204,7 +245,8 @@ describe('週間の得点（連続種目の週）', () => {
       keys,
     );
     expect(records.a.exercises).toEqual({ n: 50, s: 40, p: 20 });
-    expect(records.a.totalScore).toBeCloseTo(100 + 80 + 100);
+    // 1周目のスクワット50は採用されないので、基準は40（100%）
+    expect(records.a.totalScore).toBeCloseTo(300);
   });
 
   it('タイムアタックの連続種目は短いほど高得点', () => {
@@ -220,8 +262,8 @@ describe('週間の得点（連続種目の週）', () => {
   });
 
   it('シミュレーターは書き換えなしなら本番と同じ点', () => {
-    const { records, base } = score(posts);
-    const sim = simulateWeeklyRecords(records, FOUR, EX, {}, base);
+    const { records } = score(posts);
+    const sim = simulateWeeklyRecords(records, FOUR, EX, {});
     expect(sim.a.totalScore).toBeCloseTo(records.a.totalScore);
     expect(sim.x.totalScore).toBeCloseTo(records.x.totalScore);
   });
@@ -292,6 +334,35 @@ describe('buildFeedCards', () => {
   });
 });
 
+describe('採用と基準の決め直し', () => {
+  it('どんな組み合わせでも、最後の基準で各自のいちばん高い周が採用されている', () => {
+    let seed = 11;
+    const rand = (max: number) => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return Math.floor((seed / 2147483648) * max);
+    };
+    for (let t = 0; t < 300; t++) {
+      const keys = t % 2 ? FOUR : FOUR.slice(0, 3);
+      const posts = Array.from({ length: 12 }, (_, i) =>
+        round(`u${rand(4)}`, jst(21 + rand(5), 7), keys.map(() => 5 + rand(40)), {
+          setId: `s${i}`,
+          keys,
+        }),
+      ).flat();
+      const { records } = score(posts, keys);
+      Object.values(records).forEach((r) => {
+        const used = r.sets!.find((s) => s.adopted)!;
+        expect(used.score).toBeCloseTo(r.totalScore);
+        r.sets!.forEach((s) => expect(s.score).toBeLessThanOrEqual(used.score + 1e-6));
+      });
+      keys.forEach((k) => {
+        const pcts = Object.values(records).map((r) => r.scores[k]);
+        expect(Math.max(...pcts)).toBeCloseTo(100);
+      });
+    }
+  });
+});
+
 describe('旧版 app.js・週報のミラーと一致する', () => {
   type Mirror = {
     continuousKeysOf: (
@@ -345,10 +416,9 @@ describe('旧版 app.js・週報のミラーと一致する', () => {
       expect(m.continuousKeysOf(keys, (k) => EX[k]?.tags, weekStart.getTime())).toEqual(ck);
       const a = build() as Parameters<typeof adoptContinuousSets>[0];
       const b = build() as Parameters<typeof adoptContinuousSets>[0];
-      const baseA = adoptContinuousSets(a, posts, keys, ck, isB, sumAdoptedScores);
-      const baseB = m.adoptContinuousSets(b, posts, keys, ck, isB, sumAdoptedScores);
+      adoptContinuousSets(a, posts, keys, ck, isB, sumAdoptedScores);
+      m.adoptContinuousSets(b, posts, keys, ck, isB, sumAdoptedScores);
       expect(b).toEqual(a);
-      expect(baseB).toEqual(baseA);
     }
   });
 });

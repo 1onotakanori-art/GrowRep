@@ -3,15 +3,12 @@ import { useData } from '../context/DataContext';
 import { useMode } from '../context/ModeContext';
 import { loadFreeScores, loadWeeklyScores } from '../lib/load-scores';
 import type { UserRecords } from '../lib/scoring';
-import type { SetBase } from '../lib/continuous-set';
 
 export interface ScoresState {
   records: UserRecords;
   exerciseKeys: string[]; // 集計対象の種目キー（順序保持）
   /** セットで採点する連続種目（無い週は空） */
   continuousKeys: string[];
-  /** 連続種目の100%の基準。シミュレーターの採点し直しに使う */
-  base: SetBase;
   loading: boolean;
   error: boolean;
 }
@@ -24,7 +21,6 @@ export function useScores(): ScoresState {
     records: {},
     exerciseKeys: [],
     continuousKeys: [],
-    base: {},
     loading: true,
     error: false,
   });
@@ -50,7 +46,6 @@ export function useScores(): ScoresState {
               records,
               exerciseKeys: Object.keys(freeExercises),
               continuousKeys: [],
-              base: {},
               loading: false,
               error: false,
             });
@@ -62,7 +57,6 @@ export function useScores(): ScoresState {
             records: {},
             exerciseKeys: [],
             continuousKeys: [],
-            base: {},
             loading: false,
             error: true,
           });

@@ -9,7 +9,6 @@ import {
   adoptContinuousSets,
   continuousKeysOf,
   type ScoredSet,
-  type SetBase,
   type SetItem,
 } from './continuous-set';
 import type { FreeExerciseMap, WeeklyConfig } from './types';
@@ -111,14 +110,12 @@ function applyBest(
 
 /**
  * 種目ごとの%スコアを計算して各ユーザーに書き込む。addToTotal で合計に加算するか制御。
- * base は連続種目の100%の基準（採用されなかったセットの記録も含む最高）。
  */
 function computePercentages(
   userRecords: UserRecords,
   exerciseKeys: string[],
   freeExercises: FreeExerciseMap,
   addToTotal: boolean,
-  base: SetBase = {},
 ): void {
   exerciseKeys.forEach((exercise) => {
     const isBarbarian = !!(
@@ -126,7 +123,7 @@ function computePercentages(
     );
 
     if (isBarbarian) {
-      let minVal = base[exercise] ?? Infinity;
+      let minVal = Infinity;
       Object.values(userRecords).forEach((user) => {
         const val = user.exercises[exercise];
         if (val !== undefined && val > 0 && val < minVal) minVal = val;
@@ -141,7 +138,7 @@ function computePercentages(
         if (addToTotal) user.totalScore += pct;
       });
     } else {
-      let maxVal = base[exercise] ?? 0;
+      let maxVal = 0;
       Object.values(userRecords).forEach((user) => {
         const val = user.exercises[exercise] || 0;
         if (val > maxVal) maxVal = val;
@@ -192,8 +189,6 @@ export interface WeeklyScores {
   records: UserRecords;
   /** セットで採点した種目（無い週は空） */
   continuousKeys: string[];
-  /** 連続種目の100%の基準 */
-  base: SetBase;
 }
 
 /**
@@ -265,7 +260,7 @@ export function computeWeeklyScoresDetailed(
     });
   });
 
-  const base = adoptContinuousSets(
+  adoptContinuousSets(
     userRecords,
     setItems,
     exerciseKeys,
@@ -275,7 +270,7 @@ export function computeWeeklyScoresDetailed(
   );
 
   // %計算（合計は後段で下位3採用するので addToTotal=false）
-  computePercentages(userRecords, exerciseKeys, freeExercises, false, base);
+  computePercentages(userRecords, exerciseKeys, freeExercises, false);
 
   const streakEnabled = !!weeklyConfig.enableStreak;
   Object.values(userRecords).forEach((user) => {
@@ -289,7 +284,7 @@ export function computeWeeklyScoresDetailed(
     user.totalScore = baseTotal + user.streakBonus;
   });
 
-  return { records: userRecords, continuousKeys, base };
+  return { records: userRecords, continuousKeys };
 }
 
 /**
@@ -302,12 +297,11 @@ export function rescoreWeeklyRecords(
   userRecords: UserRecords,
   exerciseKeys: string[],
   freeExercises: FreeExerciseMap,
-  base: SetBase = {},
 ): void {
   Object.values(userRecords).forEach((user) => {
     user.scores = {};
   });
-  computePercentages(userRecords, exerciseKeys, freeExercises, false, base);
+  computePercentages(userRecords, exerciseKeys, freeExercises, false);
   Object.values(userRecords).forEach((user) => {
     user.totalScore =
       sumAdoptedScores(exerciseKeys.map((k) => user.scores[k] || 0)) +
