@@ -12,14 +12,19 @@ import {
 import {
   FREE_RAID_END_DATE_KEY,
   FREE_RAID_LABEL,
+  FREE_RAID_RALLY_BONUS,
+  FREE_RAID_RALLY_MEMBERS,
   FREE_RAID_START_DATE_KEY,
+  FREE_RAID_WEAK_BONUS,
   formatPoints,
   formatRate,
+  freeRaidHpAt,
   isFreeRaidDay,
   roundPoints,
   type FreeRaidSlotId,
   type FreeRaidState,
 } from '../../lib/free-raid';
+import BossStage, { type Hit } from './BossStage';
 import MultiSetInput from '../daily/MultiSetInput';
 import { ViewHeader } from '../../components/ui';
 import base from '../../views/DailyMissionView.module.css';
@@ -34,6 +39,7 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
   const { freeExercises, reloadDailyMission } = useData();
   const { toast } = useToast();
   const [busy, setBusy] = useState(false);
+  const [hit, setHit] = useState<Hit | null>(null);
   const [slotId, setSlotId] = useState<string | null>(() =>
     localStorage.getItem(SLOT_KEY),
   );
@@ -66,17 +72,21 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
     try {
       await submitPosts(user, selected.exerciseKey, values);
       const pts = roundPoints(sumSetValues(values) * selected.rate);
-      const next = roundPoints(state.points + pts);
-      const done = next >= state.goal;
+      const left = freeRaidHpAt(state, Date.now()) - pts;
       toast(
-        done && !state.cleared
-          ? `${formatPoints(pts)}pt 与えて、討伐完了！ おつかれさま 🎉`
-          : done
-            ? `${formatPoints(pts)}pt を記録しました（みんなの合計 ${formatPoints(next)}pt）`
-            : `${formatPoints(pts)}pt のダメージ！（残り ${formatPoints(state.goal - next)}pt）`,
-        done ? 'success' : 'info',
+        state.cleared
+          ? `${formatPoints(pts)}pt を記録しました（ボスは討伐済み）`
+          : left <= 0
+            ? `${formatPoints(pts)}pt のダメージで討伐完了！ おつかれさま 🎉`
+            : `${selected.weak ? '弱点に' : ''}${formatPoints(pts)}pt のダメージ！（残り ${formatPoints(Math.ceil(left))}pt）`,
+        left <= 0 ? 'success' : 'info',
       );
       await reloadDailyMission();
+      // 体力が減るのと同時に揺らす。投稿した人がボスを見られる位置まで戻す
+      if (!state.cleared) {
+        setHit({ id: Date.now(), points: pts });
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
       return true;
     } catch {
       toast('投稿に失敗しました', 'error');
@@ -99,8 +109,9 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
       <p className={base.lead}>
         {formatDailyDateLabel(FREE_RAID_START_DATE_KEY)}〜
         {formatDailyDateLabel(FREE_RAID_END_DATE_KEY)}の{state.dayCount}日間、
-        <strong>好きな種目</strong>で1体のボスを全員で削り切ります。
-        毎日どの種目を選んでも、いくつやってもOK。積んだポイントは最終日まで残ります。
+        <strong>好きな種目</strong>で攻撃して、全員で1体のボスを倒します。
+        どの種目を選んでも、いくつやってもOK。ボスは筋トレ後の<strong>超回復</strong>で、
+        時間がたつと少しずつ体力が戻ります。
       </p>
 
       {state.preview && (
@@ -109,40 +120,7 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
         </p>
       )}
 
-      <div className={`${base.card} ${state.cleared ? base.cardDone : ''}`}>
-        <div className={`${base.badge} ${base.raidBadge}`}>
-          <i
-            className={`fa-solid ${state.cleared ? 'fa-circle-check' : 'fa-dragon'}`}
-          />
-          {state.cleared
-            ? '討伐完了'
-            : state.day > 0
-              ? `Day ${state.day} / ${state.dayCount}`
-              : '開始前'}
-        </div>
-        <div className={base.raidGoalBox}>
-          <span className={base.targetLabel}>ボスの残り体力</span>
-          <span className={base.targetValue}>
-            {formatPoints(state.remaining)}
-            <span className={base.targetUnit}>pt</span>
-          </span>
-        </div>
-        <div className={base.progressWrap}>
-          <div className={base.progressBar}>
-            <div
-              className={state.cleared ? base.progressFillDone : base.progressFill}
-              style={{ width: `${state.percent}%` }}
-            />
-          </div>
-          <div className={base.progressText}>
-            <span>
-              {formatPoints(state.points)} / {formatPoints(state.goal)}pt（
-              {state.percent}%）
-            </span>
-            <span>今日 {formatPoints(state.todayPoints)}pt</span>
-          </div>
-        </div>
-      </div>
+      <BossStage state={state} hit={hit} />
 
       <div className={base.distCard}>
         <div className={base.distHead}>
@@ -163,15 +141,17 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
                 role="radio"
                 aria-checked={on}
                 disabled={!s.exerciseKey}
-                className={`${styles.slot} ${on ? styles.slotOn : ''}`}
+                className={`${styles.slot} ${s.weak ? styles.slotWeak : ''} ${on ? styles.slotOn : ''}`}
                 onClick={() => choose(s.slot.id)}
               >
-                <span className={styles.slotPart}>{s.slot.part}</span>
+                <span className={styles.slotPart}>{s.weak ? '弱点' : s.slot.part}</span>
                 <span className={styles.slotName}>
                   {s.slot.label}
                   <span className={styles.slotSub}>
                     {s.exerciseKey
                       ? `種目 ×${formatRate(s.slot.multiplier)} ・ あなた ×${s.personal.toFixed(1)}`
+                        + (s.weak ? ` ・ 弱点 ×${FREE_RAID_WEAK_BONUS}` : '')
+                        + (state.today.rally ? ` ・ 総攻撃 ×${FREE_RAID_RALLY_BONUS}` : '')
                       : '種目が登録されていません'}
                   </span>
                 </span>
@@ -188,6 +168,8 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
         </div>
         <p className={base.distNote}>
           あなたの倍率は、これまでの記録から決めました。得意な種目は低く、苦手な種目は高くなります。
+          弱点は毎日替わります。その日に{FREE_RAID_RALLY_MEMBERS}人以上が記録すると総攻撃になり、
+          先に記録した人のぶんも含めて、その日の全員のダメージが×{FREE_RAID_RALLY_BONUS}になります。
         </p>
       </div>
 
@@ -210,6 +192,32 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
           />
         </div>
       )}
+
+      <div className={base.distCard}>
+        <div className={base.distHead}>
+          <span>
+            <i className="fa-solid fa-scroll" /> 戦闘記録
+          </span>
+          <span className={base.distCount}>
+            今日 {formatPoints(state.todayPoints)}pt
+          </span>
+        </div>
+        {state.attacks.length === 0 ? (
+          <p className={base.distNote}>まだ誰も攻撃していません。</p>
+        ) : (
+          <ul className={styles.log}>
+            {state.attacks.map((a) => (
+              <li key={a.id} className={a.isMe ? styles.logMe : undefined}>
+                <span className={styles.logText}>
+                  <strong>{a.userName}</strong> {a.label} {formatDailyCount(a.reps)}回
+                  {a.weak && <span className={styles.logWeak}>弱点</span>}
+                </span>
+                <span className={styles.logPts}>{formatPoints(a.points)}pt</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
 
       <div className={base.distCard}>
         <div className={base.distHead}>

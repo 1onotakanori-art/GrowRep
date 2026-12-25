@@ -16,7 +16,7 @@ import {
   WEEKLY_PAUSE_NOTE,
   WEEKLY_PAUSE_RESUME_NOTE,
 } from '../lib/raid-mode';
-import { FREE_RAID_LABEL, formatPoints } from '../lib/free-raid';
+import { FREE_RAID_BOSS_NAME, FREE_RAID_LABEL, formatPoints } from '../lib/free-raid';
 import type { NavKey } from '../shell/BottomNav';
 import { Skeleton } from '../components/ui';
 import styles from './HomeView.module.css';
@@ -221,10 +221,10 @@ export default function HomeView({
               </div>
               <div className={styles.chips}>
                 <span className={styles.exChip}>
-                  <i className="fa-solid fa-people-group" />
-                  みんなの合計
+                  <i className="fa-solid fa-heart-pulse" />
+                  {FREE_RAID_BOSS_NAME}
                   <strong>
-                    {formatPoints(dailyMission.freeRaid.points)}/
+                    残り{formatPoints(Math.ceil(dailyMission.freeRaid.remaining))}/
                     {formatPoints(dailyMission.freeRaid.goal)}pt
                   </strong>
                 </span>
@@ -238,7 +238,7 @@ export default function HomeView({
                   />
                   {dailyMission.freeRaid.cleared
                     ? '討伐完了'
-                    : `${dailyMission.freeRaid.percent}%`}
+                    : `弱点 ${dailyMission.freeRaid.today.weak.label}`}
                 </span>
               </div>
             </div>

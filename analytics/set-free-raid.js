@@ -10,7 +10,7 @@
  *   node set-free-raid.js --file=exports/free-raid.json --apply    # 書き込む
  *
  * JSON の形（members のキーは表示名。載せない人は全種目 1.0 倍）:
- *   { "goal": 10000,
+ *   { "goal": 13000,
  *     "members": { "名前": { "pushup": 0.9, "dips": 1, "pullup": 1, "kneeroll": 1.2, "squat": 0.8 } } }
  */
 import { readFileSync, existsSync } from 'node:fs';

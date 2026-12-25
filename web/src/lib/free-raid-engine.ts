@@ -122,5 +122,7 @@ export async function loadFreeRaidState(
     posts,
     usersMap,
     preview,
+    // 終了後は最終日の終わりの体力で止める。下見は満タンで見せる
+    now: finished ? getDailyBoundariesJST(dateKey).end : now,
   });
 }

@@ -195,7 +195,9 @@ Firestore コレクション `special_event_proposals`（1提案 = 1ドキュメ
 - 1回のポイント = **種目倍率**（`lib/free-raid.ts` の `FREE_RAID_SLOTS`）× **個人倍率**
 - 個人倍率・体力は `settings_free/free_raid` にあり、`analytics/set-free-raid.js` で書き込む。
   載っていない人・種目は 1.0 倍
-- 投稿は普通の `posts_free`。点は保存せず、表示のたびに投稿から計算する
+- バトルのルール（値は `lib/free-raid.ts` の定数）: 日替わりの**弱点** 1.5倍 / その日3人以上で**総攻撃** 1.1倍 /
+  1時間に10ptずつ体力が戻る**超回復**（最大体力まで。倒したら止まる）
+- 投稿は普通の `posts_free`。点も体力も保存せず、表示のたびに投稿の時刻から計算する
 - `?raidPreview=1` を付けると、開始前でも画面を下見できる（投稿はできない）
 - 旧版（GitHub Pages）は期間中、新しいアプリへの案内だけを出す
 

@@ -23,13 +23,17 @@ export default function FreeRaidScore({ state }: { state: FreeRaidState }) {
         title={FREE_RAID_LABEL}
         action={
           <span className={styles.count}>
-            {state.cleared ? '討伐完了' : `${state.percent}%`}
+            {state.cleared
+              ? '討伐完了'
+              : `残り ${formatPoints(Math.ceil(state.remaining))}pt`}
           </span>
         }
       />
       <p className={styles.lead}>
-        みんなで {formatPoints(state.points)} / {formatPoints(state.goal)}pt。
-        1回のポイントは「種目の倍率 × その人の倍率」です。
+        みんなで {formatPoints(state.points)}pt のダメージ（ボスの体力は{' '}
+        {formatPoints(state.goal)}pt）。
+        {state.finisher && `とどめは ${state.finisher} さん。`}
+        1回のポイントは「種目の倍率 × その人の倍率」に、弱点と総攻撃のボーナスを掛けたものです。
       </p>
 
       <div className={styles.card}>
@@ -114,6 +118,12 @@ export default function FreeRaidScore({ state }: { state: FreeRaidState }) {
                   </span>
                 </span>
                 <span className={styles.dayTotal}>{formatPoints(d.points)}pt</span>
+              </div>
+              <div className={styles.dayBody}>
+                <span>弱点 {d.weak.label}</span>
+                <span>
+                  {d.raiders}人が参加{d.rally && '・総攻撃'}
+                </span>
               </div>
             </div>
           ))}
