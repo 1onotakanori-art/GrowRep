@@ -34,7 +34,7 @@ export default function AttackPad({
           {formatDailyCount(reps)}回 ＝<strong>{points}pt</strong>
         </span>
       </div>
-      <SetPad unit="回" sets={sets} onChange={setSets} oneRow />
+      <SetPad unit="回" sets={sets} onChange={setSets} compact />
       <button
         type="button"
         className={styles.attack}
