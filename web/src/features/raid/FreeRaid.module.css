@@ -290,8 +290,8 @@
   display: block;
   width: 100%;
   /* 画面の高さから、ボス以外（ヘッダー・コマンド・溜める・攻撃・下のナビ）を引いた残り */
-  height: clamp(96px, calc(100vh - 490px), 270px);
-  height: clamp(96px, calc(100svh - 490px), 270px);
+  height: clamp(96px, calc(100vh - 494px), 270px);
+  height: clamp(96px, calc(100svh - 494px), 270px);
   object-fit: contain;
 }
 .bossIdle {
