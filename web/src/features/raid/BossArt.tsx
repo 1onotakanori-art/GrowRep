@@ -17,6 +17,15 @@ const PREFIX: Record<BossPose, string> = {
 };
 const hasPictures = [1, 2, 3, 4, 5].every((n) => files[`./boss/boss_${n}.png`]);
 
+/**
+ * 攻撃・超回復の絵はボスが立ち姿より大きめに描かれているので、
+ * 切り替わった瞬間に大きさが跳ねないよう縮めて出す（足元が基準）。
+ */
+const POSE_SCALE: Record<Exclude<BossPose, 'stand'>, number[]> = {
+  damage: [0.8, 0.88, 0.88, 0.95, 0.9],
+  recovery: [0.8, 0.88, 0.92, 0.92, 0.88],
+};
+
 function pictureOf(form: FreeRaidBossForm, pose: BossPose): string | undefined {
   // 倒した姿の絵はないので、最終形態を暗くして傾ける（BossStage 側の見た目）
   if (form === 0) return files['./boss/boss_5.png'];
@@ -103,9 +112,11 @@ export default function BossArt({
   }, [form]);
 
   if (hasPictures) {
+    const scale = form === 0 || pose === 'stand' ? 1 : POSE_SCALE[pose][form - 1];
     return (
       <img
         src={pictureOf(form, pose) || pictureOf(form, 'stand')}
+        style={{ scale: String(scale) }}
         width={800}
         height={600}
         className={className}
