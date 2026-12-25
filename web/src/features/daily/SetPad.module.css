@@ -46,7 +46,7 @@
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 .rowWrap .chip {
-  flex: 0 0 58px;
+  flex: 0 0 64px;
   min-height: 48px;
 }
 .chipOn {
