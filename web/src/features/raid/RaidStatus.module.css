@@ -207,6 +207,17 @@
   clip-path: inset(50%);
 }
 
+/* iPhone SE（320px）でも種目名がくっつかないように */
+@media (max-width: 360px) {
+  .power thead th {
+    font-size: 8.5px;
+    letter-spacing: -0.08em;
+  }
+  .power thead th:first-child {
+    width: 20%;
+  }
+}
+
 /* コイン */
 .coinRow {
   display: flex;

@@ -46,8 +46,10 @@ export default function HpChart({ state }: { state: FreeRaidState }) {
       .join('');
   const colW = (RIGHT - LEFT) / keys.length;
   const dayIndex = keys.indexOf(day.dateKey);
-  // 終わりが近づいたら、今の体力の札を線の左上へ逃がす
-  const nearEnd = x(last.at) > RIGHT - 60;
+  // 札は、線が通らない右下に置く。右端に近ければ左下、底に近ければ点の上へ逃がす
+  const nowLabel = state.cleared ? '討伐' : '今';
+  const onLeft = x(last.at) > RIGHT - 10 - nowLabel.length * 11;
+  const onTop = y(last.hp) > BOTTOM - 16;
 
   return (
     <div
@@ -104,12 +106,12 @@ export default function HpChart({ state }: { state: FreeRaidState }) {
             <>
               <circle cx={x(last.at)} cy={y(last.hp)} r={4} className={styles.now} />
               <text
-                x={x(last.at) + (nearEnd ? 2 : 8)}
-                y={y(last.hp) + (nearEnd ? -9 : 13)}
-                textAnchor={nearEnd ? 'end' : 'start'}
+                x={x(last.at) + (onLeft ? -8 : 8)}
+                y={y(last.hp) + (onTop ? -6 : 13)}
+                textAnchor={onLeft ? 'end' : 'start'}
                 className={styles.nowText}
               >
-                {state.cleared ? '討伐' : '今'}
+                {nowLabel}
               </text>
             </>
           )}
