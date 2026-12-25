@@ -290,8 +290,8 @@
   display: block;
   width: 100%;
   /* 画面の高さから、ボス以外（ヘッダー・コマンド・溜める・攻撃・下のナビ）を引いた残り */
-  height: clamp(96px, calc(100vh - 526px), 270px);
-  height: clamp(96px, calc(100svh - 526px), 270px);
+  height: clamp(96px, calc(100vh - 490px), 270px);
+  height: clamp(96px, calc(100svh - 490px), 270px);
   object-fit: contain;
 }
 .bossIdle {
@@ -337,17 +337,26 @@
   pointer-events: none;
   animation: damage 1.4s ease-out;
 }
-.rules {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+.rule {
+  position: absolute;
+  bottom: 4px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: center;
 }
-.ruleOn,
-.ruleOff {
-  padding: 3px 9px;
-  border-radius: var(--radius-pill);
-  font-size: 11px;
-  font-weight: 800;
+.rule strong {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 900;
+}
+.ruleLeft {
+  left: 0;
+}
+.ruleRight {
+  right: 0;
 }
 .ruleOn {
   background: #fac775;
