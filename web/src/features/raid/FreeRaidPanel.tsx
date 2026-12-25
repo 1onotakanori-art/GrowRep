@@ -24,7 +24,6 @@ import {
   type FreeRaidSlotId,
   type FreeRaidState,
 } from '../../lib/free-raid';
-import { loadFreeRaidConfig } from '../../lib/free-raid-engine';
 import {
   addPreviewPosts,
   runPreviewAction,
@@ -112,7 +111,7 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
   }
 
   async function runPreview(action: PreviewAction) {
-    const points = runPreviewAction(action, freeExercises, await loadFreeRaidConfig());
+    const points = runPreviewAction(action, freeExercises);
     await reloadDailyMission();
     setHit(points > 0 && !state.cleared ? { id: Date.now(), points } : null);
   }

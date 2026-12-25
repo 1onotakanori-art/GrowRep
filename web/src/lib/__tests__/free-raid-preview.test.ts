@@ -23,14 +23,12 @@ const EXERCISES: FreeExerciseMap = {
   s: ex('スクワット(レイド)'),
 };
 const CONFIG = defaultFreeRaidConfig();
-const act = (a: PreviewAction) => runPreviewAction(a, EXERCISES, CONFIG);
+const act = (a: PreviewAction) => runPreviewAction(a, EXERCISES);
 const state = () =>
   buildFreeRaidState({
-    ...previewInput({}),
+    ...previewInput({}, CONFIG),
     userId: 'me',
-    config: CONFIG,
     exercises: resolveFreeRaidExercises(EXERCISES, CONFIG),
-    preview: true,
   });
 
 describe('年末年始レイドの下見', () => {

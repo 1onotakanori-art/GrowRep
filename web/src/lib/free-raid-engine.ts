@@ -31,7 +31,7 @@ import type { FreeExerciseMap, Post, UserData } from './types';
  * 人によって違う合計が見えるので、一度読めた値があればそれで続ける。
  */
 let lastConfig: FreeRaidConfig | null = null;
-export async function loadFreeRaidConfig(): Promise<FreeRaidConfig> {
+async function loadFreeRaidConfig(): Promise<FreeRaidConfig> {
   try {
     const snap = await getDoc(doc(db, 'settings_free', FREE_RAID_CONFIG_DOC));
     lastConfig = snap.exists()
@@ -105,11 +105,9 @@ export async function loadFreeRaidState(
   if (notYet && isPreviewRequested()) {
     const config = await loadFreeRaidConfig();
     return buildFreeRaidState({
-      ...previewInput(usersMap),
+      ...previewInput(usersMap, config),
       userId,
-      config,
       exercises: resolveFreeRaidExercises(freeExercises, config),
-      preview: true,
     });
   }
   if (!isFreeRaidDay(todayKey) && !(finished && includeFinished)) {

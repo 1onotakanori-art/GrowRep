@@ -2,6 +2,7 @@
 // 本番と同じ画面・同じ計算で、投稿だけをこの端末の中の練習用の記録に置き換える。
 // Firestore には一切書かない。読み込み直すと最初に戻る。
 import {
+  defaultFreeRaidConfig,
   freeRaidStartAt,
   resolveFreeRaidExercises,
   type FreeRaidConfig,
@@ -20,6 +21,7 @@ const FRIENDS: Record<string, Pick<UserData, 'userName'>> = {
 
 export type PreviewAction = 'friends' | 'big' | 'sleep' | 'before' | 'reset';
 
+let config: FreeRaidConfig = defaultFreeRaidConfig();
 let posts: FreeRaidPost[] = [];
 /** 下見の中の時計の進み（ミリ秒）。開始の1時間後から始める */
 let skipped = HOUR_MS;
@@ -47,7 +49,6 @@ export function addPreviewPosts(userId: string, exerciseType: string, values: nu
 export function runPreviewAction(
   action: PreviewAction,
   freeExercises: FreeExerciseMap,
-  config: FreeRaidConfig,
 ): number {
   const keys = resolveFreeRaidExercises(freeExercises, config);
   if (action === 'friends') {
@@ -71,10 +72,17 @@ export function runPreviewAction(
   return 0;
 }
 
-export function previewInput(usersMap: Record<string, UserData>) {
+/** buildFreeRaidState に渡す中身。設定はボタンの種目を引き当てるためにも覚えておく。 */
+export function previewInput(
+  usersMap: Record<string, UserData>,
+  nextConfig: FreeRaidConfig,
+) {
+  config = nextConfig;
   const now = previewNow();
   return {
     now,
+    config,
+    preview: true,
     dateKey: getDailyDateKeyJST(now),
     posts: beforeStart ? [] : [...posts],
     usersMap: { ...usersMap, ...FRIENDS } as Record<string, UserData>,
