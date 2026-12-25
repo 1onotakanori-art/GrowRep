@@ -19,9 +19,50 @@
 
 /*
  * 戦闘画面。ボス・コマンド・溜める・攻撃を1つにまとめる。
- * ライト/ダークどちらでも同じ暗い背景にするので、中の部品の色もここで決める。
+ * 色はここの変数だけで決める。ふだんは明るい配色で、アプリのテーマがダークのときは
+ * battleDark の配色に替える。中の部品（SetPad）が使う共通の色も上書きする
  */
 .battle {
+  --raid-bg: #ece8fd;
+  --raid-label: #58527e;
+  --raid-sub: #4a4470;
+  --raid-gold: #a34700;
+  --raid-panel: #fff;
+  --raid-panel-border: #d3cbf2;
+  --raid-on: #dcd4ff;
+  --raid-on-border: #6c5ce7;
+  --raid-track: #d6cff0;
+  --raid-off: #fff;
+  --raid-damage: #d9480f;
+  --accent: #6c5ce7;
+  --accent-soft: #dcd4ff;
+  --surface: #fff;
+  --surface-2: #fff;
+  --surface-3: #fff;
+  --border: #d3cbf2;
+  --border-strong: #b9adea;
+  --text: #1c2130;
+  --text-2: #4a4470;
+  --text-3: #58527e;
+  margin: -6px 0 var(--sp-4);
+  padding: 8px 12px 12px;
+  border-radius: var(--radius);
+  background: var(--raid-bg);
+  color: var(--text);
+  overflow: hidden;
+}
+.battleDark {
+  --raid-bg: #1d1838;
+  --raid-label: #b3abd6;
+  --raid-sub: #d9d4ee;
+  --raid-gold: #fac775;
+  --raid-panel: #2a2350;
+  --raid-panel-border: #4a4180;
+  --raid-on: #4a3d8f;
+  --raid-on-border: #fac775;
+  --raid-track: #3a3263;
+  --raid-off: #3a3263;
+  --raid-damage: #fac775;
   --accent: #fac775;
   --accent-soft: rgba(250, 199, 117, 0.2);
   --surface: #1d1838;
@@ -32,12 +73,6 @@
   --text: #fff;
   --text-2: #d9d4ee;
   --text-3: #b3abd6;
-  margin: -6px 0 var(--sp-4);
-  padding: 8px 12px 12px;
-  border-radius: var(--radius);
-  background: #1d1838;
-  color: #fff;
-  overflow: hidden;
 }
 /* セットの窓が2段になったら、増えた高さのぶんボスを縮めて1画面に収める */
 .battle:has([data-set-rows='2']) {
@@ -50,7 +85,7 @@
   font-size: 10.5px;
   font-weight: 700;
   line-height: 15px;
-  color: #b3abd6;
+  color: var(--raid-label);
 }
 
 /* コマンド（種目）。スマホの幅で5つとも並ぶ */
@@ -67,9 +102,9 @@
   justify-content: center;
   min-height: 58px;
   padding: 4px 0;
-  border: 1.5px solid #4a4180;
+  border: 1.5px solid var(--raid-panel-border);
   border-radius: 10px;
-  background: #2a2350;
+  background: var(--raid-panel);
   line-height: 1.3;
   white-space: nowrap;
   touch-action: manipulation;
@@ -80,14 +115,14 @@
   cursor: default;
 }
 .commandOn {
-  border-color: #fac775;
-  background: #4a3d8f;
-  box-shadow: 0 0 0 1px #fac775;
+  border-color: var(--raid-on-border);
+  background: var(--raid-on);
+  box-shadow: 0 0 0 1px var(--raid-on-border);
 }
 .commandPart {
   font-size: 10px;
   font-weight: 700;
-  color: #b3abd6;
+  color: var(--raid-label);
 }
 .commandWeak .commandPart {
   padding: 0 6px;
@@ -110,7 +145,7 @@
   margin-left: 1px;
   font-size: 9.5px;
   font-weight: 700;
-  color: #d9d4ee;
+  color: var(--raid-sub);
 }
 
 /* 溜める・攻撃 */
@@ -123,14 +158,14 @@
   font-size: 12px;
   font-weight: 700;
   line-height: 20px;
-  color: #d9d4ee;
+  color: var(--raid-sub);
   font-variant-numeric: tabular-nums;
 }
 .charge strong {
   margin-left: 4px;
   font-size: 17px;
   font-weight: 900;
-  color: #fac775;
+  color: var(--raid-gold);
 }
 .attack {
   width: 100%;
@@ -149,18 +184,18 @@
   transform: scale(0.98);
 }
 .attack:disabled {
-  background: #3a3263;
-  color: #b3abd6;
+  background: var(--raid-track);
+  color: var(--raid-label);
   cursor: default;
 }
 .waiting {
   margin-top: 10px;
   padding: 10px 12px;
   border-radius: 10px;
-  background: #2a2350;
+  background: var(--raid-panel);
   font-size: 12px;
   font-weight: 700;
-  color: #d9d4ee;
+  color: var(--raid-sub);
 }
 
 /* 倍率とルール（ふだんは閉じておく） */
@@ -240,14 +275,14 @@
 .bossMood {
   font-size: 12px;
   font-weight: 700;
-  color: #fac775;
+  color: var(--raid-gold);
 }
 .hpBar {
   position: relative;
   height: 12px;
   margin: 5px 0 3px;
   border-radius: 4px;
-  background: #3a3263;
+  background: var(--raid-track);
   overflow: hidden;
 }
 /* 25%ごとの区切り */
@@ -258,7 +293,7 @@
   background: repeating-linear-gradient(
     90deg,
     transparent 0 calc(25% - 2px),
-    #1d1838 calc(25% - 2px) 25%
+    var(--raid-bg) calc(25% - 2px) 25%
   );
 }
 .hpGhost,
@@ -285,7 +320,7 @@
   font-weight: 700;
   line-height: 17px;
   font-variant-numeric: tabular-nums;
-  color: #d9d4ee;
+  color: var(--raid-sub);
 }
 .bossWrap {
   position: relative;
@@ -335,8 +370,8 @@
   text-align: center;
   font-size: 40px;
   font-weight: 900;
-  color: #fac775;
-  text-shadow: 0 2px 0 #1d1838, 0 0 6px #1d1838;
+  color: var(--raid-damage);
+  text-shadow: 0 2px 0 var(--raid-bg), 0 0 6px var(--raid-bg);
   opacity: 0;
   pointer-events: none;
   animation: damage 1.4s ease-out;
@@ -367,8 +402,8 @@
   color: #412402;
 }
 .ruleOff {
-  background: #3a3263;
-  color: #d9d4ee;
+  background: var(--raid-off);
+  color: var(--raid-sub);
 }
 
 .log {
