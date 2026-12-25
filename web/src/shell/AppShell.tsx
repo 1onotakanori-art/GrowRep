@@ -29,7 +29,7 @@ import SpecialEventApprovalModal from '../features/special/SpecialEventApprovalM
 import SpecialEventResultModal from '../features/special/SpecialEventResultModal';
 import styles from './AppShell.module.css';
 
-function ShellInner() {
+export function ShellInner() {
   const { mode, setMode } = useMode();
   const { dailyMission, dailyLoading, loading: dataLoading } = useData();
   const {

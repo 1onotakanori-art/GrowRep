@@ -1,6 +1,7 @@
 // 年末年始レイドのお試しページ（下見用のブランチだけに置く）。
-// 本番と同じ画面部品と計算を使い、ログインもデータの読み書きもしない。
-// ヘッダーと下のナビも本番の部品を置き、1画面に収まるかを確かめられるようにする。
+// 本番のアプリの外枠（ヘッダー・タブ・各画面）をそのまま使い、レイドの状態だけを練習用に差し替える。
+// ログインしていないので、Firestore の読み書きはルールで拒否される（レイド以外の画面は空になる）。
+// ?daily=1 で、いつものデイリーの入力欄だけを見本の数字で試せる。
 // ?frame=390x664 を付けると、その大きさのスマホの枠に入れて見せる（撮影用）。
 // ?m=腕立て,ディップス,懸垂,膝コロ,スクワット で自分の個人倍率を渡せる。
 import { StrictMode, useCallback, useState } from 'react';
@@ -11,12 +12,10 @@ import { ToastProvider } from './context/ToastContext';
 import { AuthContext, type AuthCtx } from './context/AuthContext';
 import { DataContext, type DataCtx } from './context/DataContext';
 import { ModeProvider } from './context/ModeContext';
-import Header from './shell/Header';
-import BottomNav, { type NavKey } from './shell/BottomNav';
+import { DropsetProvider } from './context/DropsetContext';
+import { SpecialEventProvider } from './context/SpecialEventContext';
+import { ShellInner } from './shell/AppShell';
 import MultiSetInput from './features/daily/MultiSetInput';
-import FreeRaidPanel from './features/raid/FreeRaidPanel';
-import FreeRaidScore from './features/raid/FreeRaidScore';
-import styles from './shell/AppShell.module.css';
 import raid from './features/raid/FreeRaid.module.css';
 import {
   FREE_RAID_SLOTS,
@@ -26,6 +25,7 @@ import {
   sanitizeFreeRaidConfig,
 } from './lib/free-raid';
 import { previewInput } from './lib/free-raid-preview';
+import { DEFAULT_TAG_CATALOG } from './lib/tag-catalog';
 import type { FreeExerciseMap, UserData } from './lib/types';
 
 const ME = 'me';
@@ -76,45 +76,38 @@ function DailyInputTryout() {
   );
 }
 
+const noop = async () => {};
+
 function Tryout() {
   const [state, setState] = useState(build);
-  const [nav, setNav] = useState<NavKey>('daily');
   const reloadDailyMission = useCallback(async () => setState(build()), []);
-  const go = (k: NavKey) => {
-    setNav(k);
-    window.scrollTo(0, 0);
-  };
+  const data = {
+    freeExercises: EXERCISES,
+    setFreeExercises: () => {},
+    usersMap: USERS,
+    weeklyChallenge: null,
+    weeklyConfig: null,
+    loading: false,
+    reloadExercises: noop,
+    dailyMission: { dateKey: state.dateKey, cleared: false, freeRaid: state },
+    dailyLoading: false,
+    reloadDailyMission,
+    tagCatalog: DEFAULT_TAG_CATALOG,
+    addTagsToCatalog: noop,
+  } as unknown as DataCtx;
   return (
     <AuthContext.Provider
       value={{ user: { uid: ME }, userData: { userName: 'あなた' } } as unknown as AuthCtx}
     >
-      <DataContext.Provider
-        value={{ freeExercises: EXERCISES, reloadDailyMission } as unknown as DataCtx}
-      >
-        <div className={`app-shell ${styles.shell} mode-raid`}>
-          <Header onOpenProfile={() => {}} />
-          <main className={styles.main}>
-            {nav === 'daily' ? (
-              <>
-                <FreeRaidPanel state={state} />
-                <button type="button" className={raid.switch} onClick={() => go('post')}>
-                  いつものデイリーの入力を試す
-                </button>
-              </>
-            ) : nav === 'center' ? (
-              <FreeRaidScore state={state} />
-            ) : (
-              <>
-                <DailyInputTryout />
-                <button type="button" className={raid.switch} onClick={() => go('daily')}>
-                  レイドの画面へ戻る
-                </button>
-              </>
-            )}
-          </main>
-          <BottomNav active={nav} onChange={go} mode="raid" />
-        </div>
-      </DataContext.Provider>
+      <ModeProvider>
+        <DataContext.Provider value={data}>
+          <DropsetProvider>
+            <SpecialEventProvider>
+              <ShellInner />
+            </SpecialEventProvider>
+          </DropsetProvider>
+        </DataContext.Provider>
+      </ModeProvider>
     </AuthContext.Provider>
   );
 }
@@ -140,7 +133,8 @@ function Frames({ sizes }: { sizes: string }) {
   );
 }
 
-const frame = new URLSearchParams(window.location.search).get('frame');
+const query = new URLSearchParams(window.location.search);
+const frame = query.get('frame');
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -148,10 +142,12 @@ createRoot(document.getElementById('root')!).render(
       <ToastProvider>
         {frame ? (
           <Frames sizes={frame} />
+        ) : query.get('daily') ? (
+          <div className="app-shell" style={{ padding: 16 }}>
+            <DailyInputTryout />
+          </div>
         ) : (
-          <ModeProvider>
-            <Tryout />
-          </ModeProvider>
+          <Tryout />
         )}
       </ToastProvider>
     </ThemeProvider>
