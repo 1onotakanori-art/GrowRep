@@ -1,7 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { MULTI_SET_MAX, MULTI_SET_STEPS, stepSetValue } from '../../lib/multi-set';
 import { formatDailyCount } from '../../lib/daily-mission';
 import styles from './SetPad.module.css';
+
+/** 窓は1段に5つまで。下の回数ボタンの5列とそろう */
+const COLUMNS = 5;
 
 /**
  * セットごとの回数を、ボタンだけで入れる部品。
@@ -12,27 +15,18 @@ export default function SetPad({
   unit,
   sets,
   onChange,
-  oneRow = false,
+  compact = false,
 }: {
   unit: string;
   /** セット順の回数（最低1つ） */
   sets: number[];
   onChange: (sets: number[]) => void;
-  /** 窓を折り返さず横に流す。セットを増やしても高さが変わらない */
-  oneRow?: boolean;
+  /** 1画面に収めたい所で使う。窓を低くし、2段になったらさらに詰める */
+  compact?: boolean;
 }) {
   const [active, setActive] = useState(0);
   // 投稿後などに外からセットが減ることがある
   const cur = Math.min(active, sets.length - 1);
-
-  // 横に流しているときは、選んでいる窓を見える位置に寄せる
-  const row = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = row.current;
-    const chip = el?.children[cur] as HTMLElement | undefined;
-    if (!oneRow || !el || !chip) return;
-    el.scrollLeft = chip.offsetLeft - (el.clientWidth - chip.offsetWidth) / 2;
-  }, [oneRow, cur, sets.length]);
 
   const setValue = (v: number) => onChange(sets.map((s, i) => (i === cur ? v : s)));
 
@@ -47,50 +41,53 @@ export default function SetPad({
     if (i < cur) setActive(cur - 1);
   }
 
-  const addButton = sets.length < MULTI_SET_MAX && (
-    <button
-      type="button"
-      className={`${styles.chip} ${styles.add}`}
-      aria-label="セットを追加"
-      onClick={add}
-    >
-      <i className="fa-solid fa-plus" />
-    </button>
-  );
+  const canAdd = sets.length < MULTI_SET_MAX;
+  const cells = sets.length + (canAdd ? 1 : 0);
+  const twoRows = cells > COLUMNS;
 
   return (
     <div className={styles.pad}>
-      <div className={oneRow ? styles.rowWrap : undefined}>
-        <div ref={row} className={oneRow ? styles.row : styles.grid}>
-          {sets.map((v, i) => (
-            <div key={i} className={`${styles.chip} ${i === cur ? styles.chipOn : ''}`}>
+      <div
+        className={`${styles.grid} ${compact ? styles.compact : ''}`}
+        data-set-rows={twoRows ? 2 : 1}
+        style={{ '--set-columns': Math.min(cells, COLUMNS) } as CSSProperties}
+      >
+        {sets.map((v, i) => (
+          <div key={i} className={`${styles.chip} ${i === cur ? styles.chipOn : ''}`}>
+            <button
+              type="button"
+              className={styles.chipBody}
+              aria-pressed={i === cur}
+              aria-label={`${i + 1}セット目 ${v}${unit}`}
+              onClick={() => setActive(i)}
+            >
+              <span className={styles.chipIdx}>{i + 1}セット</span>
+              <span className={v > 0 ? styles.chipValue : styles.chipEmpty}>
+                {formatDailyCount(v)}
+              </span>
+            </button>
+            {sets.length > 1 && (
               <button
                 type="button"
-                className={styles.chipBody}
-                aria-pressed={i === cur}
-                aria-label={`${i + 1}セット目 ${v}${unit}`}
-                onClick={() => setActive(i)}
+                className={styles.remove}
+                aria-label={`${i + 1}セット目を削除`}
+                onClick={() => remove(i)}
               >
-                <span className={styles.chipIdx}>{i + 1}セット</span>
-                <span className={v > 0 ? styles.chipValue : styles.chipEmpty}>
-                  {formatDailyCount(v)}
-                </span>
+                <i className="fa-solid fa-xmark" />
               </button>
-              {sets.length > 1 && (
-                <button
-                  type="button"
-                  className={styles.remove}
-                  aria-label={`${i + 1}セット目を削除`}
-                  onClick={() => remove(i)}
-                >
-                  <i className="fa-solid fa-xmark" />
-                </button>
-              )}
-            </div>
-          ))}
-          {!oneRow && addButton}
-        </div>
-        {oneRow && addButton}
+            )}
+          </div>
+        ))}
+        {canAdd && (
+          <button
+            type="button"
+            className={`${styles.chip} ${styles.add}`}
+            aria-label="セットを追加"
+            onClick={add}
+          >
+            <i className="fa-solid fa-plus" />
+          </button>
+        )}
       </div>
 
       <div className={styles.keys} role="group" aria-label={`${cur + 1}セット目の${unit}数`}>
