@@ -4,7 +4,7 @@ import {
   FREE_RAID_END_DATE_KEY,
   FREE_RAID_SLOTS,
   FREE_RAID_START_DATE_KEY,
-  bossMood,
+  bossForm,
   buildFreeRaidState,
   defaultFreeRaidConfig,
   formatPoints,
@@ -213,9 +213,9 @@ describe('画面用の計算', () => {
     expect(freeRaidHpAt(s, s.asOf + 30 * 60 * 1000)).toBe(55);
     expect(freeRaidHpAt(s, s.asOf + 99 * 60 * 60 * 1000)).toBe(100);
   });
-  it('ボスの様子は残り体力で変わる', () => {
-    expect([100, 75, 50, 25, 0].map((hp) => bossMood(hp, 100))).toEqual([
-      'fresh', 'hurt', 'cracked', 'weak', 'down',
+  it('ボスは体力が減るほど次の姿になり、0で討伐後になる', () => {
+    expect([100, 81, 80, 60, 40, 20, 0.1, 0].map((hp) => bossForm(hp, 100))).toEqual([
+      1, 1, 2, 3, 4, 5, 5, 0,
     ]);
   });
 });

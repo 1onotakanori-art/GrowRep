@@ -111,12 +111,12 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
         {formatDailyDateLabel(FREE_RAID_END_DATE_KEY)}の{state.dayCount}日間、
         <strong>好きな種目</strong>で攻撃して、全員で1体のボスを倒します。
         どの種目を選んでも、いくつやってもOK。ボスは筋トレ後の<strong>超回復</strong>で、
-        時間がたつと少しずつ体力が戻ります。
+        時間がたつと少しずつ体力が戻り、<strong>傷つくほどムキムキ</strong>になります。
       </p>
 
       {state.preview && (
         <p className={styles.preview}>
-          <i className="fa-solid fa-eye" /> 開始前の下見です。投稿はできません。
+          <i className="fa-solid fa-eye" /> 開始前の下見です。投稿はできません。ボスの下のボタンで、姿と演出を見られます。
         </p>
       )}
 

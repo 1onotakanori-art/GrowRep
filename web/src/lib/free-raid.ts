@@ -531,22 +531,24 @@ export function freeRaidHpAt(state: FreeRaidState, now: number): number {
   return Math.min(state.goal, state.remaining + hours * FREE_RAID_REGEN_PER_HOUR);
 }
 
-/** ボスの様子。残り体力の割合で変わる。 */
-export type FreeRaidBossMood = 'fresh' | 'hurt' | 'cracked' | 'weak' | 'down';
+/** ボスの姿。1 が最初で、体力が減るほど傷つきながら強くなり 5 が最終形態。0 は討伐後。 */
+export type FreeRaidBossForm = 0 | 1 | 2 | 3 | 4 | 5;
 
-export function bossMood(hp: number, goal: number): FreeRaidBossMood {
+export function bossForm(hp: number, goal: number): FreeRaidBossForm {
   const p = goal > 0 ? hp / goal : 0;
-  if (p <= 0) return 'down';
-  if (p <= 0.25) return 'weak';
-  if (p <= 0.5) return 'cracked';
-  if (p <= 0.75) return 'hurt';
-  return 'fresh';
+  if (p <= 0) return 0;
+  if (p <= 0.2) return 5;
+  if (p <= 0.4) return 4;
+  if (p <= 0.6) return 3;
+  if (p <= 0.8) return 2;
+  return 1;
 }
 
-export const BOSS_MOOD_LABEL: Record<FreeRaidBossMood, string> = {
-  fresh: 'パンプ全開',
-  hurt: '張りが落ちてきた',
-  cracked: 'ひび割れ',
-  weak: 'オールアウト寸前',
-  down: '討伐完了',
+export const BOSS_FORM_LABEL: Record<FreeRaidBossForm, string> = {
+  1: 'まだ小手調べ',
+  2: 'パンプアップ',
+  3: 'ムキムキ',
+  4: '巨大化',
+  5: '満身創痍の最終形態',
+  0: '討伐完了',
 };

@@ -173,6 +173,37 @@
 .bossHit {
   animation: shake 0.45s;
 }
+.bossDown {
+  transform: rotate(-7deg);
+  transform-origin: 50% 90%;
+  filter: grayscale(0.7) brightness(0.55);
+}
+.demo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: #d9d4ee;
+}
+.demo button {
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  background: #3a3263;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+}
+.demo button[aria-pressed='true'] {
+  background: #fac775;
+  color: #412402;
+}
+.demo button:disabled {
+  opacity: 0.4;
+}
 .damage {
   position: absolute;
   left: 0;
