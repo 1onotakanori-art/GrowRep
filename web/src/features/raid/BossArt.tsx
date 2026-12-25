@@ -1,4 +1,21 @@
-import type { FreeRaidBossMood } from '../../lib/free-raid';
+import { FREE_RAID_BOSS_NAME, type FreeRaidBossMood } from '../../lib/free-raid';
+
+const LEVEL: Record<FreeRaidBossMood, number> = {
+  fresh: 1,
+  hurt: 2,
+  cracked: 3,
+  weak: 4,
+  down: 5,
+};
+
+// boss/ に boss_1.png〜boss_5.png がそろっていれば、下の絵の代わりに使う
+const files = import.meta.glob<string>('./boss/boss_[1-5].png', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+});
+const pictures = [1, 2, 3, 4, 5].map((n) => files[`./boss/boss_${n}.png`]);
+const hasPictures = pictures.every(Boolean);
 
 const LINE = '#b9ae95';
 const INK = '#3a2f2a';
@@ -66,7 +83,18 @@ export default function BossArt({
   mood: FreeRaidBossMood;
   className?: string;
 }) {
-  const level = { fresh: 0, hurt: 1, cracked: 2, weak: 3, down: 3 }[mood];
+  if (hasPictures) {
+    return (
+      <img
+        src={pictures[LEVEL[mood] - 1]}
+        width={800}
+        height={600}
+        className={className}
+        alt={`ボスの${FREE_RAID_BOSS_NAME}`}
+      />
+    );
+  }
+  const level = Math.min(LEVEL[mood] - 1, 3);
   return (
     <svg viewBox="0 0 320 226" className={className} role="img" aria-label="ボスのマッスル鏡餅">
       <ellipse cx="160" cy="214" rx="104" ry="9" fill="#120e26" />

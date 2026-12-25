@@ -162,7 +162,9 @@
 .boss {
   display: block;
   width: 100%;
+  height: auto;
   max-height: 230px;
+  object-fit: contain;
 }
 .bossIdle {
   transform-origin: 50% 95%;
