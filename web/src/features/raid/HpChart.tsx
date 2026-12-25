@@ -13,7 +13,7 @@ import styles from './RaidStatus.module.css';
 // 図の大きさ（viewBox）。幅はカードに合わせて伸び縮みする
 const W = 340;
 const H = 178;
-const LEFT = 36;
+const LEFT = 41;
 const RIGHT = 336;
 const TOP = 12;
 const BOTTOM = 154;
