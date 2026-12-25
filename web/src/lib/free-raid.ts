@@ -1,0 +1,624 @@
+// =====================================================================
+// 年末年始レイド（好きな種目で戦う通算レイド）の設定・集計（純粋関数）
+//
+// 夏のレイド（raid-mode.ts）は「1日1種目・回数の単純合計」だったが、
+// こちらは期間中ずっと5種目から好きなものを選べる。1回あたりのポイントは
+//   種目倍率 × 個人倍率
+// で決まり、期間ぶんの全員の合計で1体のボスを削る。バトルのルールは3つ。
+//   弱点   … 日替わりの1種目だけ、その日は 1.5 倍
+//   総攻撃 … その日に3人以上が記録したら、その日の全員のダメージが 1.1 倍
+//   超回復 … ボスの体力は時間とともに少しずつ戻る（最大体力まで。倒したら止まる）
+// 体力は保存しない。投稿の時刻と現在時刻から毎回計算するので、どの端末でも同じになる。
+//
+// 個人倍率はメンバーごとの記録から決めた値で、Firestore の
+// settings_free/free_raid に置く（公開リポジトリに載せない）。
+// 書き込みは analytics/set-free-raid.js。載っていない人・種目は 1.0。
+// ⚠️ 旧版 app.js には移植していない。期間中は新しいアプリへの案内だけを出す。
+// =====================================================================
+import {
+  getDailyBoundariesJST,
+  getDailyDateKeyJST,
+  isDailyActiveUser,
+} from './daily-mission';
+import type { FreeExerciseMap } from './types';
+
+export const FREE_RAID_LABEL = '年末年始レイド';
+/** 期間（JST 日付キー、両端を含む） */
+export const FREE_RAID_START_DATE_KEY = '2026-12-26';
+/** 初日だけは朝のこの時刻（JST）から。それまでの投稿は点に入らず、超回復も始まらない */
+export const FREE_RAID_START_HOUR = 7;
+export const FREE_RAID_END_DATE_KEY = '2027-01-03';
+export const FREE_RAID_BOSS_NAME = 'マッスル鏡餅';
+/** ボスの最大体力（ポイント）。free_raid.goal があればそちらを使う */
+export const FREE_RAID_DEFAULT_GOAL = 10000;
+/** 弱点の種目に掛ける倍率 */
+export const FREE_RAID_WEAK_BONUS = 1.5;
+/** 総攻撃になる人数と、その日の全員のダメージに掛ける倍率 */
+export const FREE_RAID_RALLY_MEMBERS = 3;
+export const FREE_RAID_RALLY_BONUS = 1.1;
+/** 超回復で1時間に戻る体力。free_raid.regen があれば、その時刻からそちらに替わる */
+export const FREE_RAID_REGEN_PER_HOUR = 5;
+const REGEN_MAX = 1000;
+const HOUR_MS = 60 * 60 * 1000;
+/** 設定の置き場所（settings_free/）。analytics/set-free-raid.js と同じ名前にする */
+export const FREE_RAID_CONFIG_DOC = 'free_raid';
+
+export type FreeRaidSlotId = 'pushup' | 'dips' | 'pullup' | 'kneeroll' | 'squat';
+
+export interface FreeRaidSlot {
+  id: FreeRaidSlotId;
+  /** 画面に出す短い名前 */
+  label: string;
+  /** コマンドの狭い枠に出す、さらに短い名前（5文字まで） */
+  command: string;
+  part: string;
+  /** 種目倍率（1回あたりの基本ポイント） */
+  multiplier: number;
+  /** 対象の登録種目の名前。完全一致で、先に書いたものを優先する */
+  exerciseNames: string[];
+}
+
+export const FREE_RAID_SLOTS: FreeRaidSlot[] = [
+  {
+    id: 'pushup',
+    label: '腕立て伏せ',
+    command: '腕立て',
+    part: '胸',
+    multiplier: 2,
+    exerciseNames: ['プッシュアップ(レイド)', 'プッシュアップ'],
+  },
+  {
+    id: 'dips',
+    label: 'ディップス',
+    command: 'ディップス',
+    part: '肩',
+    multiplier: 2.5,
+    exerciseNames: ['ディップス(レイド)', 'ディップス①'],
+  },
+  {
+    id: 'pullup',
+    label: '懸垂',
+    command: '懸垂',
+    part: '背中',
+    multiplier: 3,
+    exerciseNames: ['懸垂(レイド)', '懸垂'],
+  },
+  {
+    id: 'kneeroll',
+    label: '膝コロ',
+    command: '膝コロ',
+    part: '腹',
+    multiplier: 2,
+    exerciseNames: ['膝コロ(レイド)', '膝コロ'],
+  },
+  {
+    id: 'squat',
+    label: 'スクワット',
+    command: 'スクワット',
+    part: '脚',
+    multiplier: 1,
+    exerciseNames: ['スクワット(レイド)', 'スクワット'],
+  },
+];
+
+/** 個人倍率として受け付ける範囲。打ち間違いで点が壊れないようにする */
+export const FREE_RAID_PERSONAL_MIN = 0.5;
+export const FREE_RAID_PERSONAL_MAX = 2;
+const GOAL_MAX = 1000000;
+
+/** 超回復の速さの段階。from（ミリ秒）から次の段階まで、1時間に perHour ずつ戻る */
+export interface FreeRaidRegenStep {
+  from: number;
+  perHour: number;
+}
+
+export interface FreeRaidConfig {
+  goal: number;
+  /** 時刻順。空なら期間中ずっと FREE_RAID_REGEN_PER_HOUR */
+  regen: FreeRaidRegenStep[];
+  /** 種目を明示指定した枠だけ入る（slot → 種目キー） */
+  exercises: Partial<Record<FreeRaidSlotId, string>>;
+  /** userId → slot → 個人倍率 */
+  personal: Record<string, Partial<Record<FreeRaidSlotId, number>>>;
+}
+
+export function defaultFreeRaidConfig(): FreeRaidConfig {
+  return { goal: FREE_RAID_DEFAULT_GOAL, regen: [], exercises: {}, personal: {} };
+}
+
+function asRecord(v: unknown): Record<string, unknown> {
+  return v && typeof v === 'object' ? (v as Record<string, unknown>) : {};
+}
+
+/** Firestore の値を信用できる形に整える。おかしな値は落として既定に戻す。 */
+export function sanitizeFreeRaidConfig(raw: unknown): FreeRaidConfig {
+  const out = defaultFreeRaidConfig();
+  const data = asRecord(raw);
+  const goal = Math.round(Number(data.goal));
+  if (Number.isFinite(goal) && goal >= 1 && goal <= GOAL_MAX) out.goal = goal;
+
+  if (Array.isArray(data.regen)) {
+    out.regen = data.regen
+      .map((step) => {
+        const { from, perHour } = asRecord(step);
+        return { from: Date.parse(String(from)), perHour: Number(perHour) };
+      })
+      .filter((s) => Number.isFinite(s.from) && s.perHour >= 0 && s.perHour <= REGEN_MAX)
+      .sort((a, b) => a.from - b.from);
+  }
+
+  const exercises = asRecord(data.exercises);
+  const personal = asRecord(data.personal);
+  FREE_RAID_SLOTS.forEach(({ id }) => {
+    const key = exercises[id];
+    if (typeof key === 'string' && key) out.exercises[id] = key;
+  });
+  Object.entries(personal).forEach(([uid, row]) => {
+    const src = asRecord(row);
+    const mine: Partial<Record<FreeRaidSlotId, number>> = {};
+    FREE_RAID_SLOTS.forEach(({ id }) => {
+      const m = src[id];
+      if (
+        typeof m === 'number' &&
+        m >= FREE_RAID_PERSONAL_MIN &&
+        m <= FREE_RAID_PERSONAL_MAX
+      ) {
+        mine[id] = m;
+      }
+    });
+    out.personal[uid] = mine;
+  });
+  return out;
+}
+
+/** その日が開催期間か。 */
+export function isFreeRaidDay(dateKey: string): boolean {
+  return dateKey >= FREE_RAID_START_DATE_KEY && dateKey <= FREE_RAID_END_DATE_KEY;
+}
+
+/** 開始時刻（12/26 7:00 JST）。 */
+export function freeRaidStartAt(): Date {
+  const day = getDailyBoundariesJST(FREE_RAID_START_DATE_KEY).start.getTime();
+  return new Date(day + FREE_RAID_START_HOUR * HOUR_MS);
+}
+
+/** その時刻の投稿が点になるか。初日は 7:00 から、最終日は 24:00 まで。 */
+export function isFreeRaidOpen(at: Date): boolean {
+  return at >= freeRaidStartAt() && isFreeRaidDay(getDailyDateKeyJST(at));
+}
+
+/** その時刻の超回復の速さ（1時間あたり）。 */
+export function regenPerHourAt(steps: FreeRaidRegenStep[], at: number): number {
+  return steps.reduce(
+    (rate, s) => (s.from <= at ? s.perHour : rate),
+    FREE_RAID_REGEN_PER_HOUR,
+  );
+}
+
+/**
+ * from から to までに戻る体力。途中で速さが替わるときは、替わる前と後を分けて足す
+ * （後半だけ速くしても、それより前の体力の計算は変わらない）。
+ */
+export function regenBetween(
+  steps: FreeRaidRegenStep[],
+  from: number,
+  to: number,
+): number {
+  if (to <= from) return 0;
+  const cuts = [from, ...steps.map((s) => s.from).filter((t) => t > from && t < to), to];
+  let sum = 0;
+  for (let i = 1; i < cuts.length; i++) {
+    sum += ((cuts[i] - cuts[i - 1]) / HOUR_MS) * regenPerHourAt(steps, cuts[i - 1]);
+  }
+  return sum;
+}
+
+/** 開催期間の日付キー（昇順）。 */
+export function freeRaidDateKeys(): string[] {
+  const out: string[] = [];
+  let key = FREE_RAID_START_DATE_KEY;
+  while (key <= FREE_RAID_END_DATE_KEY) {
+    out.push(key);
+    // 翌日 0:00 JST ＝ その日の終わり
+    key = getDailyDateKeyJST(getDailyBoundariesJST(key).end);
+  }
+  return out;
+}
+
+/** その日のボスの弱点。5種目を順番に回す（期間外は初日と同じ）。 */
+export function weakSlotOf(dateKey: string): FreeRaidSlot {
+  const i = Math.max(0, freeRaidDateKeys().indexOf(dateKey));
+  return FREE_RAID_SLOTS[i % FREE_RAID_SLOTS.length];
+}
+
+/** 全角かっこ・空白の表記ゆれを吸収して名前を比べる。 */
+function normalizeName(name: string): string {
+  return (name || '').replace(/（/g, '(').replace(/）/g, ')').replace(/\s+/g, '');
+}
+
+/**
+ * 枠ごとの登録種目を引き当てる（slot → 種目キー）。
+ * 明示指定があればそれ、無ければ名前の完全一致。部分一致は派生種目を
+ * 拾ってしまうので使わない。見つからない枠は入らない。
+ */
+export function resolveFreeRaidExercises(
+  freeExercises: FreeExerciseMap,
+  config: FreeRaidConfig,
+): Partial<Record<FreeRaidSlotId, string>> {
+  const usable = Object.keys(freeExercises || {})
+    .filter((k) => freeExercises[k] && !freeExercises[k].barbarian)
+    .sort();
+  const out: Partial<Record<FreeRaidSlotId, string>> = {};
+  FREE_RAID_SLOTS.forEach((slot) => {
+    const pinned = config.exercises[slot.id];
+    if (pinned && usable.includes(pinned)) {
+      out[slot.id] = pinned;
+      return;
+    }
+    for (const name of slot.exerciseNames) {
+      const hit = usable.find(
+        (k) => normalizeName(freeExercises[k].name) === normalizeName(name),
+      );
+      if (hit) {
+        out[slot.id] = hit;
+        return;
+      }
+    }
+  });
+  return out;
+}
+
+export function personalMultiplier(
+  config: FreeRaidConfig,
+  userId: string,
+  slotId: FreeRaidSlotId,
+): number {
+  return config.personal[userId]?.[slotId] ?? 1;
+}
+
+/** 浮動小数の誤差（2 × 0.9 × 10 = 18.000000000000004 など）を落とす。 */
+export function roundPoints(points: number): number {
+  return Math.round(points * 100) / 100;
+}
+
+/** その人のその種目の、1回あたりのポイント。 */
+export function pointsPerRep(
+  config: FreeRaidConfig,
+  userId: string,
+  slot: FreeRaidSlot,
+): number {
+  return roundPoints(slot.multiplier * personalMultiplier(config, userId, slot.id));
+}
+
+/** ポイントの表示（小数1桁まで、整数なら小数なし、3桁区切り）。 */
+export function formatPoints(points: number): string {
+  const [int, frac] = String(Math.round((Number(points) || 0) * 10) / 10).split('.');
+  const head = int.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return frac ? `${head}.${frac}` : head;
+}
+
+/** 1回あたりの点の表示（2.25 のような値を丸めずに出す）。 */
+export function formatRate(rate: number): string {
+  return String(roundPoints(rate));
+}
+
+export interface FreeRaidPost {
+  userId: string;
+  exerciseType: string;
+  value: number;
+  date: Date;
+}
+
+export interface FreeRaidMember {
+  userId: string;
+  userName: string;
+  isMe: boolean;
+  points: number;
+  todayPoints: number;
+  /** 全体に占める割合（0〜1） */
+  share: number;
+  /** 種目ごとの通算回数 */
+  reps: Record<FreeRaidSlotId, number>;
+  /** 記録した日数 */
+  activeDays: number;
+}
+
+export interface FreeRaidSlotState {
+  slot: FreeRaidSlot;
+  /** 登録種目が見つからなければ null（選べない） */
+  exerciseKey: string | null;
+  personal: number;
+  /** 今日の弱点か */
+  weak: boolean;
+  /** 自分の1回あたりのポイント（今日の弱点・総攻撃込み） */
+  rate: number;
+  /** 自分の通算回数・全員の通算ポイント */
+  myReps: number;
+  teamPoints: number;
+}
+
+export interface FreeRaidDay {
+  dateKey: string;
+  day: number;
+  points: number;
+  /** 記録した人数と、総攻撃になったか */
+  raiders: number;
+  rally: boolean;
+  weak: FreeRaidSlot;
+}
+
+/** 戦闘記録の1行（同時に投稿した複数セットは1回の攻撃にまとめる）。 */
+export interface FreeRaidAttack {
+  id: string;
+  userName: string;
+  isMe: boolean;
+  label: string;
+  reps: number;
+  points: number;
+  weak: boolean;
+  at: Date;
+}
+
+export interface FreeRaidState {
+  dateKey: string;
+  /** 何日目か（1始まり） */
+  day: number;
+  dayCount: number;
+  goal: number;
+  regen: FreeRaidRegenStep[];
+  /** みんなが与えたダメージの合計（超回復で戻ったぶんは引かない） */
+  points: number;
+  todayPoints: number;
+  /** ボスの残り体力（asOf 時点。超回復込み） */
+  remaining: number;
+  asOf: number;
+  cleared: boolean;
+  /** 倒した時刻と、とどめを刺した人 */
+  clearedAt: Date | null;
+  finisher: string | null;
+  today: FreeRaidDay;
+  attacks: FreeRaidAttack[];
+  slots: FreeRaidSlotState[];
+  members: FreeRaidMember[];
+  activeCount: number;
+  me: FreeRaidMember;
+  days: FreeRaidDay[];
+  /** 開始前の下見か（投稿はこの端末の中の練習になる） */
+  preview: boolean;
+  /** 初日の開始時刻より前か（0:00〜7:00。案内だけで投稿できない） */
+  waiting: boolean;
+}
+
+function emptyReps(): Record<FreeRaidSlotId, number> {
+  return { pushup: 0, dips: 0, pullup: 0, kneeroll: 0, squat: 0 };
+}
+
+export interface BuildFreeRaidInput {
+  dateKey: string;
+  userId: string;
+  config: FreeRaidConfig;
+  exercises: Partial<Record<FreeRaidSlotId, string>>;
+  posts: FreeRaidPost[];
+  usersMap: Record<
+    string,
+    { userName?: string; email?: string; lastActiveDateKey?: string; isGuest?: boolean }
+  >;
+  preview?: boolean;
+  /** 体力を計算する時刻 */
+  now?: Date;
+}
+
+/** 戦闘記録に残す件数 */
+const ATTACK_LOG_SIZE = 8;
+
+/** 期間ぶんの投稿から、ボスの残り体力・みんなの貢献・自分の点を組み立てる。 */
+export function buildFreeRaidState({
+  dateKey,
+  userId,
+  config,
+  exercises,
+  posts,
+  usersMap,
+  preview = false,
+  now = new Date(),
+}: BuildFreeRaidInput): FreeRaidState {
+  const slotByKey: Record<string, FreeRaidSlot> = {};
+  FREE_RAID_SLOTS.forEach((slot) => {
+    const key = exercises[slot.id];
+    if (key) slotByKey[key] = slot;
+  });
+
+  const members: Record<string, FreeRaidMember & { dayKeys: Set<string> }> = {};
+  const memberOf = (uid: string) => {
+    if (!members[uid]) {
+      const u = usersMap[uid] || {};
+      members[uid] = {
+        userId: uid,
+        // メールアドレスは全員に見えるため、名前が無くても使わない
+        userName: u.userName || '名無しさん',
+        isMe: uid === userId,
+        points: 0,
+        todayPoints: 0,
+        share: 0,
+        reps: emptyReps(),
+        activeDays: 0,
+        dayKeys: new Set(),
+      };
+    }
+    return members[uid];
+  };
+
+  // 対象の投稿だけを時刻順に並べる（体力は時刻順に計算するため）
+  const hits = posts
+    .map((p) => ({
+      userId: p.userId,
+      value: Number(p.value) || 0,
+      slot: slotByKey[p.exerciseType],
+      date: p.date,
+      key: p.date ? getDailyDateKeyJST(p.date) : '',
+    }))
+    .filter((h) => h.slot && h.value > 0 && isFreeRaidOpen(h.date))
+    .sort((a, b) => a.date.getTime() - b.date.getTime());
+
+  const raidersByDay: Record<string, Set<string>> = {};
+  hits.forEach((h) => {
+    (raidersByDay[h.key] = raidersByDay[h.key] || new Set()).add(h.userId);
+  });
+  const raidersOf = (key: string) => raidersByDay[key]?.size || 0;
+  const isRally = (key: string) => raidersOf(key) >= FREE_RAID_RALLY_MEMBERS;
+  /** その日・その種目に掛かるボーナス */
+  const bonusOf = (key: string, slot: FreeRaidSlot) =>
+    (weakSlotOf(key).id === slot.id ? FREE_RAID_WEAK_BONUS : 1) *
+    (isRally(key) ? FREE_RAID_RALLY_BONUS : 1);
+
+  let hp = config.goal;
+  let last = freeRaidStartAt().getTime();
+  let clearedAt: Date | null = null;
+  let finisher: string | null = null;
+  const regenUntil = (at: number) => {
+    if (clearedAt || at <= last) return;
+    hp = Math.min(config.goal, hp + regenBetween(config.regen, last, at));
+    last = at;
+  };
+
+  const attacks: FreeRaidAttack[] = [];
+  const byDay: Record<string, number> = {};
+  const slotPoints = emptyReps();
+  hits.forEach(({ userId: uid, value, slot, date, key }) => {
+    const pts = value * pointsPerRep(config, uid, slot) * bonusOf(key, slot);
+    regenUntil(date.getTime());
+    hp -= pts;
+    // 表示が 0 になる端数（攻撃の合間に戻ったごくわずかな体力）も、倒したことにする
+    if (!clearedAt && roundPoints(hp) <= 0) {
+      clearedAt = date;
+      finisher = memberOf(uid).userName;
+    }
+    const m = memberOf(uid);
+    m.points += pts;
+    m.reps[slot.id] += value;
+    m.dayKeys.add(key);
+    if (key === dateKey) m.todayPoints += pts;
+    byDay[key] = (byDay[key] || 0) + pts;
+    slotPoints[slot.id] += pts;
+
+    // まとめて投稿したセットは同じ時刻になるので、1回の攻撃として足す
+    const id = `${uid}_${slot.id}_${date.getTime()}`;
+    const same = attacks.find((a) => a.id === id);
+    if (same) {
+      same.reps += value;
+      same.points += pts;
+    } else {
+      attacks.push({
+        id,
+        userName: m.userName,
+        isMe: m.isMe,
+        label: slot.label,
+        reps: value,
+        points: pts,
+        weak: weakSlotOf(key).id === slot.id,
+        at: date,
+      });
+    }
+  });
+  // 投稿の時刻が端末の時計より先でも、体力が巻き戻らないようにする
+  regenUntil(now.getTime());
+
+  // まだ記録が無くても、今日アプリを開いた人は並べる（誰が未着手か分かるように）
+  const totals: Record<string, number> = {};
+  Object.values(members).forEach((m) => {
+    totals[m.userId] = m.points;
+  });
+  Object.keys(usersMap).forEach((uid) => {
+    if (isDailyActiveUser(usersMap[uid], uid, dateKey, totals, userId)) memberOf(uid);
+  });
+  const me = memberOf(userId);
+
+  const list = Object.values(members);
+  const total = roundPoints(list.reduce((s, m) => s + m.points, 0));
+  list.forEach((m) => {
+    m.points = roundPoints(m.points);
+    m.todayPoints = roundPoints(m.todayPoints);
+    m.share = total > 0 ? m.points / total : 0;
+    m.activeDays = m.dayKeys.size;
+  });
+  list.sort(
+    (a, b) =>
+      b.points - a.points ||
+      a.userName.localeCompare(b.userName) ||
+      a.userId.localeCompare(b.userId),
+  );
+
+  const dateKeys = freeRaidDateKeys();
+  const dayOf = (k: string): FreeRaidDay => ({
+    dateKey: k,
+    day: dateKeys.indexOf(k) + 1,
+    points: roundPoints(byDay[k] || 0),
+    raiders: raidersOf(k),
+    rally: isRally(k),
+    weak: weakSlotOf(k),
+  });
+  return {
+    dateKey,
+    day: dateKeys.indexOf(dateKey) + 1,
+    dayCount: dateKeys.length,
+    goal: config.goal,
+    regen: config.regen,
+    points: total,
+    todayPoints: roundPoints(byDay[dateKey] || 0),
+    remaining: clearedAt ? 0 : roundPoints(Math.max(0, hp)),
+    asOf: now.getTime(),
+    cleared: clearedAt !== null,
+    clearedAt,
+    finisher,
+    today: dayOf(dateKey),
+    attacks: attacks.slice(-ATTACK_LOG_SIZE).reverse(),
+    slots: FREE_RAID_SLOTS.map((slot) => ({
+      slot,
+      exerciseKey: exercises[slot.id] || null,
+      personal: personalMultiplier(config, userId, slot.id),
+      weak: weakSlotOf(dateKey).id === slot.id,
+      rate: roundPoints(pointsPerRep(config, userId, slot) * bonusOf(dateKey, slot)),
+      myReps: me.reps[slot.id],
+      teamPoints: roundPoints(slotPoints[slot.id]),
+    })),
+    members: list,
+    activeCount: list.filter((m) => m.points > 0).length,
+    me,
+    days: dateKeys
+      .filter((k) => k <= dateKey)
+      .map(dayOf),
+    preview,
+    waiting: now < freeRaidStartAt(),
+  };
+}
+
+/** 画面を開いたままでも超回復が進んで見えるように、now 時点の残り体力を出す。 */
+export function freeRaidHpAt(state: FreeRaidState, now: number): number {
+  if (state.cleared || state.waiting) return state.remaining;
+  return Math.min(
+    state.goal,
+    state.remaining + regenBetween(state.regen, state.asOf, now),
+  );
+}
+
+/** ボスの姿。1 が最初で、体力が減るほど傷つきながら強くなり 5 が最終形態。0 は討伐後。 */
+export type FreeRaidBossForm = 0 | 1 | 2 | 3 | 4 | 5;
+
+export function bossForm(hp: number, goal: number): FreeRaidBossForm {
+  const p = goal > 0 ? hp / goal : 0;
+  if (p <= 0) return 0;
+  if (p <= 0.2) return 5;
+  if (p <= 0.4) return 4;
+  if (p <= 0.6) return 3;
+  if (p <= 0.8) return 2;
+  return 1;
+}
+
+export const BOSS_FORM_LABEL: Record<FreeRaidBossForm, string> = {
+  1: 'まだ小手調べ',
+  2: 'パンプアップ',
+  3: 'ムキムキ',
+  4: '巨大化',
+  5: '満身創痍の最終形態',
+  0: '討伐完了',
+};

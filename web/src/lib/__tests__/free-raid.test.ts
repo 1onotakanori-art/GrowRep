@@ -1,0 +1,327 @@
+import { describe, it, expect } from 'vitest';
+import legacyApp from '../../../../app.js?raw';
+import {
+  FREE_RAID_END_DATE_KEY,
+  FREE_RAID_SLOTS,
+  FREE_RAID_START_DATE_KEY,
+  FREE_RAID_START_HOUR,
+  bossForm,
+  buildFreeRaidState,
+  defaultFreeRaidConfig,
+  formatPoints,
+  formatRate,
+  freeRaidDateKeys,
+  freeRaidHpAt,
+  isFreeRaidDay,
+  isFreeRaidOpen,
+  pointsPerRep,
+  regenPerHourAt,
+  resolveFreeRaidExercises,
+  sanitizeFreeRaidConfig,
+  weakSlotOf,
+  type FreeRaidConfig,
+  type FreeRaidPost,
+} from '../free-raid';
+import type { FreeExerciseMap } from '../types';
+
+const ex = (name: string, barbarian = false) => ({
+  name,
+  rule: '',
+  icon: '',
+  tags: [],
+  barbarian,
+});
+const EXERCISES: FreeExerciseMap = {
+  p: ex('プッシュアップ（レイド）'),
+  p2: ex('プッシュアップ'),
+  px: ex('ダイヤモンドプッシュアップ'),
+  d: ex('ディップス(レイド)'),
+  c: ex('懸垂(レイド)'),
+  k: ex('膝コロ'),
+  s: ex('スクワット(レイド)'),
+};
+const CONFIG: FreeRaidConfig = {
+  ...defaultFreeRaidConfig(),
+  goal: 100,
+  regen: [{ from: 0, perHour: 10 }],
+  personal: { me: { pushup: 0.8, dips: 1.2 } },
+};
+const KEYS = resolveFreeRaidExercises(EXERCISES, CONFIG);
+const jst = (s: string) => new Date(`${s}+09:00`);
+const post = (
+  userId: string,
+  exerciseType: string,
+  value: number,
+  at: string,
+): FreeRaidPost => ({ userId, exerciseType, value, date: jst(at) });
+const build = (posts: FreeRaidPost[], now = '2026-12-27T23:59:59') =>
+  buildFreeRaidState({
+    dateKey: '2026-12-27',
+    now: jst(now),
+    userId: 'me',
+    config: CONFIG,
+    exercises: KEYS,
+    posts,
+    usersMap: {
+      me: { userName: '自分' },
+      other: { userName: 'ほか', lastActiveDateKey: '2026-12-01' },
+      today: { email: 'secret@example.com', lastActiveDateKey: '2026-12-27' },
+    },
+  });
+
+describe('期間', () => {
+  it('12/26〜1/3 の9日間', () => {
+    const keys = freeRaidDateKeys();
+    expect(keys).toHaveLength(9);
+    expect([keys[0], keys[8]]).toEqual(['2026-12-26', '2027-01-03']);
+    expect(isFreeRaidDay('2026-12-25')).toBe(false);
+    expect(isFreeRaidDay('2026-12-26')).toBe(true);
+    expect(isFreeRaidDay('2027-01-03')).toBe(true);
+    expect(isFreeRaidDay('2027-01-04')).toBe(false);
+  });
+
+  it('初日は朝7:00から、最終日は24:00まで', () => {
+    expect(isFreeRaidOpen(jst('2026-12-26T06:59:59'))).toBe(false);
+    expect(isFreeRaidOpen(jst('2026-12-26T07:00:00'))).toBe(true);
+    expect(isFreeRaidOpen(jst('2026-12-27T00:00:00'))).toBe(true);
+    expect(isFreeRaidOpen(jst('2027-01-03T23:59:59'))).toBe(true);
+    expect(isFreeRaidOpen(jst('2027-01-04T00:00:00'))).toBe(false);
+  });
+
+  it('旧版 app.js の案内と期間が一致する', () => {
+    expect(legacyApp).toContain(
+      `const FREE_RAID_START_DATE_KEY = '${FREE_RAID_START_DATE_KEY}'`,
+    );
+    expect(legacyApp).toContain(
+      `const FREE_RAID_START_HOUR = ${FREE_RAID_START_HOUR};`,
+    );
+    expect(legacyApp).toContain(
+      `const FREE_RAID_END_DATE_KEY = '${FREE_RAID_END_DATE_KEY}'`,
+    );
+  });
+});
+
+describe('種目の引き当て', () => {
+  it('完全一致だけを使い、レイド用を優先する（かっこの全角半角は区別しない）', () => {
+    expect(KEYS).toEqual({ pushup: 'p', dips: 'd', pullup: 'c', kneeroll: 'k', squat: 's' });
+  });
+  it('指定した種目を優先し、無い種目の指定は無視する。タイムアタックは使わない', () => {
+    const r = resolveFreeRaidExercises(
+      { p2: ex('プッシュアップ'), px: ex('ダイヤモンド'), k: ex('膝コロ', true) },
+      { ...CONFIG, exercises: { pushup: 'px', dips: 'gone' } },
+    );
+    expect(r).toEqual({ pushup: 'px' });
+  });
+});
+
+describe('ポイント', () => {
+  const [pushup, dips, pullup] = FREE_RAID_SLOTS;
+  it('種目倍率 × 個人倍率。設定が無い人・種目は 1.0', () => {
+    expect(pointsPerRep(CONFIG, 'me', pushup)).toBe(1.6);
+    expect(pointsPerRep(CONFIG, 'me', dips)).toBe(3);
+    expect(pointsPerRep(CONFIG, 'me', pullup)).toBe(3);
+    expect(pointsPerRep(CONFIG, 'other', dips)).toBe(2.5);
+  });
+  it('表示', () => {
+    expect(formatRate(2.25)).toBe('2.25');
+    expect(formatPoints(12345.04)).toBe('12,345');
+    expect(formatPoints(1234.56)).toBe('1,234.6');
+  });
+});
+
+describe('buildFreeRaidState', () => {
+  // CONFIG の体力は 100。12/26 の弱点は腕立て、12/27 はディップス
+  it('期間中の対象種目だけを、人ごとの倍率と弱点込みで足す', () => {
+    const s = build([
+      post('me', 'p', 10, '2026-12-26T07:00:00'), // 16 × 1.5 = 24
+      post('me', 'd', 10, '2026-12-27T08:00:00'), // 30 × 1.5 = 45
+      post('other', 'p', 10, '2026-12-27T23:59:59'), // 20
+      post('me', 'p', 99, '2026-12-25T23:59:59'), // 開始前
+      post('me', 'p2', 99, '2026-12-27T08:00:00'), // 対象外の種目
+    ]);
+    expect(s.points).toBe(89);
+    expect(s.todayPoints).toBe(65);
+    expect([s.day, s.dayCount]).toEqual([2, 9]);
+    expect(s.me).toMatchObject({ points: 69, todayPoints: 45, activeDays: 2 });
+    expect(s.me.reps).toMatchObject({ pushup: 10, dips: 10 });
+    expect(s.days.map((d) => d.points)).toEqual([24, 65]);
+    expect(s.members.map((m) => m.userId)).toEqual(['me', 'other', 'today']);
+    expect(s.activeCount).toBe(2);
+  });
+
+  it('弱点は5種目を順番に回し、自分の1回の点にも入る', () => {
+    expect(freeRaidDateKeys().map((k) => weakSlotOf(k).id)).toEqual([
+      'pushup', 'dips', 'pullup', 'kneeroll', 'squat',
+      'pushup', 'dips', 'pullup', 'kneeroll',
+    ]);
+    const s = build([]);
+    expect(s.slots.map((x) => [x.slot.id, x.weak, x.rate])).toEqual([
+      ['pushup', false, 1.6],
+      ['dips', true, 4.5],
+      ['pullup', false, 3],
+      ['kneeroll', false, 2],
+      ['squat', false, 1],
+    ]);
+  });
+
+  it('3人目が記録したら、その日の全員のダメージが 1.1 倍になる', () => {
+    const two = [
+      post('me', 's', 10, '2026-12-27T08:00:00'),
+      post('other', 's', 10, '2026-12-27T09:00:00'),
+    ];
+    expect(build(two).points).toBe(20);
+    const three = build([...two, post('today', 's', 10, '2026-12-27T10:00:00')]);
+    expect(three.points).toBe(33);
+    expect(three.today).toMatchObject({ raiders: 3, rally: true });
+    // 前の日の人数は数えない
+    expect(build([post('today', 's', 10, '2026-12-26T10:00:00'), ...two]).points).toBe(30);
+  });
+
+  it('超回復: 1時間に10ずつ戻り、最大体力は超えない', () => {
+    const posts = [post('other', 's', 50, '2026-12-27T08:00:00')];
+    expect(build(posts, '2026-12-27T08:00:00').remaining).toBe(50);
+    expect(build(posts, '2026-12-27T10:30:00').remaining).toBe(75);
+    expect(build(posts, '2026-12-27T23:00:00').remaining).toBe(100);
+    // 与えたダメージの合計は減らない
+    expect(build(posts, '2026-12-27T23:00:00').points).toBe(50);
+    // 満タンのあいだの時間は、次の攻撃に持ち越さない
+    const later = [...posts, post('other', 's', 30, '2026-12-27T22:00:00')];
+    expect(build(later, '2026-12-27T23:00:00').remaining).toBe(80);
+  });
+
+  it('超回復の速さは途中から変えられ、変える前の計算は変わらない', () => {
+    const at = (regen: FreeRaidConfig['regen'], now: string) =>
+      buildFreeRaidState({
+        dateKey: '2026-12-27',
+        now: jst(now),
+        userId: 'me',
+        config: { ...CONFIG, regen },
+        exercises: KEYS,
+        posts: [post('other', 's', 80, '2026-12-27T08:00:00')],
+        usersMap: {},
+      });
+    const faster = [{ from: jst('2026-12-27T12:00:00').getTime(), perHour: 20 }];
+    // 設定が無いあいだは 1時間に 5
+    expect(at([], '2026-12-27T12:00:00').remaining).toBe(40);
+    expect(at(faster, '2026-12-27T12:00:00').remaining).toBe(40);
+    // 4時間 × 5 ＋ 2時間 × 20
+    const s = at(faster, '2026-12-27T14:00:00');
+    expect(s.remaining).toBe(80);
+    // 開いたままの画面でも、替わる時刻をまたいで同じ値になる
+    const before = at(faster, '2026-12-27T11:00:00');
+    expect(freeRaidHpAt(before, jst('2026-12-27T14:00:00').getTime())).toBe(80);
+    expect(regenPerHourAt(s.regen, jst('2026-12-27T11:59:59').getTime())).toBe(5);
+    expect(regenPerHourAt(s.regen, jst('2026-12-27T12:00:00').getTime())).toBe(20);
+  });
+
+  it('倒したら超回復は止まり、とどめの人と時刻が残る', () => {
+    const s = build(
+      [
+        post('other', 's', 60, '2026-12-27T08:00:00'),
+        post('me', 'c', 20, '2026-12-27T09:00:00'), // 60 ≥ 50
+        post('other', 's', 5, '2026-12-27T10:00:00'),
+      ],
+      '2026-12-27T20:00:00',
+    );
+    expect([s.cleared, s.remaining, s.finisher]).toEqual([true, 0, '自分']);
+    expect(s.clearedAt?.getTime()).toBe(jst('2026-12-27T09:00:00').getTime());
+    expect(s.points).toBe(125);
+    expect(freeRaidHpAt(s, Date.now())).toBe(0);
+  });
+
+  it('攻撃の合間に戻ったごくわずかな体力は、討伐の判定で切り捨てる', () => {
+    const s = build(
+      [
+        post('other', 's', 50, '2026-12-27T08:00:00'),
+        post('other', 's', 50, '2026-12-27T08:00:01'), // 1秒で 0.003 戻る
+      ],
+      '2026-12-27T09:00:00',
+    );
+    expect([s.cleared, s.remaining]).toEqual([true, 0]);
+  });
+
+  it('戦闘記録は新しい順で、同時に投稿したセットは1回にまとめる', () => {
+    const s = build([
+      post('me', 's', 10, '2026-12-27T08:00:00'),
+      post('me', 's', 15, '2026-12-27T08:00:00'),
+      post('other', 'd', 2, '2026-12-27T09:00:00'),
+    ]);
+    expect(s.attacks.map((a) => [a.userName, a.reps, a.points, a.weak])).toEqual([
+      ['ほか', 2, 7.5, true],
+      ['自分', 25, 25, false],
+    ]);
+  });
+
+  it('名前が無い人のメールアドレスは出さない', () => {
+    const s = build([]);
+    expect(s.members.find((m) => m.userId === 'today')?.userName).toBe('名無しさん');
+  });
+});
+
+describe('初日の朝7:00まで', () => {
+  const day1 = (posts: FreeRaidPost[], now: string) =>
+    buildFreeRaidState({
+      dateKey: '2026-12-26',
+      now: jst(now),
+      userId: 'me',
+      config: CONFIG,
+      exercises: KEYS,
+      posts,
+      usersMap: { me: { userName: '自分' } },
+    });
+  it('7:00 までは満タンのまま待つ', () => {
+    const s = day1([], '2026-12-26T06:59:59');
+    expect([s.waiting, s.remaining, s.today.weak.id]).toEqual([true, 100, 'pushup']);
+    expect(freeRaidHpAt(s, jst('2026-12-26T06:59:59').getTime())).toBe(100);
+  });
+  it('7:00 より前の投稿は点に入らず、超回復は 7:00 以降のぶんだけ', () => {
+    const s = day1(
+      [
+        post('me', 's', 50, '2026-12-26T06:59:59'),
+        post('me', 's', 50, '2026-12-26T07:00:00'),
+      ],
+      '2026-12-26T09:00:00',
+    );
+    expect([s.waiting, s.points, s.remaining]).toEqual([false, 50, 70]);
+  });
+});
+
+describe('画面用の計算', () => {
+  it('開いたままでも体力が戻って見える', () => {
+    const s = build([post('other', 's', 50, '2026-12-27T08:00:00')], '2026-12-27T08:00:00');
+    expect(freeRaidHpAt(s, s.asOf + 30 * 60 * 1000)).toBe(55);
+    expect(freeRaidHpAt(s, s.asOf + 99 * 60 * 60 * 1000)).toBe(100);
+  });
+  it('ボスは体力が減るほど次の姿になり、0で討伐後になる', () => {
+    expect([100, 81, 80, 60, 40, 20, 0.1, 0].map((hp) => bossForm(hp, 100))).toEqual([
+      1, 1, 2, 3, 4, 5, 5, 0,
+    ]);
+  });
+});
+
+describe('sanitizeFreeRaidConfig', () => {
+  it('壊れた値は落として既定に戻す', () => {
+    expect(sanitizeFreeRaidConfig(null)).toEqual(defaultFreeRaidConfig());
+    expect(
+      sanitizeFreeRaidConfig({
+        goal: 'x',
+        regen: [
+          { from: '2026-12-31T00:00:00+09:00', perHour: 15 },
+          { from: 'いつか', perHour: 3 },
+          { from: '2026-12-26T07:00:00+09:00', perHour: 5 },
+          { from: '2027-01-01T00:00:00+09:00', perHour: -1 },
+        ],
+        exercises: { pushup: 'p', dips: 3, other: 'z' },
+        personal: { u: { pushup: 0.8, dips: 9, squat: '1' }, v: null },
+      }),
+    ).toEqual({
+      goal: 10000,
+      regen: [
+        { from: jst('2026-12-26T07:00:00').getTime(), perHour: 5 },
+        { from: jst('2026-12-31T00:00:00').getTime(), perHour: 15 },
+      ],
+      exercises: { pushup: 'p' },
+      personal: { u: { pushup: 0.8 }, v: {} },
+    });
+  });
+});

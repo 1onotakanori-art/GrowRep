@@ -3,40 +3,20 @@ import {
   MULTI_SET_MAX,
   MULTI_SET_VALUE_MAX,
   collectSetValues,
-  suggestSetSplits,
-  sumSetValues,
+  stepSetValue,
 } from '../multi-set';
 
-describe('suggestSetSplits', () => {
-  it('残り42なら 2〜5セットの切り上げ', () => {
-    expect(suggestSetSplits(42).map((s) => s.label)).toEqual([
-      '2×21',
-      '3×14',
-      '4×11',
-      '5×9',
-    ]);
+describe('stepSetValue', () => {
+  it('押したぶんだけ増減する', () => {
+    expect([1, 5, 10, 10, -1].reduce(stepSetValue, 0)).toBe(25);
   });
 
-  it('候補の合計は必ず残り以上', () => {
-    for (let r = 1; r <= 200; r++) {
-      for (const s of suggestSetSplits(r)) {
-        expect(sumSetValues(s.values)).toBeGreaterThanOrEqual(r);
-        expect(s.values.length).toBeLessThanOrEqual(MULTI_SET_MAX);
-      }
-    }
+  it('0より下にはならない', () => {
+    expect(stepSetValue(0, -1)).toBe(0);
   });
 
-  it('1セット5回未満になる候補は出さない', () => {
-    expect(suggestSetSplits(14).map((s) => s.label)).toEqual(['2×7', '3×5']);
-  });
-
-  it('分けられないほど少なければ 1×残り', () => {
-    expect(suggestSetSplits(7).map((s) => s.label)).toEqual(['1×7']);
-  });
-
-  it('残りが無ければ候補なし', () => {
-    expect(suggestSetSplits(0)).toEqual([]);
-    expect(suggestSetSplits(-3)).toEqual([]);
+  it('1セットの上限を超えない', () => {
+    expect(stepSetValue(MULTI_SET_VALUE_MAX - 3, 10)).toBe(MULTI_SET_VALUE_MAX);
   });
 });
 

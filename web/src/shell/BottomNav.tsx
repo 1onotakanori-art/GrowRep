@@ -8,6 +8,8 @@ export type NavKey =
   | 'post'
   | 'ranking'
   | 'center'
+  /** 交換（年末年始レイドの間、レイドモードだけに出る） */
+  | 'exchange'
   | 'mypage'
   /** ボトムナビには出さないサブページ（ホームのバナー／マイページから開く） */
   | 'report'
@@ -30,15 +32,27 @@ const BASE: Item[] = [
   { key: 'ranking', label: 'ランキング', icon: 'fa-ranking-star' },
 ];
 
+/** 年末年始レイドの間の、レイドモードのタブ */
+const RAID_ITEMS: Item[] = [
+  { key: 'home', label: 'ホーム', icon: 'fa-house' },
+  { key: 'daily', label: 'レイド', icon: 'fa-dragon' },
+  { key: 'center', label: '記録', icon: 'fa-scroll' },
+  { key: 'exchange', label: '交換', icon: 'fa-gift' },
+  { key: 'mypage', label: 'マイページ', icon: 'fa-user' },
+];
+
 export default function BottomNav({
   active,
   onChange,
   mode,
+  raidOn = false,
   dailyPending = false,
 }: {
   active: NavKey;
   onChange: (k: NavKey) => void;
   mode: Mode;
+  /** 年末年始レイドの開催中（開始前の案内を含む）か */
+  raidOn?: boolean;
   /** 今日のデイリーミッションが未クリアなら赤ドットを出す。 */
   dailyPending?: boolean;
 }) {
@@ -51,14 +65,20 @@ export default function BottomNav({
           ? { key: 'center', label: '種目', icon: 'fa-weight-hanging' }
           : { key: 'center', label: '種目', icon: 'fa-dumbbell' };
 
-  const items: Item[] = [
-    ...BASE,
-    center,
-    { key: 'mypage', label: 'マイページ', icon: 'fa-user' },
-  ];
+  const items: Item[] =
+    mode === 'raid' && raidOn
+      ? RAID_ITEMS
+      : [
+          ...BASE,
+          center,
+          { key: 'mypage', label: 'マイページ', icon: 'fa-user' },
+        ];
 
   return (
-    <nav className={styles.nav}>
+    <nav
+      className={styles.nav}
+      style={{ gridTemplateColumns: `repeat(${items.length}, 1fr)` }}
+    >
       {items.map((it) => {
         const on = active === it.key;
         return (

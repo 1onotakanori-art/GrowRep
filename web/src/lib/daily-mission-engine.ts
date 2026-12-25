@@ -72,6 +72,7 @@ import {
   type RaidOverrides,
   type RaidStanding,
 } from './raid-mode';
+import { loadFreeRaidState } from './free-raid-engine';
 import type { FreeExerciseMap, Post, UserData } from './types';
 
 const SETTINGS = 'settings_free';
@@ -605,6 +606,27 @@ export async function loadDailyMissionState(
       participants: [],
       raid: null,
       maintenance: true,
+    };
+  }
+
+  // 年末年始レイドの期間中。デイリーの種目は選ばず、保存もしない
+  const freeRaid = await loadFreeRaidState(userId, freeExercises, usersMap, now);
+  if (freeRaid) {
+    return {
+      dateKey: freeRaid.dateKey,
+      exerciseKey: '',
+      target: 0,
+      // 夏のレイドと同じく「今日1回でも積んだか」（タブのドット用）
+      cleared: freeRaid.me.todayPoints > 0,
+      totalValue: 0,
+      probability: 0,
+      peak: 0,
+      bestValue: 0,
+      peakSource: 'default',
+      participants: [],
+      raid: null,
+      freeRaid,
+      maintenance: false,
     };
   }
 

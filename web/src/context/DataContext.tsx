@@ -2,6 +2,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useRef,
   useState,
   useCallback,
   type ReactNode,
@@ -22,6 +23,7 @@ import {
   checkAndFinalizePassedWeeks,
 } from '../lib/weekly-engine';
 import { loadDailyMissionState } from '../lib/daily-mission-engine';
+import { freeRaidStartAt } from '../lib/free-raid';
 import type { DailyMissionState } from '../lib/daily-mission';
 import type {
   FreeExerciseMap,
@@ -87,11 +89,34 @@ export function DataProvider({ children }: { children: ReactNode }) {
     }
   }, [user, freeExercises, usersMap]);
 
+  // 年末年始レイドは朝7:00に始まる。開いたままの画面でも、その時刻に切り替える。
+  // スマホは裏に回るとタイマーが止まるので、画面に戻ってきたときにも確かめる
+  useEffect(() => {
+    const startAt = freeRaidStartAt().getTime();
+    if (!user || Date.now() >= startAt) return;
+    let done = false;
+    const check = () => {
+      if (done || Date.now() < startAt) return;
+      done = true;
+      reloadDailyMission();
+    };
+    const id = window.setTimeout(check, startAt - Date.now() + 500);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      window.clearTimeout(id);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [user, reloadDailyMission]);
+
+  // デイリーはモードによらず同じ。モードを替えただけなら、出ている画面を残したまま裏で取り直す
+  const dailyLoadedFor = useRef<string | null>(null);
+
   useEffect(() => {
     let cancelled = false;
+    const loadKey = `${user?.uid}_${refreshToken}`;
     (async () => {
       setLoading(true);
-      setDailyLoading(true);
+      if (dailyLoadedFor.current !== loadKey) setDailyLoading(true);
       try {
         const forceUsers = refreshToken > 0;
         const [exMap, uMap, catalog] = await Promise.all([
@@ -115,6 +140,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
             const daily = await loadDailyMissionState(user.uid, exMap, uMap);
             if (cancelled) return;
             setDailyMission(daily);
+            dailyLoadedFor.current = loadKey;
           } catch (e) {
             console.error('[DataProvider] デイリーミッション取得失敗:', e);
           }

@@ -20,9 +20,82 @@ import {
   truncateLabelName,
 } from '../lib/daily-mission';
 import { EmptyState, Skeleton, ViewHeader } from '../components/ui';
+import { FREE_RAID_LABEL, type FreeRaidState } from '../lib/free-raid';
+import { loadFreeRaidState } from '../lib/free-raid-engine';
+import FreeRaidScore from '../features/raid/FreeRaidScore';
 import styles from './RaidScoreView.module.css';
+import freeStyles from '../features/raid/FreeRaid.module.css';
 
+/**
+ * 「得点」タブ（年末年始レイドの間は「記録」タブ）。年末年始レイドの記録を先に出し、
+ * 夏のレイドの成績はボタンで切り替えて見られるようにする。
+ */
 export default function RaidScoreView() {
+  const { user } = useAuth();
+  const { freeExercises, usersMap, dailyMission, reloadDailyMission } = useData();
+  const { refreshToken } = useMode();
+  // 開催中は戦闘画面と同じ状態を使う（数字がずれないように）。終わったあとだけ結果を読む
+  const live = dailyMission?.freeRaid || null;
+  const raidOn = !!live;
+  const [finished, setFinished] = useState<FreeRaidState | null>(null);
+  const [loading, setLoading] = useState(!raidOn);
+  const [showSummer, setShowSummer] = useState(false);
+
+  // 開いたときに、ほかの人の攻撃も取り込む
+  useEffect(() => {
+    if (raidOn) reloadDailyMission();
+  }, [raidOn, reloadDailyMission]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      if (!user || raidOn) return;
+      setLoading(true);
+      try {
+        const s = await loadFreeRaidState(
+          user.uid,
+          freeExercises,
+          usersMap,
+          new Date(),
+          true,
+        );
+        if (!cancelled) setFinished(s);
+      } catch (e) {
+        console.error('[年末年始レイド] 得点の読み込みに失敗:', e);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [user, freeExercises, usersMap, refreshToken, raidOn]);
+
+  const free = live || finished;
+  if (loading && !live) {
+    return (
+      <div className="fade-in">
+        <ViewHeader icon="fa-ranking-star" title="積み上げ得点" />
+        <Skeleton count={2} />
+      </div>
+    );
+  }
+  if (!free) return <SummerRaidScore />;
+  return (
+    <>
+      {showSummer ? <SummerRaidScore /> : <FreeRaidScore state={free} />}
+      <button
+        type="button"
+        className={freeStyles.switch}
+        onClick={() => setShowSummer((v) => !v)}
+      >
+        {showSummer ? `${FREE_RAID_LABEL}の記録を見る` : '夏のレイドの成績を見る'}
+      </button>
+    </>
+  );
+}
+
+function SummerRaidScore() {
   const { user } = useAuth();
   const { freeExercises, usersMap } = useData();
   const { refreshToken } = useMode();

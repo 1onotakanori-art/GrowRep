@@ -49,6 +49,7 @@ import {
   sanitizeRaidGoalOverrides,
 } from '../raid-mode';
 import { getDailyBoundariesJST } from '../daily-mission';
+import { isFreeRaidDay } from '../free-raid';
 import { getWeekBoundaries } from '../time-jst';
 import type { FreeExerciseMap } from '../types';
 
@@ -421,7 +422,7 @@ describe('isWeeklyPausedWeekStart', () => {
 
   it('休止週はレイド期間に収まっている', () => {
     WEEKLY_PAUSE_WEEK_KEYS.forEach((k) => {
-      expect(getRaidDayConfig(k)).not.toBeNull();
+      expect(getRaidDayConfig(k) !== null || isFreeRaidDay(k)).toBe(true);
     });
   });
 });

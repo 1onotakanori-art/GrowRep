@@ -1,18 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
-import {
-  MULTI_SET_MAX,
-  MULTI_SET_VALUE_MAX,
-  collectSetValues,
-  sumSetValues,
-  type SetSplit,
-} from '../../lib/multi-set';
+import { useState } from 'react';
+import { collectSetValues, sumSetValues } from '../../lib/multi-set';
 import { formatDailyCount } from '../../lib/daily-mission';
+import SetPad from './SetPad';
 import styles from './MultiSetInput.module.css';
 
 interface Props {
   unit: string;
-  /** 分け方の候補。空なら候補の行は出さない */
-  splits: SetSplit[];
   /** 投稿前の時点での合計（個人の今日の合計、またはレイドのみんなの合計） */
   baseTotal: number;
   /** 見通しのバーの基準。null ならバーを出さない */
@@ -25,13 +18,9 @@ interface Props {
   onSubmit: (values: number[]) => Promise<boolean>;
 }
 
-/**
- * デイリーの記録入力。分け方の候補をタップするとセットのチップに展開し、
- * チップは1つずつ直接書き換えられる。投稿はセットごとに1件ずつ。
- */
+/** デイリーの記録入力。回数はボタンで入れ、投稿はセットごとに1件ずつ。 */
 export default function MultiSetInput({
   unit,
-  splits,
   baseTotal,
   goal,
   goalLabel,
@@ -39,55 +28,14 @@ export default function MultiSetInput({
   note,
   onSubmit,
 }: Props) {
-  const [raw, setRaw] = useState<string[]>(['']);
-  const [activeSplit, setActiveSplit] = useState<string | null>(null);
-  const [focusIdx, setFocusIdx] = useState<number | null>(null);
-  const inputs = useRef<(HTMLInputElement | null)[]>([]);
-
-  // 「＋」で増やしたチップにそのまま入力できるようにする
-  useEffect(() => {
-    if (focusIdx == null) return;
-    const el = inputs.current[focusIdx];
-    el?.focus();
-    el?.select();
-    setFocusIdx(null);
-  }, [focusIdx]);
-
-  const { values, error } = collectSetValues(raw);
+  const [sets, setSets] = useState<number[]>([0]);
+  const { values, error } = collectSetValues(sets.map(String));
   const sum = sumSetValues(values);
   const after = baseTotal + sum;
 
-  function edit(i: number, v: string) {
-    setRaw((prev) => prev.map((s, j) => (j === i ? v : s)));
-    setActiveSplit(null);
-  }
-
-  function remove(i: number) {
-    setRaw((prev) => (prev.length > 1 ? prev.filter((_, j) => j !== i) : ['']));
-    setActiveSplit(null);
-  }
-
-  function add() {
-    if (raw.length >= MULTI_SET_MAX) return;
-    // 直前のセットと同じ回数で増やす（同じ回数で続けることが多いため）
-    const last = raw[raw.length - 1]?.trim() || '';
-    setRaw((prev) => [...prev, last]);
-    setActiveSplit(null);
-    setFocusIdx(raw.length);
-  }
-
-  function applySplit(s: SetSplit) {
-    setRaw(s.values.map(String));
-    setActiveSplit(s.id);
-  }
-
   async function submit() {
     if (busy || error) return;
-    const ok = await onSubmit(values);
-    if (ok) {
-      setRaw(['']);
-      setActiveSplit(null);
-    }
+    if (await onSubmit(values)) setSets([0]);
   }
 
   const pct = (n: number) => (goal && goal > 0 ? Math.min(100, (n / goal) * 100) : 0);
@@ -102,27 +50,6 @@ export default function MultiSetInput({
         <i className="fa-solid fa-pen-to-square" /> 記録を投稿
       </h3>
 
-      {splits.length > 0 && (
-        <div className={styles.block}>
-          <div className={styles.label}>
-            <span>分け方の候補</span>
-            <span>タップで下に展開</span>
-          </div>
-          <div className={styles.splits}>
-            {splits.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                className={`${styles.split} ${activeSplit === s.id ? styles.splitOn : ''}`}
-                onClick={() => applySplit(s)}
-              >
-                {s.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
       <div className={styles.block}>
         <div className={styles.label}>
           <span>やったセット</span>
@@ -131,48 +58,7 @@ export default function MultiSetInput({
             {unit}
           </span>
         </div>
-        <div className={styles.chips}>
-          {raw.map((v, i) => (
-            <div key={i} className={styles.chip}>
-              <span className={styles.chipIdx}>{i + 1}セット</span>
-              <input
-                ref={(el) => {
-                  inputs.current[i] = el;
-                }}
-                className={styles.chipInput}
-                type="number"
-                inputMode="numeric"
-                min={0}
-                max={MULTI_SET_VALUE_MAX}
-                placeholder="0"
-                aria-label={`${i + 1}セット目の${unit}数`}
-                value={v}
-                onChange={(e) => edit(i, e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && submit()}
-              />
-              {(raw.length > 1 || v !== '') && (
-                <button
-                  type="button"
-                  className={styles.chipRemove}
-                  aria-label={`${i + 1}セット目を削除`}
-                  onClick={() => remove(i)}
-                >
-                  <i className="fa-solid fa-xmark" />
-                </button>
-              )}
-            </div>
-          ))}
-          {raw.length < MULTI_SET_MAX && (
-            <button
-              type="button"
-              className={`${styles.chip} ${styles.chipAdd}`}
-              aria-label="セットを追加"
-              onClick={add}
-            >
-              <i className="fa-solid fa-plus" />
-            </button>
-          )}
-        </div>
+        <SetPad unit={unit} sets={sets} onChange={setSets} />
       </div>
 
       {goal != null && (
@@ -203,12 +89,6 @@ export default function MultiSetInput({
             )}
           </div>
         </div>
-      )}
-
-      {error === 'invalid' && (
-        <p className={styles.error}>
-          {unit}数は1〜{formatDailyCount(MULTI_SET_VALUE_MAX)}の整数で入力してください
-        </p>
       )}
 
       <button

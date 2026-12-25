@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
 import { useToast } from '../context/ToastContext';
 import { submitPosts } from '../lib/posts';
-import { RAID_SET_SPLITS, suggestSetSplits, sumSetValues } from '../lib/multi-set';
+import { sumSetValues } from '../lib/multi-set';
 import {
   buildDailyTeamProgress,
   dailyContributionRatio,
@@ -31,6 +31,7 @@ import {
 } from '../lib/raid-mode';
 import DistributionChart from '../features/daily/DistributionChart';
 import MultiSetInput from '../features/daily/MultiSetInput';
+import FreeRaidPanel from '../features/raid/FreeRaidPanel';
 import { EmptyState, Skeleton, ViewHeader } from '../components/ui';
 import styles from './DailyMissionView.module.css';
 
@@ -176,7 +177,6 @@ export default function DailyMissionView() {
       return (
         <MultiSetInput
           unit={unit}
-          splits={RAID_SET_SPLITS}
           baseTotal={raid.totalValue}
           goal={raid.goal}
           goalLabel="討伐"
@@ -190,7 +190,6 @@ export default function DailyMissionView() {
     return (
       <MultiSetInput
         unit={unit}
-        splits={suggestSetSplits(target - totalValue)}
         baseTotal={totalValue}
         goal={target}
         goalLabel="目標"
@@ -220,6 +219,10 @@ export default function DailyMissionView() {
         />
       </div>
     );
+  }
+
+  if (dailyMission.freeRaid) {
+    return <FreeRaidPanel state={dailyMission.freeRaid} />;
   }
 
   // ---------------------------------------------------------------

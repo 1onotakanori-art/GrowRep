@@ -16,6 +16,12 @@ import {
   WEEKLY_PAUSE_NOTE,
   WEEKLY_PAUSE_RESUME_NOTE,
 } from '../lib/raid-mode';
+import {
+  FREE_RAID_BOSS_NAME,
+  FREE_RAID_LABEL,
+  FREE_RAID_START_HOUR,
+  formatPoints,
+} from '../lib/free-raid';
 import type { NavKey } from '../shell/BottomNav';
 import { Skeleton } from '../components/ui';
 import styles from './HomeView.module.css';
@@ -39,6 +45,9 @@ export default function HomeView({
       alive = false;
     };
   }, []);
+
+  // 年末年始レイドの間のレイドモード。投稿・ランキングのタブが無いので、ボタンも替える
+  const raidTabs = mode === 'raid' && !!dailyMission?.freeRaid;
 
   const name = userData?.userName || (isGuest ? 'ゲスト' : 'ユーザー');
 
@@ -66,7 +75,7 @@ export default function HomeView({
           <h1 className={styles.name}>{name} さん</h1>
         </div>
         <span className={styles.modeBadge}>
-          {mode === 'weekly' ? '週間チャレンジ' : 'フリーモード'}
+          {mode === 'weekly' ? '週間チャレンジ' : raidTabs ? 'レイド' : 'フリーモード'}
         </span>
       </div>
 
@@ -203,7 +212,52 @@ export default function HomeView({
             </div>
           )}
 
-          {dailyMission && !dailyMission.maintenance && !dailyMission.raid && (
+          {dailyMission?.freeRaid && (
+            <div className={styles.card}>
+              <div className={styles.cardHead}>
+                <span>
+                  <i className="fa-solid fa-dragon" /> {FREE_RAID_LABEL}
+                  {dailyMission.freeRaid.day > 0 &&
+                    ` Day ${dailyMission.freeRaid.day}/${dailyMission.freeRaid.dayCount}`}
+                </span>
+                <button
+                  className={styles.link}
+                  onClick={() => onNavigate('daily')}
+                >
+                  参戦 <i className="fa-solid fa-chevron-right" />
+                </button>
+              </div>
+              <div className={styles.chips}>
+                <span className={styles.exChip}>
+                  <i className="fa-solid fa-heart-pulse" />
+                  {FREE_RAID_BOSS_NAME}
+                  <strong>
+                    残り{formatPoints(Math.ceil(dailyMission.freeRaid.remaining))}/
+                    {formatPoints(dailyMission.freeRaid.goal)}pt
+                  </strong>
+                </span>
+                <span
+                  className={
+                    dailyMission.freeRaid.cleared ? styles.doneChip : styles.todoChip
+                  }
+                >
+                  <i
+                    className={`fa-solid ${dailyMission.freeRaid.cleared ? 'fa-circle-check' : 'fa-fire'}`}
+                  />
+                  {dailyMission.freeRaid.cleared
+                    ? '討伐完了'
+                    : dailyMission.freeRaid.waiting
+                      ? `朝${FREE_RAID_START_HOUR}:00に開始`
+                      : `弱点 ${dailyMission.freeRaid.today.weak.label}`}
+                </span>
+              </div>
+            </div>
+          )}
+
+          {dailyMission &&
+            !dailyMission.maintenance &&
+            !dailyMission.raid &&
+            !dailyMission.freeRaid && (
             <div className={styles.card}>
               <div className={styles.cardHead}>
                 <span>
@@ -292,19 +346,24 @@ export default function HomeView({
           <div className={styles.actions}>
             <button
               className={styles.actionPrimary}
-              onClick={() => onNavigate('post')}
+              onClick={() => onNavigate(raidTabs ? 'daily' : 'post')}
             >
-              <i className="fa-solid fa-pen-to-square" />
-              記録を投稿
+              <i className={`fa-solid ${raidTabs ? 'fa-hand-fist' : 'fa-pen-to-square'}`} />
+              {raidTabs ? 'ボスを攻撃' : '記録を投稿'}
             </button>
             <button
               className={styles.actionSecondary}
-              onClick={() => onNavigate('ranking')}
+              onClick={() => onNavigate(raidTabs ? 'center' : 'ranking')}
             >
-              <i className="fa-solid fa-ranking-star" />
-              ランキング
+              <i className={`fa-solid ${raidTabs ? 'fa-scroll' : 'fa-ranking-star'}`} />
+              {raidTabs ? '戦闘記録' : 'ランキング'}
             </button>
           </div>
+          {raidTabs && (
+            <p className={styles.modeHint}>
+              タイマーやいつもの投稿は、上の「フリー」に切り替えると使えます。
+            </p>
+          )}
         </>
       )}
     </div>

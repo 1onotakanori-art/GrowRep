@@ -21,12 +21,11 @@ import {
   saveMyPrediction,
 } from '../../lib/weekly-engine';
 import {
-  RAID_MODE_LABEL,
-  RAID_TITLE,
   WEEKLY_PAUSE_LABEL,
   WEEKLY_PAUSE_NOTE,
   WEEKLY_PAUSE_RESUME_NOTE,
 } from '../../lib/raid-mode';
+import { FREE_RAID_LABEL } from '../../lib/free-raid';
 import {
   getExerciseRatingSummaries,
   getUserExerciseRatings,
@@ -145,8 +144,7 @@ export default function ThisWeek() {
           <p className={styles.pauseNote}>{WEEKLY_PAUSE_NOTE}</p>
           <p className={styles.pauseNote}>{WEEKLY_PAUSE_RESUME_NOTE}</p>
           <p className={styles.pauseRaid}>
-            <i className="fa-solid fa-dragon" /> この期間は{RAID_MODE_LABEL}
-            「{RAID_TITLE}」を開催中。デイリータブから参戦できます。
+            <i className="fa-solid fa-dragon" /> この期間は{FREE_RAID_LABEL}を開催中。上の「レイド」から参戦できます。
           </p>
         </div>
       </div>

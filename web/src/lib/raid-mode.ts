@@ -33,12 +33,14 @@ export const RAID_END_DATE_KEY = '2026-08-16';
 /**
  * 週間チャレンジを休止する週。値は「週の起点（日曜17:00 JST）」の JST 日付キー。
  * 2026-08-09 の週 = 月〜金が 8/10〜8/14（夏休み週）。
+ * 2026-12-27 の週 = 月〜金が 12/28〜1/1（年末年始レイド中）。
+ * 下の文言は直近（年末年始）のもの。休止を増やすときは文言も書き換える。
  */
-export const WEEKLY_PAUSE_WEEK_KEYS = ['2026-08-09'];
-export const WEEKLY_PAUSE_LABEL = '夏休み休止';
+export const WEEKLY_PAUSE_WEEK_KEYS = ['2026-08-09', '2026-12-27'];
+export const WEEKLY_PAUSE_LABEL = '年末年始休止';
 export const WEEKLY_PAUSE_NOTE =
-  '夏休みのため、今週の週間チャレンジはお休みです。種目の選出も得点集計もありません。';
-export const WEEKLY_PAUSE_RESUME_NOTE = '再開は 8/17(月) の週から。';
+  '年末年始のため、今週の週間チャレンジはお休みです。種目の選出も得点集計もありません。';
+export const WEEKLY_PAUSE_RESUME_NOTE = '再開は 1/4(月) の週から。';
 
 /** 管理者が目標回数を上書きする Firestore ドキュメント（settings_free/）。 */
 export const RAID_CONFIG_DOC = 'raid_config';
