@@ -135,6 +135,9 @@ function Frames({ sizes }: { sizes: string }) {
 
 const query = new URLSearchParams(window.location.search);
 const frame = query.get('frame');
+// ?theme=light / dark で配色を決めて開ける（マイページの「テーマ」と同じ設定）
+const theme = query.get('theme');
+if (theme === 'light' || theme === 'dark') localStorage.setItem('growrep_theme', theme);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
