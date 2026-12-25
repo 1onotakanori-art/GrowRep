@@ -22,14 +22,14 @@ const STORAGE_KEY = 'growrep_mode';
 export function ModeProvider({ children }: { children: ReactNode }) {
   const [mode, setModeState] = useState<Mode>(() => {
     const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved === 'weekly' || saved === 'raid' || saved === 'dropset')
-      return saved;
+    if (saved === 'weekly' || saved === 'dropset') return saved;
     return 'free';
   });
   const [refreshToken, setRefreshToken] = useState(0);
 
+  // レイドは期間中だけのモードなので覚えない。終わったあとは、その前に使っていたモードで開く
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, mode);
+    if (mode !== 'raid') localStorage.setItem(STORAGE_KEY, mode);
   }, [mode]);
 
   const setMode = useCallback((m: Mode) => setModeState(m), []);

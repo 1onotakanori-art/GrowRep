@@ -27,21 +27,29 @@ import styles from './RaidScoreView.module.css';
 import freeStyles from '../features/raid/FreeRaid.module.css';
 
 /**
- * 「得点」タブ。年末年始レイドの開始後はその成績を先に出し、
+ * 「得点」タブ（年末年始レイドの間は「記録」タブ）。年末年始レイドの記録を先に出し、
  * 夏のレイドの成績はボタンで切り替えて見られるようにする。
  */
 export default function RaidScoreView() {
   const { user } = useAuth();
-  const { freeExercises, usersMap } = useData();
+  const { freeExercises, usersMap, dailyMission, reloadDailyMission } = useData();
   const { refreshToken } = useMode();
-  const [free, setFree] = useState<FreeRaidState | null>(null);
-  const [loading, setLoading] = useState(true);
+  // 開催中は戦闘画面と同じ状態を使う（数字がずれないように）。終わったあとだけ結果を読む
+  const live = dailyMission?.freeRaid || null;
+  const raidOn = !!live;
+  const [finished, setFinished] = useState<FreeRaidState | null>(null);
+  const [loading, setLoading] = useState(!raidOn);
   const [showSummer, setShowSummer] = useState(false);
+
+  // 開いたときに、ほかの人の攻撃も取り込む
+  useEffect(() => {
+    if (raidOn) reloadDailyMission();
+  }, [raidOn, reloadDailyMission]);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      if (!user) return;
+      if (!user || raidOn) return;
       setLoading(true);
       try {
         const s = await loadFreeRaidState(
@@ -51,7 +59,7 @@ export default function RaidScoreView() {
           new Date(),
           true,
         );
-        if (!cancelled) setFree(s);
+        if (!cancelled) setFinished(s);
       } catch (e) {
         console.error('[年末年始レイド] 得点の読み込みに失敗:', e);
       } finally {
@@ -61,9 +69,10 @@ export default function RaidScoreView() {
     return () => {
       cancelled = true;
     };
-  }, [user, freeExercises, usersMap, refreshToken]);
+  }, [user, freeExercises, usersMap, refreshToken, raidOn]);
 
-  if (loading) {
+  const free = live || finished;
+  if (loading && !live) {
     return (
       <div className="fade-in">
         <ViewHeader icon="fa-ranking-star" title="積み上げ得点" />
@@ -71,7 +80,7 @@ export default function RaidScoreView() {
       </div>
     );
   }
-  if (!free || free.waiting) return <SummerRaidScore />;
+  if (!free) return <SummerRaidScore />;
   return (
     <>
       {showSummer ? <SummerRaidScore /> : <FreeRaidScore state={free} />}
@@ -80,7 +89,7 @@ export default function RaidScoreView() {
         className={freeStyles.switch}
         onClick={() => setShowSummer((v) => !v)}
       >
-        {showSummer ? `${FREE_RAID_LABEL}の成績を見る` : '夏のレイドの成績を見る'}
+        {showSummer ? `${FREE_RAID_LABEL}の記録を見る` : '夏のレイドの成績を見る'}
       </button>
     </>
   );

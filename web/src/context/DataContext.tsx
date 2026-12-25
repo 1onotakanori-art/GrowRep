@@ -2,6 +2,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useRef,
   useState,
   useCallback,
   type ReactNode,
@@ -107,11 +108,15 @@ export function DataProvider({ children }: { children: ReactNode }) {
     };
   }, [user, reloadDailyMission]);
 
+  // デイリーはモードによらず同じ。モードを替えただけなら、出ている画面を残したまま裏で取り直す
+  const dailyLoadedFor = useRef<string | null>(null);
+
   useEffect(() => {
     let cancelled = false;
+    const loadKey = `${user?.uid}_${refreshToken}`;
     (async () => {
       setLoading(true);
-      setDailyLoading(true);
+      if (dailyLoadedFor.current !== loadKey) setDailyLoading(true);
       try {
         const forceUsers = refreshToken > 0;
         const [exMap, uMap, catalog] = await Promise.all([
@@ -135,6 +140,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
             const daily = await loadDailyMissionState(user.uid, exMap, uMap);
             if (cancelled) return;
             setDailyMission(daily);
+            dailyLoadedFor.current = loadKey;
           } catch (e) {
             console.error('[DataProvider] デイリーミッション取得失敗:', e);
           }

@@ -164,6 +164,12 @@
   grid-template-columns: 1fr 1fr;
   gap: 10px;
 }
+.modeHint {
+  margin-top: 12px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-3);
+}
 .actionPrimary,
 .actionSecondary {
   display: flex;

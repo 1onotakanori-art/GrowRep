@@ -46,6 +46,9 @@ export default function HomeView({
     };
   }, []);
 
+  // 年末年始レイドの間のレイドモード。投稿・ランキングのタブが無いので、ボタンも替える
+  const raidTabs = mode === 'raid' && !!dailyMission?.freeRaid;
+
   const name = userData?.userName || (isGuest ? 'ゲスト' : 'ユーザー');
 
   const { myRank, myScore, myStreak, total } = useMemo(() => {
@@ -72,7 +75,7 @@ export default function HomeView({
           <h1 className={styles.name}>{name} さん</h1>
         </div>
         <span className={styles.modeBadge}>
-          {mode === 'weekly' ? '週間チャレンジ' : 'フリーモード'}
+          {mode === 'weekly' ? '週間チャレンジ' : raidTabs ? 'レイド' : 'フリーモード'}
         </span>
       </div>
 
@@ -343,19 +346,24 @@ export default function HomeView({
           <div className={styles.actions}>
             <button
               className={styles.actionPrimary}
-              onClick={() => onNavigate('post')}
+              onClick={() => onNavigate(raidTabs ? 'daily' : 'post')}
             >
-              <i className="fa-solid fa-pen-to-square" />
-              記録を投稿
+              <i className={`fa-solid ${raidTabs ? 'fa-hand-fist' : 'fa-pen-to-square'}`} />
+              {raidTabs ? 'ボスを攻撃' : '記録を投稿'}
             </button>
             <button
               className={styles.actionSecondary}
-              onClick={() => onNavigate('ranking')}
+              onClick={() => onNavigate(raidTabs ? 'center' : 'ranking')}
             >
-              <i className="fa-solid fa-ranking-star" />
-              ランキング
+              <i className={`fa-solid ${raidTabs ? 'fa-scroll' : 'fa-ranking-star'}`} />
+              {raidTabs ? '戦闘記録' : 'ランキング'}
             </button>
           </div>
+          {raidTabs && (
+            <p className={styles.modeHint}>
+              タイマーやいつもの投稿は、上の「フリー」に切り替えると使えます。
+            </p>
+          )}
         </>
       )}
     </div>
