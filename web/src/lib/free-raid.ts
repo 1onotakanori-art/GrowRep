@@ -30,14 +30,15 @@ export const FREE_RAID_START_HOUR = 7;
 export const FREE_RAID_END_DATE_KEY = '2027-01-03';
 export const FREE_RAID_BOSS_NAME = 'マッスル鏡餅';
 /** ボスの最大体力（ポイント）。free_raid.goal があればそちらを使う */
-export const FREE_RAID_DEFAULT_GOAL = 13000;
+export const FREE_RAID_DEFAULT_GOAL = 10000;
 /** 弱点の種目に掛ける倍率 */
 export const FREE_RAID_WEAK_BONUS = 1.5;
 /** 総攻撃になる人数と、その日の全員のダメージに掛ける倍率 */
 export const FREE_RAID_RALLY_MEMBERS = 3;
 export const FREE_RAID_RALLY_BONUS = 1.1;
-/** 超回復で1時間に戻る体力 */
-export const FREE_RAID_REGEN_PER_HOUR = 10;
+/** 超回復で1時間に戻る体力。free_raid.regen があれば、その時刻からそちらに替わる */
+export const FREE_RAID_REGEN_PER_HOUR = 5;
+const REGEN_MAX = 1000;
 const HOUR_MS = 60 * 60 * 1000;
 /** 設定の置き場所（settings_free/）。analytics/set-free-raid.js と同じ名前にする */
 export const FREE_RAID_CONFIG_DOC = 'free_raid';
@@ -98,8 +99,16 @@ export const FREE_RAID_PERSONAL_MIN = 0.5;
 export const FREE_RAID_PERSONAL_MAX = 2;
 const GOAL_MAX = 1000000;
 
+/** 超回復の速さの段階。from（ミリ秒）から次の段階まで、1時間に perHour ずつ戻る */
+export interface FreeRaidRegenStep {
+  from: number;
+  perHour: number;
+}
+
 export interface FreeRaidConfig {
   goal: number;
+  /** 時刻順。空なら期間中ずっと FREE_RAID_REGEN_PER_HOUR */
+  regen: FreeRaidRegenStep[];
   /** 種目を明示指定した枠だけ入る（slot → 種目キー） */
   exercises: Partial<Record<FreeRaidSlotId, string>>;
   /** userId → slot → 個人倍率 */
@@ -107,7 +116,7 @@ export interface FreeRaidConfig {
 }
 
 export function defaultFreeRaidConfig(): FreeRaidConfig {
-  return { goal: FREE_RAID_DEFAULT_GOAL, exercises: {}, personal: {} };
+  return { goal: FREE_RAID_DEFAULT_GOAL, regen: [], exercises: {}, personal: {} };
 }
 
 function asRecord(v: unknown): Record<string, unknown> {
@@ -120,6 +129,16 @@ export function sanitizeFreeRaidConfig(raw: unknown): FreeRaidConfig {
   const data = asRecord(raw);
   const goal = Math.round(Number(data.goal));
   if (Number.isFinite(goal) && goal >= 1 && goal <= GOAL_MAX) out.goal = goal;
+
+  if (Array.isArray(data.regen)) {
+    out.regen = data.regen
+      .map((step) => {
+        const { from, perHour } = asRecord(step);
+        return { from: Date.parse(String(from)), perHour: Number(perHour) };
+      })
+      .filter((s) => Number.isFinite(s.from) && s.perHour >= 0 && s.perHour <= REGEN_MAX)
+      .sort((a, b) => a.from - b.from);
+  }
 
   const exercises = asRecord(data.exercises);
   const personal = asRecord(data.personal);
@@ -159,6 +178,32 @@ export function freeRaidStartAt(): Date {
 /** その時刻の投稿が点になるか。初日は 7:00 から、最終日は 24:00 まで。 */
 export function isFreeRaidOpen(at: Date): boolean {
   return at >= freeRaidStartAt() && isFreeRaidDay(getDailyDateKeyJST(at));
+}
+
+/** その時刻の超回復の速さ（1時間あたり）。 */
+export function regenPerHourAt(steps: FreeRaidRegenStep[], at: number): number {
+  return steps.reduce(
+    (rate, s) => (s.from <= at ? s.perHour : rate),
+    FREE_RAID_REGEN_PER_HOUR,
+  );
+}
+
+/**
+ * from から to までに戻る体力。途中で速さが替わるときは、替わる前と後を分けて足す
+ * （後半だけ速くしても、それより前の体力の計算は変わらない）。
+ */
+export function regenBetween(
+  steps: FreeRaidRegenStep[],
+  from: number,
+  to: number,
+): number {
+  if (to <= from) return 0;
+  const cuts = [from, ...steps.map((s) => s.from).filter((t) => t > from && t < to), to];
+  let sum = 0;
+  for (let i = 1; i < cuts.length; i++) {
+    sum += ((cuts[i] - cuts[i - 1]) / HOUR_MS) * regenPerHourAt(steps, cuts[i - 1]);
+  }
+  return sum;
 }
 
 /** 開催期間の日付キー（昇順）。 */
@@ -313,6 +358,7 @@ export interface FreeRaidState {
   day: number;
   dayCount: number;
   goal: number;
+  regen: FreeRaidRegenStep[];
   /** みんなが与えたダメージの合計（超回復で戻ったぶんは引かない） */
   points: number;
   todayPoints: number;
@@ -424,10 +470,7 @@ export function buildFreeRaidState({
   let finisher: string | null = null;
   const regenUntil = (at: number) => {
     if (clearedAt || at <= last) return;
-    hp = Math.min(
-      config.goal,
-      hp + ((at - last) / HOUR_MS) * FREE_RAID_REGEN_PER_HOUR,
-    );
+    hp = Math.min(config.goal, hp + regenBetween(config.regen, last, at));
     last = at;
   };
 
@@ -511,6 +554,7 @@ export function buildFreeRaidState({
     day: dateKeys.indexOf(dateKey) + 1,
     dayCount: dateKeys.length,
     goal: config.goal,
+    regen: config.regen,
     points: total,
     todayPoints: roundPoints(byDay[dateKey] || 0),
     remaining: clearedAt ? 0 : roundPoints(Math.max(0, hp)),
@@ -543,8 +587,10 @@ export function buildFreeRaidState({
 /** 画面を開いたままでも超回復が進んで見えるように、now 時点の残り体力を出す。 */
 export function freeRaidHpAt(state: FreeRaidState, now: number): number {
   if (state.cleared || state.preview || state.waiting) return state.remaining;
-  const hours = Math.max(0, now - state.asOf) / HOUR_MS;
-  return Math.min(state.goal, state.remaining + hours * FREE_RAID_REGEN_PER_HOUR);
+  return Math.min(
+    state.goal,
+    state.remaining + regenBetween(state.regen, state.asOf, now),
+  );
 }
 
 /** ボスの姿。1 が最初で、体力が減るほど傷つきながら強くなり 5 が最終形態。0 は討伐後。 */

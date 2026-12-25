@@ -4,11 +4,11 @@ import {
   FREE_RAID_BOSS_NAME,
   FREE_RAID_RALLY_BONUS,
   FREE_RAID_RALLY_MEMBERS,
-  FREE_RAID_REGEN_PER_HOUR,
   FREE_RAID_WEAK_BONUS,
   bossForm,
   formatPoints,
   freeRaidHpAt,
+  regenPerHourAt,
   type FreeRaidState,
 } from '../../lib/free-raid';
 import BossArt, { hasDefeatedPicture, hasPose, type BossPose } from './BossArt';
@@ -97,7 +97,7 @@ export default function BossStage({
               ? `とどめ: ${state.finisher}`
               : ''
             : hp < state.goal
-              ? `超回復中 +${FREE_RAID_REGEN_PER_HOUR}pt/時`
+              ? `超回復中 +${regenPerHourAt(state.regen, now)}pt/時`
               : '満タン'}
         </span>
         <span>

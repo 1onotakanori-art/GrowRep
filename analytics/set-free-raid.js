@@ -10,8 +10,12 @@
  *   node set-free-raid.js --file=exports/free-raid.json --apply    # 書き込む
  *
  * JSON の形（members のキーは表示名。載せない人は全種目 1.0 倍）:
- *   { "goal": 13000,
+ *   { "goal": 10000,
+ *     "regen": [ { "from": "2026-12-26T07:00:00+09:00", "perHour": 5 } ],
  *     "members": { "名前": { "pushup": 0.9, "dips": 1, "pullup": 1, "kneeroll": 1.2, "squat": 0.8 } } }
+ *
+ * 後半の超回復を速くするときは、regen に「いつから・1時間に何pt」を1行足して流し直す。
+ * 過ぎた時刻の行を変えると、これまでの体力の計算が変わってしまうので止める。
  */
 import { readFileSync, existsSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
@@ -69,7 +73,28 @@ export function buildFreeRaidDoc(input, users, exercises) {
 
   const goal = input.goal;
   if (!Number.isInteger(goal) || goal < 1 || goal > 1000000) errors.push(`goal が不正です: ${goal}`);
-  return { doc: { goal, exercises: keys, personal }, errors };
+
+  const regen = [];
+  for (const { from, perHour } of input.regen || []) {
+    // 時差の書き忘れでずれないよう、日本時間の書き方だけを受け付ける
+    if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+09:00$/.test(from) || Number.isNaN(Date.parse(from))) {
+      errors.push(`regen の from が不正です: ${from}`);
+    } else if (typeof perHour !== 'number' || !(perHour >= 0 && perHour <= 1000)) {
+      errors.push(`regen の perHour が不正です: ${perHour}`);
+    } else regen.push({ from, perHour });
+  }
+  regen.sort((a, b) => Date.parse(a.from) - Date.parse(b.from));
+  return { doc: { goal, regen, exercises: keys, personal }, errors };
+}
+
+/** 開始後に、もう過ぎた時刻の超回復を変えようとしていないか。 */
+export function regenHistoryChanged(current, next, now) {
+  const started = Date.parse('2026-12-26T07:00:00+09:00');
+  if (now < started) return false;
+  const pastOf = (steps) => JSON.stringify(
+    (steps || []).filter((s) => Date.parse(s.from) <= now).map((s) => [Date.parse(s.from), s.perHour])
+  );
+  return pastOf(current) !== pastOf(next);
 }
 
 async function main() {
@@ -89,15 +114,21 @@ async function main() {
   const { getFirestore, FieldValue } = await import('firebase-admin/firestore');
   initializeApp({ credential: cert(JSON.parse(readFileSync(KEY_PATH, 'utf8'))) });
   const db = getFirestore();
-  const [usersSnap, exSnap] = await Promise.all([
+  const [usersSnap, exSnap, currentSnap] = await Promise.all([
     db.collection('users').get(),
     db.collection('settings_free').doc('exercises').get(),
+    db.collection('settings_free').doc(DOC).get(),
   ]);
   const users = usersSnap.docs.map((d) => ({ id: d.id, userName: d.data().userName, isGuest: !!d.data().isGuest }));
   const exercises = exSnap.data()?.exercises || {};
   const { doc, errors } = buildFreeRaidDoc(input, users, exercises);
 
+  if (currentSnap.exists && regenHistoryChanged(currentSnap.data().regen, doc.regen, Date.now())) {
+    errors.push('過ぎた時刻の超回復が、今の設定と違います。前の行は残し、これからの時刻で行を足してください');
+  }
+
   console.log(`[free-raid] 体力 ${doc.goal}pt`);
+  doc.regen.forEach((s) => console.log(`  超回復 ${s.from} から 1時間に ${s.perHour}pt`));
   for (const [slot, key] of Object.entries(doc.exercises)) console.log(`  ${slot}: ${exercises[key].name} (${key})`);
   const nameOf = Object.fromEntries(users.map((u) => [u.id, u.userName]));
   for (const [uid, row] of Object.entries(doc.personal)) console.log(`  ${nameOf[uid]}: ${JSON.stringify(row)}`);

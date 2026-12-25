@@ -15,6 +15,7 @@ import {
   isFreeRaidDay,
   isFreeRaidOpen,
   pointsPerRep,
+  regenPerHourAt,
   resolveFreeRaidExercises,
   sanitizeFreeRaidConfig,
   weakSlotOf,
@@ -42,6 +43,7 @@ const EXERCISES: FreeExerciseMap = {
 const CONFIG: FreeRaidConfig = {
   ...defaultFreeRaidConfig(),
   goal: 100,
+  regen: [{ from: 0, perHour: 10 }],
   personal: { me: { pushup: 0.8, dips: 1.2 } },
 };
 const KEYS = resolveFreeRaidExercises(EXERCISES, CONFIG);
@@ -187,6 +189,31 @@ describe('buildFreeRaidState', () => {
     expect(build(later, '2026-12-27T23:00:00').remaining).toBe(80);
   });
 
+  it('超回復の速さは途中から変えられ、変える前の計算は変わらない', () => {
+    const at = (regen: FreeRaidConfig['regen'], now: string) =>
+      buildFreeRaidState({
+        dateKey: '2026-12-27',
+        now: jst(now),
+        userId: 'me',
+        config: { ...CONFIG, regen },
+        exercises: KEYS,
+        posts: [post('other', 's', 80, '2026-12-27T08:00:00')],
+        usersMap: {},
+      });
+    const faster = [{ from: jst('2026-12-27T12:00:00').getTime(), perHour: 20 }];
+    // 設定が無いあいだは 1時間に 5
+    expect(at([], '2026-12-27T12:00:00').remaining).toBe(40);
+    expect(at(faster, '2026-12-27T12:00:00').remaining).toBe(40);
+    // 4時間 × 5 ＋ 2時間 × 20
+    const s = at(faster, '2026-12-27T14:00:00');
+    expect(s.remaining).toBe(80);
+    // 開いたままの画面でも、替わる時刻をまたいで同じ値になる
+    const before = at(faster, '2026-12-27T11:00:00');
+    expect(freeRaidHpAt(before, jst('2026-12-27T14:00:00').getTime())).toBe(80);
+    expect(regenPerHourAt(s.regen, jst('2026-12-27T11:59:59').getTime())).toBe(5);
+    expect(regenPerHourAt(s.regen, jst('2026-12-27T12:00:00').getTime())).toBe(20);
+  });
+
   it('倒したら超回復は止まり、とどめの人と時刻が残る', () => {
     const s = build(
       [
@@ -267,11 +294,21 @@ describe('sanitizeFreeRaidConfig', () => {
     expect(
       sanitizeFreeRaidConfig({
         goal: 'x',
+        regen: [
+          { from: '2026-12-31T00:00:00+09:00', perHour: 15 },
+          { from: 'いつか', perHour: 3 },
+          { from: '2026-12-26T07:00:00+09:00', perHour: 5 },
+          { from: '2027-01-01T00:00:00+09:00', perHour: -1 },
+        ],
         exercises: { pushup: 'p', dips: 3, other: 'z' },
         personal: { u: { pushup: 0.8, dips: 9, squat: '1' }, v: null },
       }),
     ).toEqual({
-      goal: 13000,
+      goal: 10000,
+      regen: [
+        { from: jst('2026-12-26T07:00:00').getTime(), perHour: 5 },
+        { from: jst('2026-12-31T00:00:00').getTime(), perHour: 15 },
+      ],
       exercises: { pushup: 'p' },
       personal: { u: { pushup: 0.8 }, v: {} },
     });
