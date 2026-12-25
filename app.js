@@ -8028,6 +8028,7 @@ const WEEKLY_PAUSE_RESUME_NOTE = '再開は 1/4(月) の週から。';
 // 期間中に通常のデイリーミッションを作って保存しないためにも、この判定が要る
 const FREE_RAID_LABEL = '年末年始レイド';
 const FREE_RAID_START_DATE_KEY = '2026-12-26';
+const FREE_RAID_START_HOUR = 7; // 初日の開始時刻（JST）
 const FREE_RAID_END_DATE_KEY = '2027-01-03';
 const FREE_RAID_APP_URL = 'https://grow-rep.vercel.app/';
 
@@ -10537,7 +10538,7 @@ function renderFreeRaidNoticeCard(dateKey) {
             </div>
             <div class="daily-mission-date">${escapeHtml(formatDailyDateLabel(dateKey))}</div>
             <p class="raid-maintenance-lead">
-                ${escapeHtml(formatDailyDateLabel(FREE_RAID_START_DATE_KEY))}〜${escapeHtml(formatDailyDateLabel(FREE_RAID_END_DATE_KEY))}は、好きな種目で戦う${escapeHtml(FREE_RAID_LABEL)}を開催中です。<br>
+                ${escapeHtml(formatDailyDateLabel(FREE_RAID_START_DATE_KEY))}の朝${FREE_RAID_START_HOUR}:00〜${escapeHtml(formatDailyDateLabel(FREE_RAID_END_DATE_KEY))}は、好きな種目で戦う${escapeHtml(FREE_RAID_LABEL)}です。<br>
                 参戦は<a href="${FREE_RAID_APP_URL}">新しいアプリ</a>から。いつものアカウントでログインできます。
             </p>
         </div>

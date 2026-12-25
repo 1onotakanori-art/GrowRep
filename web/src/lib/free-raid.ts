@@ -25,6 +25,8 @@ import type { FreeExerciseMap } from './types';
 export const FREE_RAID_LABEL = '年末年始レイド';
 /** 期間（JST 日付キー、両端を含む） */
 export const FREE_RAID_START_DATE_KEY = '2026-12-26';
+/** 初日だけは朝のこの時刻（JST）から。それまでの投稿は点に入らず、超回復も始まらない */
+export const FREE_RAID_START_HOUR = 7;
 export const FREE_RAID_END_DATE_KEY = '2027-01-03';
 export const FREE_RAID_BOSS_NAME = 'マッスル鏡餅';
 /** ボスの最大体力（ポイント）。free_raid.goal があればそちらを使う */
@@ -146,6 +148,17 @@ export function sanitizeFreeRaidConfig(raw: unknown): FreeRaidConfig {
 /** その日が開催期間か。 */
 export function isFreeRaidDay(dateKey: string): boolean {
   return dateKey >= FREE_RAID_START_DATE_KEY && dateKey <= FREE_RAID_END_DATE_KEY;
+}
+
+/** 開始時刻（12/26 7:00 JST）。 */
+export function freeRaidStartAt(): Date {
+  const day = getDailyBoundariesJST(FREE_RAID_START_DATE_KEY).start.getTime();
+  return new Date(day + FREE_RAID_START_HOUR * HOUR_MS);
+}
+
+/** その時刻の投稿が点になるか。初日は 7:00 から、最終日は 24:00 まで。 */
+export function isFreeRaidOpen(at: Date): boolean {
+  return at >= freeRaidStartAt() && isFreeRaidDay(getDailyDateKeyJST(at));
 }
 
 /** 開催期間の日付キー（昇順）。 */
@@ -319,6 +332,8 @@ export interface FreeRaidState {
   days: FreeRaidDay[];
   /** 開始前の下見表示か（投稿できない） */
   preview: boolean;
+  /** 初日の開始時刻より前か（0:00〜7:00。案内だけで投稿できない） */
+  waiting: boolean;
 }
 
 function emptyReps(): Record<FreeRaidSlotId, number> {
@@ -389,7 +404,7 @@ export function buildFreeRaidState({
       date: p.date,
       key: p.date ? getDailyDateKeyJST(p.date) : '',
     }))
-    .filter((h) => h.slot && h.value > 0 && isFreeRaidDay(h.key))
+    .filter((h) => h.slot && h.value > 0 && isFreeRaidOpen(h.date))
     .sort((a, b) => a.date.getTime() - b.date.getTime());
 
   const raidersByDay: Record<string, Set<string>> = {};
@@ -404,7 +419,7 @@ export function buildFreeRaidState({
     (isRally(key) ? FREE_RAID_RALLY_BONUS : 1);
 
   let hp = config.goal;
-  let last = getDailyBoundariesJST(FREE_RAID_START_DATE_KEY).start.getTime();
+  let last = freeRaidStartAt().getTime();
   let clearedAt: Date | null = null;
   let finisher: string | null = null;
   const regenUntil = (at: number) => {
@@ -521,12 +536,13 @@ export function buildFreeRaidState({
       .filter((k) => k <= dateKey)
       .map(dayOf),
     preview,
+    waiting: !preview && now < freeRaidStartAt(),
   };
 }
 
 /** 画面を開いたままでも超回復が進んで見えるように、now 時点の残り体力を出す。 */
 export function freeRaidHpAt(state: FreeRaidState, now: number): number {
-  if (state.cleared || state.preview) return state.remaining;
+  if (state.cleared || state.preview || state.waiting) return state.remaining;
   const hours = Math.max(0, now - state.asOf) / HOUR_MS;
   return Math.min(state.goal, state.remaining + hours * FREE_RAID_REGEN_PER_HOUR);
 }

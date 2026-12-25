@@ -45,7 +45,7 @@ export default function BossStage({
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     setNow(Date.now());
-    if (state.cleared || state.preview) return;
+    if (state.cleared || state.preview || state.waiting) return;
     const id = window.setInterval(() => setNow(Date.now()), 60000);
     return () => window.clearInterval(id);
   }, [state]);

@@ -71,7 +71,7 @@ export default function RaidScoreView() {
       </div>
     );
   }
-  if (!free) return <SummerRaidScore />;
+  if (!free || free.waiting) return <SummerRaidScore />;
   return (
     <>
       {showSummer ? <SummerRaidScore /> : <FreeRaidScore state={free} />}

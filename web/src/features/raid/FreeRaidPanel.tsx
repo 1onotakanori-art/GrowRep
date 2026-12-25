@@ -7,7 +7,6 @@ import { RAID_SET_SPLITS, sumSetValues } from '../../lib/multi-set';
 import {
   formatDailyCount,
   formatDailyDateLabel,
-  getDailyDateKeyJST,
 } from '../../lib/daily-mission';
 import {
   FREE_RAID_END_DATE_KEY,
@@ -15,11 +14,12 @@ import {
   FREE_RAID_RALLY_BONUS,
   FREE_RAID_RALLY_MEMBERS,
   FREE_RAID_START_DATE_KEY,
+  FREE_RAID_START_HOUR,
   FREE_RAID_WEAK_BONUS,
   formatPoints,
   formatRate,
   freeRaidHpAt,
-  isFreeRaidDay,
+  isFreeRaidOpen,
   roundPoints,
   type FreeRaidSlotId,
   type FreeRaidState,
@@ -63,7 +63,7 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
       return false;
     }
     // 画面を開いたまま期間が終わった場合に備え、送信時にも確かめる
-    if (!isFreeRaidDay(getDailyDateKeyJST())) {
+    if (!isFreeRaidOpen(new Date())) {
       toast(`${FREE_RAID_LABEL}は終了しました`, 'error');
       await reloadDailyMission();
       return false;
@@ -107,7 +107,7 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
       />
 
       <p className={base.lead}>
-        {formatDailyDateLabel(FREE_RAID_START_DATE_KEY)}〜
+        {formatDailyDateLabel(FREE_RAID_START_DATE_KEY)}の朝{FREE_RAID_START_HOUR}:00〜
         {formatDailyDateLabel(FREE_RAID_END_DATE_KEY)}の{state.dayCount}日間、
         <strong>好きな種目</strong>で攻撃して、全員で1体のボスを倒します。
         どの種目を選んでも、いくつやってもOK。ボスは筋トレ後の<strong>超回復</strong>で、
@@ -117,6 +117,13 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
       {state.preview && (
         <p className={styles.preview}>
           <i className="fa-solid fa-eye" /> 開始前の下見です。投稿はできません。ボスの下のボタンで、姿と演出を見られます。
+        </p>
+      )}
+
+      {state.waiting && (
+        <p className={styles.preview}>
+          <i className="fa-solid fa-clock" /> 今日の朝{FREE_RAID_START_HOUR}
+          :00に始まります。それまでの投稿はポイントに入りません。時間になると、この画面が自動で切り替わります。
         </p>
       )}
 
@@ -173,7 +180,7 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
         </p>
       </div>
 
-      {selected && (
+      {selected && !state.waiting && (
         <div className={styles.inputWrap}>
           <MultiSetInput
             // 種目を替えたら入力欄を空に戻す（別の種目の回数で投稿しないように）

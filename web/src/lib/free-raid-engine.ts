@@ -13,9 +13,9 @@ import { getDailyBoundariesJST, getDailyDateKeyJST } from './daily-mission';
 import {
   FREE_RAID_CONFIG_DOC,
   FREE_RAID_END_DATE_KEY,
-  FREE_RAID_START_DATE_KEY,
   buildFreeRaidState,
   defaultFreeRaidConfig,
+  freeRaidStartAt,
   isFreeRaidDay,
   resolveFreeRaidExercises,
   sanitizeFreeRaidConfig,
@@ -70,7 +70,7 @@ const PAST_CACHE_MS = 10 * 60 * 1000;
 let past: { dateKey: string; at: number; posts: FreeRaidPost[] } | null = null;
 
 async function loadPosts(dateKey: string): Promise<FreeRaidPost[]> {
-  const from = getDailyBoundariesJST(FREE_RAID_START_DATE_KEY).start;
+  const from = freeRaidStartAt();
   const last =
     dateKey > FREE_RAID_END_DATE_KEY ? FREE_RAID_END_DATE_KEY : dateKey;
   const today = getDailyBoundariesJST(last);
@@ -105,14 +105,15 @@ export async function loadFreeRaidState(
 ): Promise<FreeRaidState | null> {
   const todayKey = getDailyDateKeyJST(now);
   const finished = todayKey > FREE_RAID_END_DATE_KEY;
-  const preview = todayKey < FREE_RAID_START_DATE_KEY && previewRequested();
+  const notYet = now < freeRaidStartAt();
+  const preview = notYet && previewRequested();
   if (!isFreeRaidDay(todayKey) && !preview && !(finished && includeFinished)) {
     return null;
   }
   const dateKey = finished ? FREE_RAID_END_DATE_KEY : todayKey;
   const [config, posts] = await Promise.all([
     loadConfig(),
-    preview ? Promise.resolve([]) : loadPosts(dateKey),
+    notYet ? Promise.resolve([]) : loadPosts(dateKey),
   ]);
   return buildFreeRaidState({
     dateKey,

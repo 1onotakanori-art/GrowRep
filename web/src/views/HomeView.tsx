@@ -16,7 +16,12 @@ import {
   WEEKLY_PAUSE_NOTE,
   WEEKLY_PAUSE_RESUME_NOTE,
 } from '../lib/raid-mode';
-import { FREE_RAID_BOSS_NAME, FREE_RAID_LABEL, formatPoints } from '../lib/free-raid';
+import {
+  FREE_RAID_BOSS_NAME,
+  FREE_RAID_LABEL,
+  FREE_RAID_START_HOUR,
+  formatPoints,
+} from '../lib/free-raid';
 import type { NavKey } from '../shell/BottomNav';
 import { Skeleton } from '../components/ui';
 import styles from './HomeView.module.css';
@@ -238,7 +243,9 @@ export default function HomeView({
                   />
                   {dailyMission.freeRaid.cleared
                     ? '討伐完了'
-                    : `弱点 ${dailyMission.freeRaid.today.weak.label}`}
+                    : dailyMission.freeRaid.waiting
+                      ? `朝${FREE_RAID_START_HOUR}:00に開始`
+                      : `弱点 ${dailyMission.freeRaid.today.weak.label}`}
                 </span>
               </div>
             </div>

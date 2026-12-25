@@ -4,6 +4,7 @@ import {
   FREE_RAID_END_DATE_KEY,
   FREE_RAID_SLOTS,
   FREE_RAID_START_DATE_KEY,
+  FREE_RAID_START_HOUR,
   bossForm,
   buildFreeRaidState,
   defaultFreeRaidConfig,
@@ -12,6 +13,7 @@ import {
   freeRaidDateKeys,
   freeRaidHpAt,
   isFreeRaidDay,
+  isFreeRaidOpen,
   pointsPerRep,
   resolveFreeRaidExercises,
   sanitizeFreeRaidConfig,
@@ -76,9 +78,20 @@ describe('期間', () => {
     expect(isFreeRaidDay('2027-01-04')).toBe(false);
   });
 
+  it('初日は朝7:00から、最終日は24:00まで', () => {
+    expect(isFreeRaidOpen(jst('2026-12-26T06:59:59'))).toBe(false);
+    expect(isFreeRaidOpen(jst('2026-12-26T07:00:00'))).toBe(true);
+    expect(isFreeRaidOpen(jst('2026-12-27T00:00:00'))).toBe(true);
+    expect(isFreeRaidOpen(jst('2027-01-03T23:59:59'))).toBe(true);
+    expect(isFreeRaidOpen(jst('2027-01-04T00:00:00'))).toBe(false);
+  });
+
   it('旧版 app.js の案内と期間が一致する', () => {
     expect(legacyApp).toContain(
       `const FREE_RAID_START_DATE_KEY = '${FREE_RAID_START_DATE_KEY}'`,
+    );
+    expect(legacyApp).toContain(
+      `const FREE_RAID_START_HOUR = ${FREE_RAID_START_HOUR};`,
     );
     expect(legacyApp).toContain(
       `const FREE_RAID_END_DATE_KEY = '${FREE_RAID_END_DATE_KEY}'`,
@@ -118,7 +131,7 @@ describe('buildFreeRaidState', () => {
   // CONFIG の体力は 100。12/26 の弱点は腕立て、12/27 はディップス
   it('期間中の対象種目だけを、人ごとの倍率と弱点込みで足す', () => {
     const s = build([
-      post('me', 'p', 10, '2026-12-26T00:00:00'), // 16 × 1.5 = 24
+      post('me', 'p', 10, '2026-12-26T07:00:00'), // 16 × 1.5 = 24
       post('me', 'd', 10, '2026-12-27T08:00:00'), // 30 × 1.5 = 45
       post('other', 'p', 10, '2026-12-27T23:59:59'), // 20
       post('me', 'p', 99, '2026-12-25T23:59:59'), // 開始前
@@ -204,6 +217,34 @@ describe('buildFreeRaidState', () => {
   it('名前が無い人のメールアドレスは出さない', () => {
     const s = build([]);
     expect(s.members.find((m) => m.userId === 'today')?.userName).toBe('名無しさん');
+  });
+});
+
+describe('初日の朝7:00まで', () => {
+  const day1 = (posts: FreeRaidPost[], now: string) =>
+    buildFreeRaidState({
+      dateKey: '2026-12-26',
+      now: jst(now),
+      userId: 'me',
+      config: CONFIG,
+      exercises: KEYS,
+      posts,
+      usersMap: { me: { userName: '自分' } },
+    });
+  it('7:00 までは満タンのまま待つ', () => {
+    const s = day1([], '2026-12-26T06:59:59');
+    expect([s.waiting, s.remaining, s.today.weak.id]).toEqual([true, 100, 'pushup']);
+    expect(freeRaidHpAt(s, jst('2026-12-26T06:59:59').getTime())).toBe(100);
+  });
+  it('7:00 より前の投稿は点に入らず、超回復は 7:00 以降のぶんだけ', () => {
+    const s = day1(
+      [
+        post('me', 's', 50, '2026-12-26T06:59:59'),
+        post('me', 's', 50, '2026-12-26T07:00:00'),
+      ],
+      '2026-12-26T09:00:00',
+    );
+    expect([s.waiting, s.points, s.remaining]).toEqual([false, 50, 70]);
   });
 });
 

@@ -22,6 +22,7 @@ import {
   checkAndFinalizePassedWeeks,
 } from '../lib/weekly-engine';
 import { loadDailyMissionState } from '../lib/daily-mission-engine';
+import { freeRaidStartAt } from '../lib/free-raid';
 import type { DailyMissionState } from '../lib/daily-mission';
 import type {
   FreeExerciseMap,
@@ -86,6 +87,25 @@ export function DataProvider({ children }: { children: ReactNode }) {
       console.error('[DataProvider] デイリーミッション取得失敗:', e);
     }
   }, [user, freeExercises, usersMap]);
+
+  // 年末年始レイドは朝7:00に始まる。開いたままの画面でも、その時刻に切り替える。
+  // スマホは裏に回るとタイマーが止まるので、画面に戻ってきたときにも確かめる
+  useEffect(() => {
+    const startAt = freeRaidStartAt().getTime();
+    if (!user || Date.now() >= startAt) return;
+    let done = false;
+    const check = () => {
+      if (done || Date.now() < startAt) return;
+      done = true;
+      reloadDailyMission();
+    };
+    const id = window.setTimeout(check, startAt - Date.now() + 500);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      window.clearTimeout(id);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [user, reloadDailyMission]);
 
   useEffect(() => {
     let cancelled = false;
