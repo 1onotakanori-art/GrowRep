@@ -121,22 +121,27 @@ export default function BossStage({
             -{formatPoints(hit.points)}
           </span>
         )}
+        {/* ボスの左右の空きに重ねる（縦の場所を取らない） */}
+        {!state.cleared && (
+          <>
+            <span className={`${styles.rule} ${styles.ruleOn} ${styles.ruleLeft}`}>
+              今日の弱点
+              <strong>
+                {today.weak.command} ×{FREE_RAID_WEAK_BONUS}
+              </strong>
+            </span>
+            <span
+              className={`${styles.rule} ${styles.ruleRight} ${today.rally ? styles.ruleOn : styles.ruleOff}`}
+            >
+              総攻撃 ×{FREE_RAID_RALLY_BONUS}
+              <strong>
+                {today.rally ? '発動中' : `あと${FREE_RAID_RALLY_MEMBERS - today.raiders}人`}
+              </strong>
+            </span>
+          </>
+        )}
       </div>
 
-      {!state.cleared && (
-        <div className={styles.rules}>
-          <span className={styles.ruleOn}>
-            <i className="fa-solid fa-crosshairs" /> 今日の弱点 {today.weak.label} ×
-            {FREE_RAID_WEAK_BONUS}
-          </span>
-          <span className={today.rally ? styles.ruleOn : styles.ruleOff}>
-            <i className="fa-solid fa-people-group" /> 総攻撃 ×{FREE_RAID_RALLY_BONUS}{' '}
-            {today.rally
-              ? '発動中'
-              : `あと${FREE_RAID_RALLY_MEMBERS - today.raiders}人`}
-          </span>
-        </div>
-      )}
     </div>
   );
 }
