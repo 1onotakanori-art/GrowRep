@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ModeProvider, useMode } from '../context/ModeContext';
 import { DataProvider, useData } from '../context/DataContext';
 import { DropsetProvider } from '../context/DropsetContext';
@@ -21,6 +21,7 @@ import YearSummaryView from '../views/YearSummaryView';
 import ChallengeView from '../views/ChallengeView';
 import ExercisesView from '../views/ExercisesView';
 import RaidScoreView from '../views/RaidScoreView';
+import ExchangePanel from '../features/raid/ExchangePanel';
 import DropsetHomeView from '../views/DropsetHomeView';
 import DropsetExercisesView from '../views/DropsetExercisesView';
 import DropsetRanking from '../features/dropset/DropsetRanking';
@@ -29,7 +30,7 @@ import SpecialEventResultModal from '../features/special/SpecialEventResultModal
 import styles from './AppShell.module.css';
 
 function ShellInner() {
-  const { mode } = useMode();
+  const { mode, setMode } = useMode();
   const { dailyMission, dailyLoading, loading: dataLoading } = useData();
   const {
     pending,
@@ -63,6 +64,30 @@ function ShellInner() {
     if (dailyMission && !dailyMission.cleared) setNavState('daily');
   }, [dailyLoading, dailyMission]);
 
+  // 年末年始レイドの間（開始前の案内を含む）、デイリーはレイドに替わり、
+  // その画面はレイドモードだけに置く。
+  //   どのモードからでも「デイリー」を開いたら、レイドモードへ移る
+  //   レイドモードに入ったら戦闘画面へ。出たら、レイドだけのタブからホームへ戻す
+  const raidOn = !!dailyMission?.freeRaid;
+  const lastMode = useRef(mode);
+  useLayoutEffect(() => {
+    const move = (k: NavKey) => {
+      setNavState(k);
+      window.scrollTo(0, 0);
+    };
+    const before = lastMode.current;
+    lastMode.current = mode;
+    if (!raidOn) {
+      if (nav === 'exchange') move('home');
+    } else if (mode === 'raid') {
+      if (before !== 'raid') move('daily');
+    } else if (before === 'raid') {
+      if (nav === 'daily' || nav === 'center' || nav === 'exchange') move('home');
+    } else if (nav === 'daily') {
+      setMode('raid');
+    }
+  }, [mode, nav, raidOn, setMode]);
+
   return (
     <div className={`app-shell ${styles.shell} mode-${mode}`}>
       <Header onOpenProfile={() => setProfileOpen(true)} />
@@ -93,6 +118,7 @@ function ShellInner() {
                 onFocusDone={() => setFocusExercise(null)}
               />
             ))}
+          {nav === 'exchange' && <ExchangePanel />}
           {nav === 'exercise' && (
             <ExercisesView
               focusKey={focusExercise}
@@ -119,6 +145,7 @@ function ShellInner() {
         active={nav}
         onChange={setNav}
         mode={mode}
+        raidOn={raidOn}
         dailyPending={!!dailyMission && !dailyMission.cleared}
       />
 

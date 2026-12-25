@@ -62,7 +62,6 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
   const selectedEx = selected?.exerciseKey
     ? freeExercises[selected.exerciseKey]
     : undefined;
-  const maxPoints = state.members[0]?.points || 0;
 
   function choose(id: FreeRaidSlotId) {
     setSlotId(id);
@@ -227,71 +226,6 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
           先に記録した人のぶんも含めて、その日の全員のダメージが×{FREE_RAID_RALLY_BONUS}になります。
         </p>
       </details>
-
-      <div className={base.distCard}>
-        <div className={base.distHead}>
-          <span>
-            <i className="fa-solid fa-scroll" /> 戦闘記録
-          </span>
-          <span className={base.distCount}>
-            今日 {formatPoints(state.todayPoints)}pt
-          </span>
-        </div>
-        {state.attacks.length === 0 ? (
-          <p className={base.distNote}>まだ誰も攻撃していません。</p>
-        ) : (
-          <ul className={styles.log}>
-            {state.attacks.map((a) => (
-              <li key={a.id} className={a.isMe ? styles.logMe : undefined}>
-                <span className={styles.logText}>
-                  <strong>{a.userName}</strong> {a.label} {formatDailyCount(a.reps)}回
-                  {a.weak && <span className={styles.logWeak}>弱点</span>}
-                </span>
-                <span className={styles.logPts}>{formatPoints(a.points)}pt</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
-      <div className={base.distCard}>
-        <div className={base.distHead}>
-          <span>
-            <i className="fa-solid fa-people-group" /> みんなの貢献
-          </span>
-          <span className={base.distCount}>
-            {state.activeCount}/{state.members.length} 人が参加
-          </span>
-        </div>
-        <ul className={base.contribList}>
-          {state.members.map((m) => (
-            <li
-              key={m.userId}
-              className={`${base.contribRow} ${m.isMe ? base.contribMe : ''}`}
-            >
-              <span className={base.contribName}>{m.userName}</span>
-              <span className={base.contribBarWrap}>
-                <span
-                  className={base.contribBar}
-                  style={{
-                    width: `${maxPoints > 0 ? (m.points / maxPoints) * 100 : 0}%`,
-                  }}
-                />
-              </span>
-              <span className={base.contribValue}>
-                {formatPoints(m.points)}pt
-                <span className={base.contribTarget}>
-                  {' '}
-                  {Math.round(m.share * 100)}%
-                </span>
-              </span>
-            </li>
-          ))}
-        </ul>
-        <p className={base.distNote}>
-          並ぶのは今日ログインした人と、期間中に記録した人です。
-        </p>
-      </div>
     </div>
   );
 }
