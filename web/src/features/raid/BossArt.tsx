@@ -41,6 +41,8 @@ export function hasPose(form: FreeRaidBossForm, pose: BossPose): boolean {
 /** 倒した姿の専用の絵があるか。あれば暗くも傾けもせず、そのまま見せる。 */
 export const hasDefeatedPicture = hasPictures && !!files[DEFEATED];
 
+const DEFEATED_SCALE = 0.82;
+
 const LINE = '#b9ae95';
 const INK = '#3a2f2a';
 
@@ -117,7 +119,9 @@ export default function BossArt({
   }, [form]);
 
   if (hasPictures) {
-    const scale = form === 0 || pose === 'stand' ? 1 : POSE_SCALE[pose][form - 1];
+    let scale = 1;
+    if (form === 0) scale = hasDefeatedPicture ? DEFEATED_SCALE : 1;
+    else if (pose !== 'stand') scale = POSE_SCALE[pose][form - 1];
     return (
       <img
         src={pictureOf(form, pose) || pictureOf(form, 'stand')}
