@@ -10,6 +10,8 @@ export type NavKey =
   | 'center'
   /** 交換（年末年始レイドの間、レイドモードだけに出る） */
   | 'exchange'
+  /** ステータス（同上） */
+  | 'status'
   | 'mypage'
   /** ボトムナビには出さないサブページ（ホームのバナー／マイページから開く） */
   | 'report'
@@ -36,6 +38,7 @@ const BASE: Item[] = [
 const RAID_ITEMS: Item[] = [
   { key: 'home', label: 'ホーム', icon: 'fa-house' },
   { key: 'daily', label: 'レイド', icon: 'fa-dragon' },
+  { key: 'status', label: 'ステータス', icon: 'fa-chart-line' },
   { key: 'center', label: '記録', icon: 'fa-scroll' },
   { key: 'exchange', label: '交換', icon: 'fa-gift' },
   { key: 'mypage', label: 'マイページ', icon: 'fa-user' },

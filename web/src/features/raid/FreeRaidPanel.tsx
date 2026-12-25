@@ -223,7 +223,9 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
           ボスは筋トレ後の超回復で、時間がたつと少しずつ体力が戻り、傷つくほどムキムキになります。
         </p>
         <p className={base.distNote}>
-          あなたの倍率は、これまでの記録から決めました。得意な種目は低く、苦手な種目は高くなります。
+          {/* 個人倍率を全員1倍にしている間は、決め方の説明を出さない */}
+          {state.members.some((m) => Object.values(m.power).some((p) => p !== 1)) &&
+            'あなたの倍率は、これまでの記録から決めました。得意な種目は低く、苦手な種目は高くなります。'}
           弱点は毎日替わります。その日に{FREE_RAID_RALLY_MEMBERS}人以上が記録すると総攻撃になり、
           先に記録した人のぶんも含めて、その日の全員のダメージが×{FREE_RAID_RALLY_BONUS}になります。
         </p>
