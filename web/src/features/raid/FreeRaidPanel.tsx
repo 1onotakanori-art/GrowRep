@@ -24,6 +24,12 @@ import {
   type FreeRaidSlotId,
   type FreeRaidState,
 } from '../../lib/free-raid';
+import { loadFreeRaidConfig } from '../../lib/free-raid-engine';
+import {
+  addPreviewPosts,
+  runPreviewAction,
+  type PreviewAction,
+} from '../../lib/free-raid-preview';
 import BossStage, { type Hit } from './BossStage';
 import MultiSetInput from '../daily/MultiSetInput';
 import { ViewHeader } from '../../components/ui';
@@ -32,6 +38,15 @@ import styles from './FreeRaid.module.css';
 
 /** 最後に選んだ種目。投稿後の再読み込みや画面の行き来でも選び直さずに済むように */
 const SLOT_KEY = 'growrep_free_raid_slot';
+
+/** 下見のときだけ出る、練習用のボタン */
+const PREVIEW_ACTIONS: { id: PreviewAction; label: string }[] = [
+  { id: 'friends', label: '仲間2人が攻撃' },
+  { id: 'big', label: '一気に2,000pt削る' },
+  { id: 'sleep', label: '8時間進める' },
+  { id: 'before', label: '朝7:00前の画面' },
+  { id: 'reset', label: '最初に戻す' },
+];
 
 /** 年末年始レイドの画面（デイリータブ）。種目を選んで、そのまま記録できる。 */
 export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
@@ -58,21 +73,21 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
 
   async function handleSubmit(values: number[]): Promise<boolean> {
     if (!user || !selected?.exerciseKey || values.length === 0) return false;
-    if (state.preview) {
-      toast('下見の表示なので、まだ投稿できません', 'error');
-      return false;
-    }
     // 画面を開いたまま期間が終わった場合に備え、送信時にも確かめる
-    if (!isFreeRaidOpen(new Date())) {
+    if (!state.preview && !isFreeRaidOpen(new Date())) {
       toast(`${FREE_RAID_LABEL}は終了しました`, 'error');
       await reloadDailyMission();
       return false;
     }
     setBusy(true);
     try {
-      await submitPosts(user, selected.exerciseKey, values);
+      if (state.preview) {
+        addPreviewPosts(user.uid, selected.exerciseKey, values);
+      } else {
+        await submitPosts(user, selected.exerciseKey, values);
+      }
       const pts = roundPoints(sumSetValues(values) * selected.rate);
-      const left = freeRaidHpAt(state, Date.now()) - pts;
+      const left = freeRaidHpAt(state, state.preview ? state.asOf : Date.now()) - pts;
       toast(
         state.cleared
           ? `${formatPoints(pts)}pt を記録しました（ボスは討伐済み）`
@@ -96,6 +111,12 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
     }
   }
 
+  async function runPreview(action: PreviewAction) {
+    const points = runPreviewAction(action, freeExercises, await loadFreeRaidConfig());
+    await reloadDailyMission();
+    setHit(points > 0 && !state.cleared ? { id: Date.now(), points } : null);
+  }
+
   return (
     <div className="fade-in">
       <ViewHeader
@@ -116,7 +137,7 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
 
       {state.preview && (
         <p className={styles.preview}>
-          <i className="fa-solid fa-eye" /> 開始前の下見です。投稿はできません。ボスの下のボタンで、姿と演出を見られます。
+          <i className="fa-solid fa-eye" /> 開始前の下見です。ここでの投稿は練習で、記録には残りません。
         </p>
       )}
 
@@ -128,6 +149,16 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
       )}
 
       <BossStage state={state} hit={hit} />
+
+      {state.preview && (
+        <div className={styles.demo}>
+          {PREVIEW_ACTIONS.map((a) => (
+            <button key={a.id} type="button" onClick={() => runPreview(a.id)}>
+              {a.id === 'before' && state.waiting ? '始まった後の画面' : a.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className={base.distCard}>
         <div className={base.distHead}>

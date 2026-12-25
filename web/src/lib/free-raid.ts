@@ -354,7 +354,7 @@ export interface FreeRaidAttack {
 
 export interface FreeRaidState {
   dateKey: string;
-  /** 何日目か（1始まり）。開始前の下見では 0 */
+  /** 何日目か（1始まり） */
   day: number;
   dayCount: number;
   goal: number;
@@ -376,7 +376,7 @@ export interface FreeRaidState {
   activeCount: number;
   me: FreeRaidMember;
   days: FreeRaidDay[];
-  /** 開始前の下見表示か（投稿できない） */
+  /** 開始前の下見か（投稿はこの端末の中の練習になる） */
   preview: boolean;
   /** 初日の開始時刻より前か（0:00〜7:00。案内だけで投稿できない） */
   waiting: boolean;
@@ -580,13 +580,13 @@ export function buildFreeRaidState({
       .filter((k) => k <= dateKey)
       .map(dayOf),
     preview,
-    waiting: !preview && now < freeRaidStartAt(),
+    waiting: now < freeRaidStartAt(),
   };
 }
 
 /** 画面を開いたままでも超回復が進んで見えるように、now 時点の残り体力を出す。 */
 export function freeRaidHpAt(state: FreeRaidState, now: number): number {
-  if (state.cleared || state.preview || state.waiting) return state.remaining;
+  if (state.cleared || state.waiting) return state.remaining;
   return Math.min(
     state.goal,
     state.remaining + regenBetween(state.regen, state.asOf, now),

@@ -197,13 +197,6 @@
   font-size: 12px;
   font-weight: 800;
 }
-.demo button[aria-pressed='true'] {
-  background: #fac775;
-  color: #412402;
-}
-.demo button:disabled {
-  opacity: 0.4;
-}
 .damage {
   position: absolute;
   left: 0;

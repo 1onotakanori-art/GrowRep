@@ -23,6 +23,7 @@ import {
   type FreeRaidPost,
   type FreeRaidState,
 } from './free-raid';
+import { isPreviewRequested, previewInput } from './free-raid-preview';
 import type { FreeExerciseMap, Post, UserData } from './types';
 
 /**
@@ -30,7 +31,7 @@ import type { FreeExerciseMap, Post, UserData } from './types';
  * 人によって違う合計が見えるので、一度読めた値があればそれで続ける。
  */
 let lastConfig: FreeRaidConfig | null = null;
-async function loadConfig(): Promise<FreeRaidConfig> {
+export async function loadFreeRaidConfig(): Promise<FreeRaidConfig> {
   try {
     const snap = await getDoc(doc(db, 'settings_free', FREE_RAID_CONFIG_DOC));
     lastConfig = snap.exists()
@@ -87,11 +88,6 @@ async function loadPosts(dateKey: string): Promise<FreeRaidPost[]> {
   return [...before, ...current];
 }
 
-/** 開始前の下見（URL に ?raidPreview=1）。投稿はできない。 */
-function previewRequested(): boolean {
-  return new URLSearchParams(window.location.search).get('raidPreview') === '1';
-}
-
 /**
  * 年末年始レイドの状態。期間外は null。
  * includeFinished を渡すと、終了後も最終日時点の結果を返す（得点の画面用）。
@@ -106,13 +102,22 @@ export async function loadFreeRaidState(
   const todayKey = getDailyDateKeyJST(now);
   const finished = todayKey > FREE_RAID_END_DATE_KEY;
   const notYet = now < freeRaidStartAt();
-  const preview = notYet && previewRequested();
-  if (!isFreeRaidDay(todayKey) && !preview && !(finished && includeFinished)) {
+  if (notYet && isPreviewRequested()) {
+    const config = await loadFreeRaidConfig();
+    return buildFreeRaidState({
+      ...previewInput(usersMap),
+      userId,
+      config,
+      exercises: resolveFreeRaidExercises(freeExercises, config),
+      preview: true,
+    });
+  }
+  if (!isFreeRaidDay(todayKey) && !(finished && includeFinished)) {
     return null;
   }
   const dateKey = finished ? FREE_RAID_END_DATE_KEY : todayKey;
   const [config, posts] = await Promise.all([
-    loadConfig(),
+    loadFreeRaidConfig(),
     notYet ? Promise.resolve([]) : loadPosts(dateKey),
   ]);
   return buildFreeRaidState({
@@ -122,8 +127,7 @@ export async function loadFreeRaidState(
     exercises: resolveFreeRaidExercises(freeExercises, config),
     posts,
     usersMap,
-    preview,
-    // 終了後は最終日の終わりの体力で止める。下見は満タンで見せる
+    // 終了後は最終日の終わりの体力で止める
     now: finished ? getDailyBoundariesJST(dateKey).end : now,
   });
 }
