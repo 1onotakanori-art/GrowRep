@@ -31,7 +31,7 @@ import type {
   WeeklyConfig,
 } from '../lib/types';
 
-interface DataCtx {
+export interface DataCtx {
   freeExercises: FreeExerciseMap;
   setFreeExercises: (m: FreeExerciseMap) => void;
   usersMap: Record<string, UserData>;
@@ -50,6 +50,7 @@ interface DataCtx {
 }
 
 const Ctx = createContext<DataCtx | null>(null);
+export { Ctx as DataContext };
 
 export function DataProvider({ children }: { children: ReactNode }) {
   const { mode, refreshToken } = useMode();
