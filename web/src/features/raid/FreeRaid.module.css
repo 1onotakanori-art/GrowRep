@@ -39,6 +39,10 @@
   color: #fff;
   overflow: hidden;
 }
+/* セットの窓が2段になったら、増えた高さのぶんボスを縮めて1画面に収める */
+.battle:has([data-set-rows='2']) {
+  --pad-extra: 40px;
+}
 .stageLabel {
   display: flex;
   justify-content: space-between;
@@ -290,8 +294,8 @@
   display: block;
   width: 100%;
   /* 画面の高さから、ボス以外（ヘッダー・コマンド・溜める・攻撃・下のナビ）を引いた残り */
-  height: clamp(96px, calc(100vh - 494px), 270px);
-  height: clamp(96px, calc(100svh - 494px), 270px);
+  height: clamp(96px, calc(100vh - 494px - var(--pad-extra, 0px)), 270px);
+  height: clamp(96px, calc(100svh - 494px - var(--pad-extra, 0px)), 270px);
   object-fit: contain;
 }
 .bossIdle {
