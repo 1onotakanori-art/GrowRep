@@ -49,6 +49,8 @@ export interface FreeRaidSlot {
   id: FreeRaidSlotId;
   /** 画面に出す短い名前 */
   label: string;
+  /** コマンドの狭い枠に出す、さらに短い名前（5文字まで） */
+  command: string;
   part: string;
   /** 種目倍率（1回あたりの基本ポイント） */
   multiplier: number;
@@ -60,6 +62,7 @@ export const FREE_RAID_SLOTS: FreeRaidSlot[] = [
   {
     id: 'pushup',
     label: '腕立て伏せ',
+    command: '腕立て',
     part: '胸',
     multiplier: 2,
     exerciseNames: ['プッシュアップ(レイド)', 'プッシュアップ'],
@@ -67,6 +70,7 @@ export const FREE_RAID_SLOTS: FreeRaidSlot[] = [
   {
     id: 'dips',
     label: 'ディップス',
+    command: 'ディップス',
     part: '肩',
     multiplier: 2.5,
     exerciseNames: ['ディップス(レイド)', 'ディップス①'],
@@ -74,6 +78,7 @@ export const FREE_RAID_SLOTS: FreeRaidSlot[] = [
   {
     id: 'pullup',
     label: '懸垂',
+    command: '懸垂',
     part: '背中',
     multiplier: 3,
     exerciseNames: ['懸垂(レイド)', '懸垂'],
@@ -81,6 +86,7 @@ export const FREE_RAID_SLOTS: FreeRaidSlot[] = [
   {
     id: 'kneeroll',
     label: '膝コロ',
+    command: '膝コロ',
     part: '腹',
     multiplier: 2,
     exerciseNames: ['膝コロ(レイド)', '膝コロ'],
@@ -88,6 +94,7 @@ export const FREE_RAID_SLOTS: FreeRaidSlot[] = [
   {
     id: 'squat',
     label: 'スクワット',
+    command: 'スクワット',
     part: '脚',
     multiplier: 1,
     exerciseNames: ['スクワット(レイド)', 'スクワット'],

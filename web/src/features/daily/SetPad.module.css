@@ -1,0 +1,133 @@
+.pad {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  /* 連打で画面が拡大したり、文字が選択されたりしないように */
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.pad button {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* セットの窓 */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+  gap: 8px;
+  /* 右上の × がはみ出す分 */
+  padding-top: 6px;
+}
+.rowWrap {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.row {
+  position: relative;
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 8px 0 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.row::-webkit-scrollbar {
+  display: none;
+}
+.chip {
+  position: relative;
+  min-height: 60px;
+  background: var(--surface-2);
+  border: 1.5px solid var(--border);
+  border-radius: 12px;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.rowWrap .chip {
+  flex: 0 0 58px;
+  min-height: 48px;
+}
+.chipOn {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.chipBody {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 4px;
+}
+.chipIdx {
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text-3);
+}
+.chipValue,
+.chipEmpty {
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+.chipEmpty {
+  color: var(--text-3);
+  opacity: 0.6;
+}
+.remove {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-3);
+  font-size: 11px;
+  display: grid;
+  place-items: center;
+}
+.add {
+  display: grid;
+  place-items: center;
+  border-style: dashed;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 18px;
+}
+
+/* 回数のボタン */
+.keys {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+.key {
+  min-height: 48px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--surface-3);
+  font-size: 17px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  transition: transform 0.08s ease, background 0.08s ease;
+}
+.key:active {
+  transform: scale(0.94);
+  background: var(--accent-soft);
+}
+.key:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.clear {
+  background: transparent;
+  color: var(--text-2);
+  font-size: 13px;
+}
