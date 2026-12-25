@@ -1,82 +1,11 @@
 .preview {
-  margin-bottom: var(--sp-5);
-  padding: 9px 11px;
+  margin-bottom: var(--sp-4);
+  padding: 10px 11px;
   border-radius: var(--radius-sm);
   background: var(--gold-soft);
   font-size: 12px;
   font-weight: 700;
   color: var(--text-2);
-}
-
-.slots {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 0 4px;
-}
-.slot {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-height: 52px;
-  padding: 8px 10px;
-  border: 1.5px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
-  text-align: left;
-  transition: border-color 0.15s ease, background 0.15s ease;
-}
-.slot:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-.slotOn {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-.slotPart {
-  flex: 0 0 34px;
-  text-align: center;
-  font-size: 11px;
-  font-weight: 800;
-  color: var(--accent);
-}
-.slotName {
-  flex: 1;
-  min-width: 0;
-  font-size: 14px;
-  font-weight: 800;
-}
-.slotSub {
-  display: block;
-  font-size: 10.5px;
-  font-weight: 600;
-  color: var(--text-3);
-}
-.slotReps {
-  font-size: 12px;
-  color: var(--text-2);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.slotRate {
-  flex: 0 0 66px;
-  text-align: right;
-  font-size: 17px;
-  font-weight: 900;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.slotUnit {
-  margin-left: 2px;
-  font-size: 10px;
-  font-weight: 700;
-  color: var(--text-3);
-}
-
-.inputWrap {
-  margin-bottom: var(--sp-4);
 }
 
 .switch {
@@ -88,15 +17,211 @@
   color: var(--accent);
 }
 
-/* ボスの舞台。ライト/ダークどちらでも同じ暗い背景にする */
-.stage {
-  margin-bottom: var(--sp-4);
-  padding: 14px;
+/*
+ * 戦闘画面。ボス・コマンド・溜める・攻撃を1つにまとめる。
+ * ライト/ダークどちらでも同じ暗い背景にするので、中の部品の色もここで決める。
+ */
+.battle {
+  --accent: #fac775;
+  --accent-soft: rgba(250, 199, 117, 0.2);
+  --surface: #1d1838;
+  --surface-2: #2a2350;
+  --surface-3: #3a3263;
+  --border: #4a4180;
+  --border-strong: #5d5398;
+  --text: #fff;
+  --text-2: #d9d4ee;
+  --text-3: #b3abd6;
+  margin: -6px 0 var(--sp-4);
+  padding: 8px 12px 12px;
   border-radius: var(--radius);
   background: #1d1838;
   color: #fff;
   overflow: hidden;
 }
+.stageLabel {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 15px;
+  color: #b3abd6;
+}
+
+/* コマンド（種目）。スマホの幅で5つとも並ぶ */
+.commands {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: 8px;
+}
+.command {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 58px;
+  padding: 4px 0;
+  border: 1.5px solid #4a4180;
+  border-radius: 10px;
+  background: #2a2350;
+  line-height: 1.3;
+  white-space: nowrap;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.command:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.commandOn {
+  border-color: #fac775;
+  background: #4a3d8f;
+  box-shadow: 0 0 0 1px #fac775;
+}
+.commandPart {
+  font-size: 10px;
+  font-weight: 700;
+  color: #b3abd6;
+}
+.commandWeak .commandPart {
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: #fac775;
+  color: #412402;
+  font-weight: 800;
+}
+.commandName {
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.commandRate {
+  font-size: 14px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+.commandUnit {
+  margin-left: 1px;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #d9d4ee;
+}
+
+/* 溜める・攻撃 */
+.charge {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 20px;
+  color: #d9d4ee;
+  font-variant-numeric: tabular-nums;
+}
+.charge strong {
+  margin-left: 4px;
+  font-size: 17px;
+  font-weight: 900;
+  color: #fac775;
+}
+.attack {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 8px;
+  border-radius: 12px;
+  background: #e24b4a;
+  color: #fff;
+  font-size: 17px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  touch-action: manipulation;
+  transition: transform 0.1s ease, background 0.15s ease;
+}
+.attack:active {
+  transform: scale(0.98);
+}
+.attack:disabled {
+  background: #3a3263;
+  color: #b3abd6;
+  cursor: default;
+}
+.waiting {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #2a2350;
+  font-size: 12px;
+  font-weight: 700;
+  color: #d9d4ee;
+}
+
+/* 倍率とルール（ふだんは閉じておく） */
+.details summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 4px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+.details summary::-webkit-details-marker {
+  display: none;
+}
+.details summary i {
+  margin-right: 4px;
+  color: var(--accent);
+}
+.rates {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0 10px;
+  padding: 0 4px;
+  list-style: none;
+}
+.rates li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.rateName {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 800;
+}
+.rateSub {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-3);
+}
+.rateReps {
+  font-size: 12px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.ratePts {
+  flex: 0 0 62px;
+  text-align: right;
+  font-size: 15px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+.rateUnit {
+  margin-left: 2px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-3);
+}
+
 .bossHead {
   display: flex;
   align-items: baseline;
@@ -104,7 +229,8 @@
   gap: 8px;
 }
 .bossName {
-  font-size: 17px;
+  font-size: 16px;
+  line-height: 22px;
   font-weight: 900;
 }
 .bossMood {
@@ -114,8 +240,8 @@
 }
 .hpBar {
   position: relative;
-  height: 15px;
-  margin: 8px 0 4px;
+  height: 12px;
+  margin: 5px 0 3px;
   border-radius: 4px;
   background: #3a3263;
   overflow: hidden;
@@ -151,8 +277,9 @@
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
+  line-height: 17px;
   font-variant-numeric: tabular-nums;
   color: #d9d4ee;
 }
@@ -162,8 +289,9 @@
 .boss {
   display: block;
   width: 100%;
-  height: auto;
-  max-height: 270px;
+  /* 画面の高さから、ボス以外（ヘッダー・コマンド・溜める・攻撃・下のナビ）を引いた残り */
+  height: clamp(96px, calc(100vh - 526px), 270px);
+  height: clamp(96px, calc(100svh - 526px), 270px);
   object-fit: contain;
 }
 .bossIdle {
@@ -183,9 +311,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  margin-bottom: 8px;
-  font-size: 12px;
-  color: #d9d4ee;
+  margin-top: 8px;
 }
 .demo button {
   min-width: 36px;
@@ -218,9 +344,9 @@
 }
 .ruleOn,
 .ruleOff {
-  padding: 5px 10px;
+  padding: 3px 9px;
   border-radius: var(--radius-pill);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 800;
 }
 .ruleOn {
@@ -230,10 +356,6 @@
 .ruleOff {
   background: #3a3263;
   color: #d9d4ee;
-}
-
-.slotWeak .slotPart {
-  color: var(--flame);
 }
 
 .log {

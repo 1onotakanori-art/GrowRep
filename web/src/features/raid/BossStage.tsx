@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   BOSS_FORM_LABEL,
   FREE_RAID_BOSS_NAME,
+  FREE_RAID_LABEL,
   FREE_RAID_RALLY_BONUS,
   FREE_RAID_RALLY_MEMBERS,
   FREE_RAID_WEAK_BONUS,
@@ -11,6 +12,7 @@ import {
   regenPerHourAt,
   type FreeRaidState,
 } from '../../lib/free-raid';
+import { formatDailyDateLabel } from '../../lib/daily-mission';
 import BossArt, { hasDefeatedPicture, hasPose, type BossPose } from './BossArt';
 import styles from './FreeRaid.module.css';
 
@@ -71,7 +73,13 @@ export default function BossStage({
   const { today } = state;
 
   return (
-    <div className={styles.stage}>
+    <div>
+      <div className={styles.stageLabel}>
+        <span>{FREE_RAID_LABEL}</span>
+        <span>
+          {formatDailyDateLabel(state.dateKey)}・{state.day}日目 / {state.dayCount}日
+        </span>
+      </div>
       <div className={styles.bossHead}>
         <span className={styles.bossName}>{FREE_RAID_BOSS_NAME}</span>
         <span className={styles.bossMood}>{BOSS_FORM_LABEL[form]}</span>

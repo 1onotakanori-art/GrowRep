@@ -6,50 +6,13 @@
 export const MULTI_SET_MAX = 10;
 /** 1セットあたりの回数の上限（単発投稿と同じ） */
 export const MULTI_SET_VALUE_MAX = 10000;
-/** 分け方の候補で、1セットがこれ未満になるものは出さない */
-export const MULTI_SET_MIN_PER = 5;
-/** 候補に出すセット数の範囲 */
-export const MULTI_SET_SPLIT_MIN = 2;
-export const MULTI_SET_SPLIT_MAX = 5;
+/** 回数を足し引きするボタン（1回の押下で動く数） */
+export const MULTI_SET_STEPS = [-1, 1, 5, 10];
 
-/** 分け方の候補1つ（例: 3×14） */
-export interface SetSplit {
-  id: string;
-  label: string;
-  values: number[];
+/** ボタンを押したあとの回数。0より下にも、1セットの上限より上にもしない。 */
+export function stepSetValue(value: number, step: number): number {
+  return Math.min(MULTI_SET_VALUE_MAX, Math.max(0, value + step));
 }
-
-function makeSplit(sets: number, per: number): SetSplit {
-  return {
-    id: `${sets}x${per}`,
-    label: `${sets}×${per}`,
-    values: Array.from({ length: sets }, () => per),
-  };
-}
-
-/**
- * 残り回数から分け方の候補を作る。1セット = ⌈残り ÷ セット数⌉。
- * 1セットが MULTI_SET_MIN_PER 未満になる候補は捨てる。
- * 1つも残らないほど残りが少ない時は「1×残り」だけを返す。残りが0以下なら空。
- */
-export function suggestSetSplits(remaining: number): SetSplit[] {
-  const r = Math.floor(remaining);
-  if (!(r > 0)) return [];
-  const out: SetSplit[] = [];
-  for (let n = MULTI_SET_SPLIT_MIN; n <= MULTI_SET_SPLIT_MAX; n++) {
-    const per = Math.ceil(r / n);
-    if (per < MULTI_SET_MIN_PER) break;
-    out.push(makeSplit(n, per));
-  }
-  return out.length > 0 ? out : [makeSplit(1, r)];
-}
-
-/** レイドの日の候補（個人目標が無く、残りはみんなの合計で大きすぎるので固定） */
-export const RAID_SET_SPLITS: SetSplit[] = [
-  makeSplit(3, 10),
-  makeSplit(3, 15),
-  makeSplit(3, 20),
-];
 
 /**
  * 入力欄の文字列を投稿する回数の配列にする。空欄と0は捨てる。
