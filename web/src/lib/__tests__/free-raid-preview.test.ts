@@ -57,6 +57,8 @@ describe('年末年始レイドの下見', () => {
   it('朝7:00前の画面に切り替えられ、最初に戻せる', () => {
     act('before');
     expect(state()).toMatchObject({ waiting: true, remaining: 10000 });
+    act('friends');
+    expect(state().waiting).toBe(false);
     act('reset');
     expect(state()).toMatchObject({ waiting: false, remaining: 10000, points: 0 });
   });

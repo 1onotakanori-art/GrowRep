@@ -51,6 +51,8 @@ export function runPreviewAction(
   freeExercises: FreeExerciseMap,
 ): number {
   const keys = resolveFreeRaidExercises(freeExercises, config);
+  // 開始前の画面のまま攻撃を押したら、始まった後の画面に進める
+  if (action === 'friends' || action === 'big') beforeStart = false;
   if (action === 'friends') {
     if (keys.dips) addPreviewPosts('preview_a', keys.dips, [20]);
     if (keys.pullup) addPreviewPosts('preview_b', keys.pullup, [10]);
