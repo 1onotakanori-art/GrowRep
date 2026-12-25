@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
+import { useTheme } from '../../context/ThemeContext';
 import { useToast } from '../../context/ToastContext';
 import { submitPosts } from '../../lib/posts';
 import { sumSetValues } from '../../lib/multi-set';
@@ -51,6 +52,7 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
   const { user } = useAuth();
   const { freeExercises, reloadDailyMission } = useData();
   const { toast } = useToast();
+  const { resolved } = useTheme();
   const [busy, setBusy] = useState(false);
   const [hit, setHit] = useState<Hit | null>(null);
   const [slotId, setSlotId] = useState<string | null>(() =>
@@ -117,7 +119,7 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
   return (
     <div className="fade-in">
       {/* 敵 → コマンド → 溜める → 攻撃 を、スクロールなしで1画面に収める */}
-      <div className={styles.battle}>
+      <div className={`${styles.battle} ${resolved === 'dark' ? styles.battleDark : ''}`}>
         <BossStage state={state} hit={hit} />
 
         <div className={styles.commands} role="radiogroup" aria-label="種目">
