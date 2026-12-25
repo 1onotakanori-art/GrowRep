@@ -229,6 +229,17 @@ describe('buildFreeRaidState', () => {
     expect(freeRaidHpAt(s, Date.now())).toBe(0);
   });
 
+  it('攻撃の合間に戻ったごくわずかな体力は、討伐の判定で切り捨てる', () => {
+    const s = build(
+      [
+        post('other', 's', 50, '2026-12-27T08:00:00'),
+        post('other', 's', 50, '2026-12-27T08:00:01'), // 1秒で 0.003 戻る
+      ],
+      '2026-12-27T09:00:00',
+    );
+    expect([s.cleared, s.remaining]).toEqual([true, 0]);
+  });
+
   it('戦闘記録は新しい順で、同時に投稿したセットは1回にまとめる', () => {
     const s = build([
       post('me', 's', 10, '2026-12-27T08:00:00'),

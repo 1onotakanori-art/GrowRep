@@ -481,7 +481,8 @@ export function buildFreeRaidState({
     const pts = value * pointsPerRep(config, uid, slot) * bonusOf(key, slot);
     regenUntil(date.getTime());
     hp -= pts;
-    if (!clearedAt && hp <= 1e-6) {
+    // 表示が 0 になる端数（攻撃の合間に戻ったごくわずかな体力）も、倒したことにする
+    if (!clearedAt && roundPoints(hp) <= 0) {
       clearedAt = date;
       finisher = memberOf(uid).userName;
     }
