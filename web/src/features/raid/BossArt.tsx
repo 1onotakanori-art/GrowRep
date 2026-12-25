@@ -15,6 +15,7 @@ const PREFIX: Record<BossPose, string> = {
   damage: 'boss_damage_',
   recovery: 'boss_recovery_',
 };
+const DEFEATED = './boss/boss_defeated.png';
 const hasPictures = [1, 2, 3, 4, 5].every((n) => files[`./boss/boss_${n}.png`]);
 
 /**
@@ -27,8 +28,8 @@ const POSE_SCALE: Record<Exclude<BossPose, 'stand'>, number[]> = {
 };
 
 function pictureOf(form: FreeRaidBossForm, pose: BossPose): string | undefined {
-  // 倒した姿の絵はないので、最終形態を暗くして傾ける（BossStage 側の見た目）
-  if (form === 0) return files['./boss/boss_5.png'];
+  // 倒した姿の絵が無ければ、最終形態を暗くして傾ける（BossStage 側の見た目）
+  if (form === 0) return files[DEFEATED] || files['./boss/boss_5.png'];
   return files[`./boss/${PREFIX[pose]}${form}.png`];
 }
 
@@ -36,6 +37,9 @@ function pictureOf(form: FreeRaidBossForm, pose: BossPose): string | undefined {
 export function hasPose(form: FreeRaidBossForm, pose: BossPose): boolean {
   return hasPictures && form !== 0 && !!pictureOf(form, pose);
 }
+
+/** 倒した姿の専用の絵があるか。あれば暗くも傾けもせず、そのまま見せる。 */
+export const hasDefeatedPicture = hasPictures && !!files[DEFEATED];
 
 const LINE = '#b9ae95';
 const INK = '#3a2f2a';
@@ -105,6 +109,7 @@ export default function BossArt({
   // 攻撃した瞬間に絵が間に合うよう、今の姿の演出を先に読み込んでおく
   useEffect(() => {
     if (!hasPictures || form === 0) return;
+    if (form === 5 && hasDefeatedPicture) new Image().src = files[DEFEATED];
     for (const p of ['damage', 'recovery'] as const) {
       const src = pictureOf(form, p);
       if (src) new Image().src = src;

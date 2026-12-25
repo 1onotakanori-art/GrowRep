@@ -11,7 +11,7 @@ import {
   freeRaidHpAt,
   type FreeRaidState,
 } from '../../lib/free-raid';
-import BossArt, { hasPose, type BossPose } from './BossArt';
+import BossArt, { hasDefeatedPicture, hasPose, type BossPose } from './BossArt';
 import styles from './FreeRaid.module.css';
 
 /** 投稿した直後の一撃。id が変わるたびに演出をやり直す。 */
@@ -113,7 +113,9 @@ export default function BossStage({
           <BossArt
             form={form}
             pose={hasPose(form, pose) ? pose : 'stand'}
-            className={`${styles.boss} ${form === 0 ? styles.bossDown : styles.bossIdle}`}
+            className={`${styles.boss} ${
+              form !== 0 ? styles.bossIdle : hasDefeatedPicture ? '' : styles.bossDown
+            }`}
           />
         </div>
         {shownHit && (

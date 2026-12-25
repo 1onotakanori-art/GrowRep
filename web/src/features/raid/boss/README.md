@@ -7,7 +7,8 @@
 | boss_1.png 〜 boss_5.png | 立ち姿。体力が 80 / 60 / 40 / 20% 以下になるたびに次へ進む（傷つくほどムキムキになる） |
 | boss_damage_1.png 〜 boss_damage_5.png | 投稿した直後の約1秒 |
 | boss_recovery_1.png 〜 boss_recovery_5.png | 超回復。開いた直後と1分ごとに数秒 |
+| boss_defeated.png | 倒した後の姿 |
 
 - 立ち姿の5枚がそろっていないときは、コードで描いたボスを使う
 - damage / recovery は、無い姿のところだけ立ち姿のまま動く
-- 倒した姿は専用の絵がないので、boss_5.png を暗くして傾ける
+- boss_defeated.png が無いときは、boss_5.png を暗くして傾ける
