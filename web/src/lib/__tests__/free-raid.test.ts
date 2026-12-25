@@ -258,6 +258,65 @@ describe('buildFreeRaidState', () => {
   });
 });
 
+describe('ステータスの画面', () => {
+  // 初日の弱点は腕立て(p)、2日目はディップス(d)。1時間に10ずつ戻る
+  it('体力の推移: 攻撃は縦に落ち、満タンになった時刻で折れ、日ごとの増減になる', () => {
+    const s = build(
+      [
+        post('other', 's', 30, '2026-12-26T10:00:00'),
+        post('other', 's', 50, '2026-12-26T23:00:00'),
+      ],
+      '2026-12-27T01:00:00',
+    );
+    const at = (t: string) => jst(t).getTime();
+    expect(s.hpLog).toEqual([
+      { at: at('2026-12-26T07:00:00'), hp: 100 },
+      { at: at('2026-12-26T10:00:00'), hp: 100 },
+      { at: at('2026-12-26T10:00:00'), hp: 70 },
+      { at: at('2026-12-26T13:00:00'), hp: 100 },
+      { at: at('2026-12-26T23:00:00'), hp: 100 },
+      { at: at('2026-12-26T23:00:00'), hp: 50 },
+      { at: at('2026-12-27T00:00:00'), hp: 60 },
+      { at: at('2026-12-27T01:00:00'), hp: 70 },
+    ]);
+    expect(s.hpDays).toEqual([
+      { dateKey: '2026-12-26', damage: 80, healed: 40, hp: 60 },
+      { dateKey: '2026-12-27', damage: 0, healed: 10, hp: 70 },
+    ]);
+    expect(s.remaining).toBe(70);
+  });
+  it('倒したあとの推移は0で止まる', () => {
+    const s = build([
+      post('other', 's', 500, '2026-12-26T10:00:00'),
+      post('other', 's', 10, '2026-12-27T10:00:00'),
+    ]);
+    expect(s.hpLog[s.hpLog.length - 1]).toEqual({
+      at: jst('2026-12-26T10:00:00').getTime(),
+      hp: 0,
+    });
+    expect(s.hpDays.map((d) => [d.damage, d.hp])).toEqual([
+      [100, 0],
+      [0, 0],
+    ]);
+  });
+  it('コインは記録した日に1枚、その日の弱点の種目もやれば1枚追加', () => {
+    const s = build([
+      post('me', 'p', 5, '2026-12-26T10:00:00'),
+      post('me', 'p', 5, '2026-12-26T11:00:00'),
+      post('me', 's', 5, '2026-12-27T10:00:00'),
+      post('other', 'd', 5, '2026-12-27T10:00:00'),
+    ]);
+    expect(s.coins).toEqual({ total: 3, todayDone: true, weakDone: false });
+    expect(build([]).coins.total).toBe(0);
+  });
+  it('みんなのパワーは個人倍率。設定が無い人は1.0', () => {
+    const s = build([]);
+    const power = (id: string) => s.members.find((m) => m.userId === id)?.power;
+    expect(power('me')).toMatchObject({ pushup: 0.8, dips: 1.2, squat: 1 });
+    expect(power('today')).toMatchObject({ pushup: 1, squat: 1 });
+  });
+});
+
 describe('初日の朝7:00まで', () => {
   const day1 = (posts: FreeRaidPost[], now: string) =>
     buildFreeRaidState({

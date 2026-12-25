@@ -1,0 +1,152 @@
+import { useEffect } from 'react';
+import { useData } from '../../context/DataContext';
+import {
+  FREE_RAID_COIN_DAY,
+  FREE_RAID_COIN_WEAK,
+  FREE_RAID_ITEMS,
+  FREE_RAID_SLOTS,
+  type FreeRaidState,
+} from '../../lib/free-raid';
+import { ViewHeader } from '../../components/ui';
+import HpChart from './HpChart';
+import score from '../../views/RaidScoreView.module.css';
+import styles from './RaidStatus.module.css';
+
+/** 「ステータス」タブ。ボスの体力の推移、みんなのパワー、自分のコインとアイテム。 */
+export default function RaidStatusPanel() {
+  const { dailyMission, reloadDailyMission } = useData();
+  const state = dailyMission?.freeRaid || null;
+  const raidOn = !!state;
+
+  // 開いたときに、ほかの人の攻撃も取り込む
+  useEffect(() => {
+    if (raidOn) reloadDailyMission();
+  }, [raidOn, reloadDailyMission]);
+
+  if (!state) return null;
+  return (
+    <div className="fade-in">
+      <ViewHeader icon="fa-chart-line" title="ステータス" />
+      <HpChart state={state} />
+      <PowerCard state={state} />
+      <CoinCard state={state} />
+      <ItemCard />
+    </div>
+  );
+}
+
+function PowerCard({ state }: { state: FreeRaidState }) {
+  const flat = state.members.every((m) =>
+    FREE_RAID_SLOTS.every((s) => m.power[s.id] === 1),
+  );
+  return (
+    <div className={score.card}>
+      <div className={score.cardHead}>
+        <span>
+          <i className="fa-solid fa-hand-fist" /> みんなのパワー
+        </span>
+        <span className={score.count}>個人倍率</span>
+      </div>
+      <table className={styles.power}>
+        <thead>
+          <tr>
+            <th scope="col">
+              <span className={styles.srOnly}>名前</span>
+            </th>
+            {FREE_RAID_SLOTS.map((s) => (
+              <th key={s.id} scope="col">
+                {s.command}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {state.members.map((m) => (
+            <tr key={m.userId} className={m.isMe ? styles.powerMe : undefined}>
+              <th scope="row">{m.userName}</th>
+              {FREE_RAID_SLOTS.map((s) => {
+                const p = m.power[s.id];
+                return (
+                  <td key={s.id}>
+                    <span
+                      className={p > 1 ? styles.high : p < 1 ? styles.low : styles.even}
+                    >
+                      {p.toFixed(1)}
+                    </span>
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className={score.note}>
+        {flat && 'いまは全員、どの種目も1.0倍です。'}
+        並ぶのは今日ログインした人と、期間中に記録した人です。
+      </p>
+    </div>
+  );
+}
+
+function CoinCard({ state }: { state: FreeRaidState }) {
+  const { coins, today } = state;
+  const rows = [
+    { label: '今日の記録', coin: FREE_RAID_COIN_DAY, done: coins.todayDone },
+    {
+      label: `今日の弱点（${today.weak.label}）`,
+      coin: FREE_RAID_COIN_WEAK,
+      done: coins.weakDone,
+    },
+  ];
+  return (
+    <div className={score.card}>
+      <div className={score.cardHead}>
+        <span>
+          <i className="fa-solid fa-coins" /> コイン
+        </span>
+      </div>
+      <div className={styles.coinRow}>
+        <p className={styles.coinTotal}>
+          {coins.total}
+          <span>枚</span>
+        </p>
+        <ul className={styles.coinToday}>
+          {rows.map((r) => (
+            <li key={r.label} className={r.done ? styles.coinDone : undefined}>
+              <i className={`fa-${r.done ? 'solid fa-circle-check' : 'regular fa-circle'}`} />
+              <span>{r.label}</span>
+              <strong>{r.done ? 'もらった' : `+${r.coin}枚`}</strong>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+function ItemCard() {
+  return (
+    <div className={score.card}>
+      <div className={score.cardHead}>
+        <span>
+          <i className="fa-solid fa-box-open" /> 持っているアイテム
+        </span>
+        <span className={score.count}>交換は準備中</span>
+      </div>
+      <ul className={styles.items}>
+        {FREE_RAID_ITEMS.map((it) => (
+          <li key={it.id}>
+            <i className={`fa-solid ${it.icon}`} />
+            <span className={styles.itemText}>
+              <strong>{it.name}</strong>
+              {it.effect}・コイン{it.cost}枚
+            </span>
+            <span className={styles.itemCount}>
+              0<span>個</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

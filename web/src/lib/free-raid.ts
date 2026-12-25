@@ -40,6 +40,34 @@ export const FREE_RAID_RALLY_BONUS = 1.1;
 export const FREE_RAID_REGEN_PER_HOUR = 5;
 const REGEN_MAX = 1000;
 const HOUR_MS = 60 * 60 * 1000;
+/** コイン: 1日に1回でも記録すると1枚、その日の弱点の種目もやるともう1枚 */
+export const FREE_RAID_COIN_DAY = 1;
+export const FREE_RAID_COIN_WEAK = 1;
+
+/** コインと交換するアイテム。交換はまだできないので、いまは紹介だけに使う */
+export interface FreeRaidItem {
+  id: string;
+  name: string;
+  icon: string;
+  cost: number;
+  effect: string;
+}
+export const FREE_RAID_ITEMS: FreeRaidItem[] = [
+  {
+    id: 'protein',
+    name: 'プロテイン',
+    icon: 'fa-bottle-water',
+    cost: 2,
+    effect: 'その日の自分の1種目だけ ×1.1',
+  },
+  {
+    id: 'treat',
+    name: '差し入れ',
+    icon: 'fa-gift',
+    cost: 4,
+    effect: 'その日の全員のダメージ ×1.1',
+  },
+];
 /** 設定の置き場所（settings_free/）。analytics/set-free-raid.js と同じ名前にする */
 export const FREE_RAID_CONFIG_DOC = 'free_raid';
 
@@ -321,6 +349,31 @@ export interface FreeRaidMember {
   reps: Record<FreeRaidSlotId, number>;
   /** 記録した日数 */
   activeDays: number;
+  /** 種目ごとの個人倍率 */
+  power: Record<FreeRaidSlotId, number>;
+}
+
+/** 体力の折れ線の頂点。同じ時刻の2点は攻撃、時刻の違う2点は超回復を表す。 */
+export interface FreeRaidHpPoint {
+  at: number;
+  hp: number;
+}
+
+/** 1日ぶんの体力の増減。 */
+export interface FreeRaidHpDay {
+  dateKey: string;
+  /** 攻撃で減った体力と、超回復で戻った体力（満タンを超えるぶんは入らない） */
+  damage: number;
+  healed: number;
+  /** その日の終わり（今日なら今）の体力 */
+  hp: number;
+}
+
+export interface FreeRaidCoins {
+  total: number;
+  /** 今日の記録と、今日の弱点で、もうもらったか */
+  todayDone: boolean;
+  weakDone: boolean;
 }
 
 export interface FreeRaidSlotState {
@@ -383,6 +436,10 @@ export interface FreeRaidState {
   activeCount: number;
   me: FreeRaidMember;
   days: FreeRaidDay[];
+  /** 開始から asOf までの体力の推移と、日ごとの増減 */
+  hpLog: FreeRaidHpPoint[];
+  hpDays: FreeRaidHpDay[];
+  coins: FreeRaidCoins;
   /** 開始前の下見か（投稿はこの端末の中の練習になる） */
   preview: boolean;
   /** 初日の開始時刻より前か（0:00〜7:00。案内だけで投稿できない） */
@@ -391,6 +448,62 @@ export interface FreeRaidState {
 
 function emptyReps(): Record<FreeRaidSlotId, number> {
   return { pushup: 0, dips: 0, pullup: 0, kneeroll: 0, squat: 0 };
+}
+
+/**
+ * 超回復の折れ線。速さが替わる時刻・日付の変わり目・満タンになった時刻で折る
+ * （日付で折るのは、増減を日ごとに分けるため）。
+ */
+function regenPath(
+  steps: FreeRaidRegenStep[],
+  goal: number,
+  start: FreeRaidHpPoint,
+  to: number,
+): FreeRaidHpPoint[] {
+  const cuts = [
+    ...steps.map((s) => s.from),
+    ...freeRaidDateKeys().map((k) => getDailyBoundariesJST(k).end.getTime()),
+  ]
+    .filter((t) => t > start.at && t < to)
+    .sort((a, b) => a - b);
+  const out: FreeRaidHpPoint[] = [];
+  let { at, hp } = start;
+  [...cuts, to].forEach((next) => {
+    const rate = regenPerHourAt(steps, at);
+    const full = rate > 0 ? at + ((goal - hp) / rate) * HOUR_MS : Infinity;
+    if (full > at && full < next) out.push({ at: full, hp: goal });
+    hp = Math.min(goal, hp + ((next - at) / HOUR_MS) * rate);
+    at = next;
+    out.push({ at, hp });
+  });
+  return out;
+}
+
+/** 体力の折れ線を、日ごとの増減にまとめる。 */
+function summarizeHpDays(
+  log: FreeRaidHpPoint[],
+  dateKeys: string[],
+): FreeRaidHpDay[] {
+  let hp = log[0].hp;
+  return dateKeys.map((dateKey) => {
+    const { start, end } = getDailyBoundariesJST(dateKey);
+    let damage = 0;
+    let healed = 0;
+    for (let i = 1; i < log.length; i++) {
+      const [a, b] = [log[i - 1], log[i]];
+      // 線は日付の変わり目で折れているので、始まりの時刻だけで日が決まる
+      if (a.at < start.getTime() || a.at >= end.getTime()) continue;
+      if (b.at === a.at) damage += a.hp - b.hp;
+      else healed += b.hp - a.hp;
+      hp = b.hp;
+    }
+    return {
+      dateKey,
+      damage: roundPoints(damage),
+      healed: roundPoints(healed),
+      hp: roundPoints(hp),
+    };
+  });
 }
 
 export interface BuildFreeRaidInput {
@@ -442,6 +555,9 @@ export function buildFreeRaidState({
         share: 0,
         reps: emptyReps(),
         activeDays: 0,
+        power: Object.fromEntries(
+          FREE_RAID_SLOTS.map((s) => [s.id, personalMultiplier(config, uid, s.id)]),
+        ) as Record<FreeRaidSlotId, number>,
         dayKeys: new Set(),
       };
     }
@@ -475,8 +591,10 @@ export function buildFreeRaidState({
   let last = freeRaidStartAt().getTime();
   let clearedAt: Date | null = null;
   let finisher: string | null = null;
+  const hpLog: FreeRaidHpPoint[] = [{ at: last, hp }];
   const regenUntil = (at: number) => {
     if (clearedAt || at <= last) return;
+    hpLog.push(...regenPath(config.regen, config.goal, { at: last, hp }, at));
     hp = Math.min(config.goal, hp + regenBetween(config.regen, last, at));
     last = at;
   };
@@ -484,10 +602,13 @@ export function buildFreeRaidState({
   const attacks: FreeRaidAttack[] = [];
   const byDay: Record<string, number> = {};
   const slotPoints = emptyReps();
+  /** 自分が弱点の種目をやった日 */
+  const myWeakDays = new Set<string>();
   hits.forEach(({ userId: uid, value, slot, date, key }) => {
     const pts = value * pointsPerRep(config, uid, slot) * bonusOf(key, slot);
     regenUntil(date.getTime());
     hp -= pts;
+    if (!clearedAt) hpLog.push({ at: last, hp: Math.max(0, hp) });
     // 表示が 0 になる端数（攻撃の合間に戻ったごくわずかな体力）も、倒したことにする
     if (!clearedAt && roundPoints(hp) <= 0) {
       clearedAt = date;
@@ -498,6 +619,7 @@ export function buildFreeRaidState({
     m.reps[slot.id] += value;
     m.dayKeys.add(key);
     if (key === dateKey) m.todayPoints += pts;
+    if (m.isMe && weakSlotOf(key).id === slot.id) myWeakDays.add(key);
     byDay[key] = (byDay[key] || 0) + pts;
     slotPoints[slot.id] += pts;
 
@@ -532,6 +654,14 @@ export function buildFreeRaidState({
     if (isDailyActiveUser(usersMap[uid], uid, dateKey, totals, userId)) memberOf(uid);
   });
   const me = memberOf(userId);
+
+  const coins: FreeRaidCoins = {
+    total:
+      members[userId].dayKeys.size * FREE_RAID_COIN_DAY +
+      myWeakDays.size * FREE_RAID_COIN_WEAK,
+    todayDone: members[userId].dayKeys.has(dateKey),
+    weakDone: myWeakDays.has(dateKey),
+  };
 
   const list = Object.values(members);
   const total = roundPoints(list.reduce((s, m) => s + m.points, 0));
@@ -587,6 +717,12 @@ export function buildFreeRaidState({
     days: dateKeys
       .filter((k) => k <= dateKey)
       .map(dayOf),
+    hpLog,
+    hpDays: summarizeHpDays(
+      hpLog,
+      dateKeys.filter((k) => k <= dateKey),
+    ),
+    coins,
     preview,
     waiting: now < freeRaidStartAt(),
   };

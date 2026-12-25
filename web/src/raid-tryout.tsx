@@ -3,6 +3,7 @@
 // ログインしていないので、Firestore の読み書きはルールで拒否される（レイド以外の画面は空になる）。
 // ?daily=1 で、いつものデイリーの入力欄だけを見本の数字で試せる。
 // ?frame=390x664 を付けると、その大きさのスマホの枠に入れて見せる（撮影用）。
+// ?day=5 で、仲間と何日か戦った途中から始める（数字は架空。ステータスのタブの見本用）。
 // ?m=腕立て,ディップス,懸垂,膝コロ,スクワット で自分の個人倍率を渡せる。
 import { StrictMode, useCallback, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -24,7 +25,7 @@ import {
   resolveFreeRaidExercises,
   sanitizeFreeRaidConfig,
 } from './lib/free-raid';
-import { previewInput } from './lib/free-raid-preview';
+import { addPreviewPosts, previewInput, runPreviewAction } from './lib/free-raid-preview';
 import { DEFAULT_TAG_CATALOG } from './lib/tag-catalog';
 import type { FreeExerciseMap, UserData } from './lib/types';
 
@@ -44,6 +45,23 @@ const CONFIG = sanitizeFreeRaidConfig({
   ...defaultFreeRaidConfig(),
   personal: { [ME]: Object.fromEntries(FREE_RAID_SLOTS.map((s, i) => [s.id, mine[i]])) },
 });
+const params = new URLSearchParams(window.location.search);
+const sampleDays = Math.min(9, Number(params.get('day')) || 0);
+// 見本の仲間の倍率（架空）。?power=1 なら全員1.0倍のまま
+if (sampleDays > 0 && params.get('power') !== '1') {
+  const row = (...v: number[]) =>
+    Object.fromEntries(FREE_RAID_SLOTS.map((s, i) => [s.id, v[i]]));
+  Object.assign(
+    CONFIG.personal,
+    sanitizeFreeRaidConfig({
+      personal: {
+        [ME]: mine.length === FREE_RAID_SLOTS.length ? row(...mine) : row(0.9, 1.1, 1, 1.2, 0.8),
+        preview_a: row(1, 0.8, 1.1, 0.9, 1.2),
+        preview_b: row(1.2, 1, 0.8, 1.1, 0.9),
+      },
+    }).personal,
+  );
+}
 
 const build = () =>
   buildFreeRaidState({
@@ -51,6 +69,26 @@ const build = () =>
     userId: ME,
     exercises: resolveFreeRaidExercises(EXERCISES, CONFIG),
   });
+
+/** 見本: 8時間ごとに攻撃を足しながら、day 日目の夜まで進める */
+if (sampleDays > 0) {
+  previewInput(USERS, CONFIG);
+  const hits: [string, string, number][][] = [
+    [['preview_a', 'pushup', 60]],
+    [['preview_b', 'squat', 150], [ME, 'pushup', 40]],
+    [['preview_a', 'pullup', 40], [ME, 'dips', 60], ['preview_b', 'kneeroll', 90]],
+    [],
+    [['preview_b', 'dips', 80]],
+    [['preview_a', 'squat', 200], ['preview_b', 'pushup', 100]],
+    [],
+    [[ME, 'pullup', 45], ['preview_a', 'kneeroll', 120]],
+  ];
+  const steps = (sampleDays - 1) * 3 + 1;
+  for (let i = 0; i <= steps; i++) {
+    hits[i % hits.length].forEach(([uid, slot, n]) => addPreviewPosts(uid, slot, [n]));
+    if (i < steps) runPreviewAction('sleep', EXERCISES);
+  }
+}
 
 /** いつものデイリーの入力欄だけを、見本の数字で試す */
 function DailyInputTryout() {
