@@ -7083,7 +7083,7 @@ function renderWeeklyChallengeInfo() {
             <h3><i class="fa-solid fa-umbrella-beach"></i> ${escapeHtml(weeklyChallenge.pauseLabel || WEEKLY_PAUSE_LABEL)}</h3>
             <div class="weekly-challenge-period"><i class="fa-solid fa-calendar"></i> ${fmtJa(pauseMon)} 〜 ${fmtJa(pauseFri)}</div>
             <p class="weekly-paused-note">${escapeHtml(WEEKLY_PAUSE_NOTE)}${escapeHtml(WEEKLY_PAUSE_RESUME_NOTE)}</p>
-            <p class="weekly-paused-raid"><i class="fa-solid fa-dragon"></i> この期間は${escapeHtml(RAID_MODE_LABEL)}「${escapeHtml(RAID_TITLE)}」を開催中。デイリーミッションタブから参戦できます。</p>
+            <p class="weekly-paused-raid"><i class="fa-solid fa-dragon"></i> この期間は${escapeHtml(FREE_RAID_LABEL)}を開催中。デイリーミッションタブに案内があります。</p>
         `;
         return;
     }
@@ -8016,10 +8016,29 @@ const RAID_END_DATE_KEY = '2026-08-16';
 
 // 週間チャレンジを休止する週。値は「週の起点（日曜17:00 JST）」の JST 日付キー。
 // 2026-08-09 の週 = 月〜金が 8/10〜8/14（夏休み週）
-const WEEKLY_PAUSE_WEEK_KEYS = ['2026-08-09'];
-const WEEKLY_PAUSE_LABEL = '夏休み休止';
-const WEEKLY_PAUSE_NOTE = '夏休みのため、今週の週間チャレンジはお休みです。種目の選出も得点集計もありません。';
-const WEEKLY_PAUSE_RESUME_NOTE = '再開は 8/17(月) の週から。';
+// 2026-12-27 の週 = 月〜金が 12/28〜1/1（年末年始レイド中）。下の文言は直近のもの
+const WEEKLY_PAUSE_WEEK_KEYS = ['2026-08-09', '2026-12-27'];
+const WEEKLY_PAUSE_LABEL = '年末年始休止';
+const WEEKLY_PAUSE_NOTE = '年末年始のため、今週の週間チャレンジはお休みです。種目の選出も得点集計もありません。';
+const WEEKLY_PAUSE_RESUME_NOTE = '再開は 1/4(月) の週から。';
+
+// 年末年始レイド（好きな種目で戦う通算レイド）の期間。
+// ⚠️ web/src/lib/free-raid.ts の FREE_RAID_* と必ず同じにすること。
+// 仕組みは新しいアプリ（Vercel 版）だけにあり、こちらは案内だけを出す。
+// 期間中に通常のデイリーミッションを作って保存しないためにも、この判定が要る
+const FREE_RAID_LABEL = '年末年始レイド';
+const FREE_RAID_START_DATE_KEY = '2026-12-26';
+const FREE_RAID_END_DATE_KEY = '2027-01-03';
+const FREE_RAID_APP_URL = 'https://grow-rep.vercel.app/';
+
+/**
+ * その日が年末年始レイドの期間か
+ * @param {string} dateKey - 'YYYY-MM-DD'
+ * @returns {boolean}
+ */
+function isFreeRaidDay(dateKey) {
+    return dateKey >= FREE_RAID_START_DATE_KEY && dateKey <= FREE_RAID_END_DATE_KEY;
+}
 
 // 3日通算ブロック「複合種目総合1」の識別子・種目名・名前ヒント。
 // ブロックの3日はすべてこの種目。表記ゆれ（数字なし・「総合」なし）でも
@@ -10122,7 +10141,7 @@ async function loadDailyMissionState() {
 
     // レイド開始前のメンテナンス日はミッションを出さず、告知だけを返す
     const maintenanceDateKey = getDailyDateKeyJST();
-    if (isRaidMaintenanceDay(maintenanceDateKey)) {
+    if (isRaidMaintenanceDay(maintenanceDateKey) || isFreeRaidDay(maintenanceDateKey)) {
         dailyMissionState = {
             dateKey: maintenanceDateKey,
             exerciseKey: '',
@@ -10506,6 +10525,26 @@ function renderDailyTeamTotalCard(participants, unit) {
 }
 
 /**
+ * 年末年始レイド中の案内カードのHTMLを組み立てる
+ * @param {string} dateKey
+ * @returns {string} HTML
+ */
+function renderFreeRaidNoticeCard(dateKey) {
+    return `
+        <div class="daily-mission-card raid-maintenance-card">
+            <div class="daily-mission-badge raid-maintenance-badge">
+                <i class="fa-solid fa-dragon"></i> ${escapeHtml(FREE_RAID_LABEL)}
+            </div>
+            <div class="daily-mission-date">${escapeHtml(formatDailyDateLabel(dateKey))}</div>
+            <p class="raid-maintenance-lead">
+                ${escapeHtml(formatDailyDateLabel(FREE_RAID_START_DATE_KEY))}〜${escapeHtml(formatDailyDateLabel(FREE_RAID_END_DATE_KEY))}は、好きな種目で戦う${escapeHtml(FREE_RAID_LABEL)}を開催中です。<br>
+                参戦は<a href="${FREE_RAID_APP_URL}">新しいアプリ</a>から。いつものアカウントでログインできます。
+            </p>
+        </div>
+    `;
+}
+
+/**
  * レイド開始前のメンテナンス告知カードのHTMLを組み立てる
  * ⚠️ web版 DailyMissionView.tsx のメンテナンス表示と同じ構成にすること
  * @param {string} dateKey
@@ -10738,6 +10777,12 @@ async function renderDailyMissionTab(forceRefresh = false) {
 
     if (!dailyMissionState) {
         container.innerHTML = '<p style="text-align:center;color:#999;padding:24px;"><i class="fa-solid fa-dumbbell"></i> 対象になる種目がまだありません。ルールタブから追加してください。</p>';
+        return;
+    }
+
+    // 年末年始レイドの期間は、新しいアプリへの案内だけ表示する
+    if (dailyMissionState.maintenance && isFreeRaidDay(dailyMissionState.dateKey)) {
+        container.innerHTML = renderFreeRaidNoticeCard(dailyMissionState.dateKey);
         return;
     }
 

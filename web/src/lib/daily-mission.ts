@@ -9,6 +9,7 @@ import type { FreeExerciseMap } from './types';
 // 型だけの参照。実行時の import は raid-mode → daily-mission の一方向だけにする
 // （raid-mode がこちらの純粋関数を使うため、逆向きに値を持ち込むと循環する）。
 import type { RaidDayConfig, RaidProgress } from './raid-mode';
+import type { FreeRaidState } from './free-raid';
 
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
 
@@ -73,6 +74,11 @@ export interface DailyMissionState {
    * target / probability / peak / participants は空になる。
    */
   raid?: RaidProgress | null;
+  /**
+   * 年末年始レイド（5種目から自由に選ぶ通算レイド）の期間中ならその状態。
+   * raid とは別物で、同時には入らない。この日も個人目標の抽選は行わない。
+   */
+  freeRaid?: FreeRaidState | null;
   /** レイド開始前のメンテナンス日なら true（ミッション自体を出さない）。 */
   maintenance?: boolean;
 }

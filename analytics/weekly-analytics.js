@@ -106,13 +106,21 @@ function currentDerbyYearMonth(nowMs) {
 
 // 週間チャレンジを休止した週（週の開始＝日曜17:00 JST の日付キー）。
 // ⚠️ web/src/lib/raid-mode.ts WEEKLY_PAUSE_WEEK_KEYS のミラー。休止を増やすときは両方そろえる。
-const WEEKLY_PAUSE_WEEK_KEYS = ['2026-08-09'];
-const WEEKLY_PAUSE_LABEL = '夏休み休止';
+const WEEKLY_PAUSE_LABELS = {
+  '2026-08-09': '夏休み休止',
+  '2026-12-27': '年末年始休止',
+};
+const WEEKLY_PAUSE_WEEK_KEYS = Object.keys(WEEKLY_PAUSE_LABELS);
 
 // 日付キー（日曜）→ その日 17:00 JST の週開始（UTC ms）
 function weekStartMsOfSunday(dateKey) {
   const [y, m, d] = dateKey.split('-').map(Number);
   return Date.UTC(y, m - 1, d, 17) - JST_OFFSET_MS;
+}
+
+// 週開始（UTC ms）→ その日曜の JST 日付キー（weekStartMsOfSunday の逆）
+function dateKeyOfWeekStart(weekStartMs) {
+  return new Date(weekStartMs + JST_OFFSET_MS).toISOString().slice(0, 10);
 }
 
 // 週開始 → 対象週の月曜キー（web: mondayKeyOfWeekStart）
@@ -389,7 +397,7 @@ function buildWeeklyChallenge(ds, exByKey, nameOf) {
   if (pausedMs !== null && (!target || pausedMs > target.weekStartMs)) {
     return {
       paused: true,
-      pauseLabel: WEEKLY_PAUSE_LABEL,
+      pauseLabel: WEEKLY_PAUSE_LABELS[dateKeyOfWeekStart(pausedMs)],
       period: {
         weekStart: new Date(pausedMs).toISOString(),
         weekEnd: new Date(pausedMs + 7 * DAY).toISOString(),

@@ -20,9 +20,73 @@ import {
   truncateLabelName,
 } from '../lib/daily-mission';
 import { EmptyState, Skeleton, ViewHeader } from '../components/ui';
+import { FREE_RAID_LABEL, type FreeRaidState } from '../lib/free-raid';
+import { loadFreeRaidState } from '../lib/free-raid-engine';
+import FreeRaidScore from '../features/raid/FreeRaidScore';
 import styles from './RaidScoreView.module.css';
+import freeStyles from '../features/raid/FreeRaid.module.css';
 
+/**
+ * 「得点」タブ。年末年始レイドの開始後はその成績を先に出し、
+ * 夏のレイドの成績はボタンで切り替えて見られるようにする。
+ */
 export default function RaidScoreView() {
+  const { user } = useAuth();
+  const { freeExercises, usersMap } = useData();
+  const { refreshToken } = useMode();
+  const [free, setFree] = useState<FreeRaidState | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [showSummer, setShowSummer] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      if (!user) return;
+      setLoading(true);
+      try {
+        const s = await loadFreeRaidState(
+          user.uid,
+          freeExercises,
+          usersMap,
+          new Date(),
+          true,
+        );
+        if (!cancelled) setFree(s);
+      } catch (e) {
+        console.error('[年末年始レイド] 得点の読み込みに失敗:', e);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [user, freeExercises, usersMap, refreshToken]);
+
+  if (loading) {
+    return (
+      <div className="fade-in">
+        <ViewHeader icon="fa-ranking-star" title="積み上げ得点" />
+        <Skeleton count={2} />
+      </div>
+    );
+  }
+  if (!free) return <SummerRaidScore />;
+  return (
+    <>
+      {showSummer ? <SummerRaidScore /> : <FreeRaidScore state={free} />}
+      <button
+        type="button"
+        className={freeStyles.switch}
+        onClick={() => setShowSummer((v) => !v)}
+      >
+        {showSummer ? `${FREE_RAID_LABEL}の成績を見る` : '夏のレイドの成績を見る'}
+      </button>
+    </>
+  );
+}
+
+function SummerRaidScore() {
   const { user } = useAuth();
   const { freeExercises, usersMap } = useData();
   const { refreshToken } = useMode();

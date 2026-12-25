@@ -31,6 +31,7 @@ import {
 } from '../lib/raid-mode';
 import DistributionChart from '../features/daily/DistributionChart';
 import MultiSetInput from '../features/daily/MultiSetInput';
+import FreeRaidPanel from '../features/raid/FreeRaidPanel';
 import { EmptyState, Skeleton, ViewHeader } from '../components/ui';
 import styles from './DailyMissionView.module.css';
 
@@ -220,6 +221,10 @@ export default function DailyMissionView() {
         />
       </div>
     );
+  }
+
+  if (dailyMission.freeRaid) {
+    return <FreeRaidPanel state={dailyMission.freeRaid} />;
   }
 
   // ---------------------------------------------------------------

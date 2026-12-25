@@ -16,6 +16,7 @@ import {
   WEEKLY_PAUSE_NOTE,
   WEEKLY_PAUSE_RESUME_NOTE,
 } from '../lib/raid-mode';
+import { FREE_RAID_LABEL, formatPoints } from '../lib/free-raid';
 import type { NavKey } from '../shell/BottomNav';
 import { Skeleton } from '../components/ui';
 import styles from './HomeView.module.css';
@@ -203,7 +204,50 @@ export default function HomeView({
             </div>
           )}
 
-          {dailyMission && !dailyMission.maintenance && !dailyMission.raid && (
+          {dailyMission?.freeRaid && (
+            <div className={styles.card}>
+              <div className={styles.cardHead}>
+                <span>
+                  <i className="fa-solid fa-dragon" /> {FREE_RAID_LABEL}
+                  {dailyMission.freeRaid.day > 0 &&
+                    ` Day ${dailyMission.freeRaid.day}/${dailyMission.freeRaid.dayCount}`}
+                </span>
+                <button
+                  className={styles.link}
+                  onClick={() => onNavigate('daily')}
+                >
+                  参戦 <i className="fa-solid fa-chevron-right" />
+                </button>
+              </div>
+              <div className={styles.chips}>
+                <span className={styles.exChip}>
+                  <i className="fa-solid fa-people-group" />
+                  みんなの合計
+                  <strong>
+                    {formatPoints(dailyMission.freeRaid.points)}/
+                    {formatPoints(dailyMission.freeRaid.goal)}pt
+                  </strong>
+                </span>
+                <span
+                  className={
+                    dailyMission.freeRaid.cleared ? styles.doneChip : styles.todoChip
+                  }
+                >
+                  <i
+                    className={`fa-solid ${dailyMission.freeRaid.cleared ? 'fa-circle-check' : 'fa-fire'}`}
+                  />
+                  {dailyMission.freeRaid.cleared
+                    ? '討伐完了'
+                    : `${dailyMission.freeRaid.percent}%`}
+                </span>
+              </div>
+            </div>
+          )}
+
+          {dailyMission &&
+            !dailyMission.maintenance &&
+            !dailyMission.raid &&
+            !dailyMission.freeRaid && (
             <div className={styles.card}>
               <div className={styles.cardHead}>
                 <span>

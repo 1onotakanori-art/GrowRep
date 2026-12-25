@@ -7,6 +7,7 @@ import {
   type SetSplit,
 } from '../../lib/multi-set';
 import { formatDailyCount } from '../../lib/daily-mission';
+import { formatPoints } from '../../lib/free-raid';
 import styles from './MultiSetInput.module.css';
 
 interface Props {
@@ -20,6 +21,8 @@ interface Props {
   /** バー横の表記（「目標」「ボスの体力」など） */
   goalLabel: string;
   busy: boolean;
+  /** 1回あたりのポイント。渡すと合計の横にポイントを出す（年末年始レイド） */
+  pointsPerRep?: number;
   note: string;
   /** 投稿する回数（セット順）。true を返したら入力を空に戻す */
   onSubmit: (values: number[]) => Promise<boolean>;
@@ -36,6 +39,7 @@ export default function MultiSetInput({
   goal,
   goalLabel,
   busy,
+  pointsPerRep,
   note,
   onSubmit,
 }: Props) {
@@ -129,6 +133,7 @@ export default function MultiSetInput({
           <span>
             合計 {formatDailyCount(sum)}
             {unit}
+            {pointsPerRep != null && ` ＝ ${formatPoints(sum * pointsPerRep)}pt`}
           </span>
         </div>
         <div className={styles.chips}>
