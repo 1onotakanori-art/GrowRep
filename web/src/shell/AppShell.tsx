@@ -30,14 +30,10 @@ import SpecialEventApprovalModal from '../features/special/SpecialEventApprovalM
 import SpecialEventResultModal from '../features/special/SpecialEventResultModal';
 import styles from './AppShell.module.css';
 
-<<<<<<< HEAD
-export function ShellInner() {
-=======
 /** レイドの間だけ、レイドモードにだけ出るタブ */
 const isRaidOnlyTab = (k: NavKey) => k === 'exchange' || k === 'status';
 
-function ShellInner() {
->>>>>>> claude/raid-status-tab
+export function ShellInner() {
   const { mode, setMode } = useMode();
   const { dailyMission, dailyLoading, loading: dataLoading } = useData();
   const {
