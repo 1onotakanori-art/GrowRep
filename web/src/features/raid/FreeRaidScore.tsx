@@ -70,6 +70,7 @@ export default function FreeRaidScore({ state }: { state: FreeRaidState }) {
         <ShareList state={state} />
         <p className={styles.note}>
           棒の長さは合計ポイント、色は種目です。押すと、種目ごとの回数とポイントが出ます。
+          <br />
           並ぶのは今日ログインした人と、期間中に記録した人です。
         </p>
       </div>
