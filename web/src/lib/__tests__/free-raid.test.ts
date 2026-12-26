@@ -54,6 +54,7 @@ const CONFIG: FreeRaidConfig = {
   recastFrom: null,
   // 本番は3時間。ここでは1時間で確かめる
   chainMinutes: 60,
+  chainFrom: Date.parse('2026-12-27T00:00:00+09:00'),
 };
 const KEYS = resolveFreeRaidExercises(EXERCISES, CONFIG);
 const jst = (s: string) => new Date(`${s}+09:00`);
@@ -436,6 +437,39 @@ describe('連鎖攻撃', () => {
     expect(attackPoints(after, after.slots[4], 50, jst(`${day}09:40:00`).getTime())).toBe(50);
     expect(later('10:10:01')).toMatchObject({ raiders: 0, need: 3, mine: false, until: null });
   });
+  it('日の途中で替えても、それまでに付いた点は変わらず、あとの人も総攻撃に数えない', () => {
+    const run = (posts: FreeRaidPost[], now: string, from: string) =>
+      buildFreeRaidState({
+        dateKey: '2026-12-27',
+        now: jst(now),
+        userId: 'me',
+        config: { ...CONFIG, goal: 10000, chainFrom: jst(from).getTime() },
+        exercises: KEYS,
+        posts,
+        usersMap: {},
+      });
+    const at = `${day}10:00:00`;
+    const never = '2027-01-05T00:00:00';
+    // 替える前に3人そろっていた日・2人だった日のどちらも、替えた時刻の点は前のルールと同じ
+    [three, three.slice(0, 2)].forEach((posts) => {
+      const old = run(posts, at, never);
+      const now = run(posts, at, at);
+      expect([now.points, now.remaining]).toEqual([old.points, old.remaining]);
+      expect([old.chainOn, now.chainOn]).toEqual([false, true]);
+      // 替わったあとの1回の点に、総攻撃の倍率は残らない
+      expect(now.slots[4].rate).toBe(1);
+      expect(attackPoints(now, now.slots[4], 10)).toBe(10);
+    });
+    // 2人だった日に、替えたあと3人目が攻撃しても、前の2人の点は動かない
+    const later = run([...three.slice(0, 2), post('today', 's', 100, `${day}10:10:00`)], `${day}10:10:00`, at);
+    expect(later.points).toBe(300);
+    expect(later.today).toMatchObject({ raiders: 3, rally: false, chained: 0 });
+    // 替えたあとの3人は連鎖になり、総攻撃の日の点に足される
+    const more = ['me', 'other', 'today'].map((u, i) => post(u, 's', 10, `${day}10:${i + 1}0:00`));
+    const both = run([...three, ...more], `${day}11:00:00`, at);
+    expect(both.points).toBe(330 + 33);
+    expect(both.today).toMatchObject({ rally: true, chained: 3 });
+  });
   it('自分がもう数に入っているときは、自分の攻撃だけでは連鎖しない', () => {
     const s = build(
       [post('me', 's', 10, `${day}08:00:00`), post('other', 's', 10, `${day}08:10:00`)],
@@ -644,7 +678,7 @@ describe('sanitizeFreeRaidConfig', () => {
       exercises: { pushup: 'p' },
       personal: { u: { pushup: 0.8 }, v: {} },
       recastFrom: defaultFreeRaidConfig().recastFrom,
-      chainFrom: '2026-12-27',
+      chainFrom: defaultFreeRaidConfig().chainFrom,
       chainMinutes: 180,
     });
   });

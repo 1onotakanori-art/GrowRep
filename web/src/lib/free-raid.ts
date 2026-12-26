@@ -7,7 +7,7 @@
 // で決まり、期間ぶんの全員の合計で1体のボスを削る。バトルのルールは4つ。
 //   弱点   … 日替わりの1種目だけ、その日は 1.2 倍
 //   連鎖攻撃 … 決まった時間のうちに3人以上が攻撃したら、その攻撃のダメージが 1.1 倍
-//              （12/26 だけは前のルール「総攻撃」＝その日に3人以上なら全員 1.1 倍）
+//              （切り替える時刻までは前のルール「総攻撃」＝その日に3人以上なら全員 1.1 倍）
 //   超回復 … ボスの体力は時間とともに少しずつ戻る（最大体力まで。倒したら止まる）
 //   リキャスト … 同じ種目をやるほど、その人のその種目の倍率が下がり、時間で戻る
 // 体力は保存しない。投稿の時刻と現在時刻から毎回計算するので、どの端末でも同じになる。
@@ -42,8 +42,8 @@ export const FREE_RAID_WEAK_BONUS = 1.2;
 export const FREE_RAID_CHAIN_MINUTES = 180;
 export const FREE_RAID_CHAIN_MEMBERS = 3;
 export const FREE_RAID_CHAIN_BONUS = 1.1;
-/** この日（JST）の攻撃から連鎖攻撃。それより前の日は総攻撃のままで、付いた点を変えない */
-export const FREE_RAID_CHAIN_FROM_DATE_KEY = '2026-12-27';
+/** この時刻（JST）の攻撃から連鎖攻撃。それより前の攻撃は総攻撃のままで、付いた点を変えない */
+export const FREE_RAID_CHAIN_FROM = '2026-12-28T00:00:00+09:00';
 /** 前のルールの総攻撃になる人数と、その日の全員のダメージに掛ける倍率 */
 export const FREE_RAID_RALLY_MEMBERS = 3;
 export const FREE_RAID_RALLY_BONUS = 1.1;
@@ -150,8 +150,8 @@ export interface FreeRaidConfig {
   personal: Record<string, Partial<Record<FreeRaidSlotId, number>>>;
   /** リキャストが効き始める時刻（ミリ秒）。null なら使わない */
   recastFrom: number | null;
-  /** 連鎖攻撃に替わる日（日付キー）と、つながる時間（分） */
-  chainFrom: string;
+  /** 連鎖攻撃に替わる時刻（ミリ秒）と、つながる時間（分） */
+  chainFrom: number;
   chainMinutes: number;
 }
 
@@ -162,7 +162,7 @@ export function defaultFreeRaidConfig(): FreeRaidConfig {
     exercises: {},
     personal: {},
     recastFrom: Date.parse(FREE_RAID_RECAST_FROM),
-    chainFrom: FREE_RAID_CHAIN_FROM_DATE_KEY,
+    chainFrom: Date.parse(FREE_RAID_CHAIN_FROM),
     chainMinutes: FREE_RAID_CHAIN_MINUTES,
   };
 }
@@ -471,7 +471,7 @@ export interface FreeRaidDay {
   dateKey: string;
   day: number;
   points: number;
-  /** 記録した人数と、総攻撃になったか（連鎖攻撃に替わる前の日だけ） */
+  /** 記録した人数と、総攻撃になったか（連鎖攻撃に替わる前の攻撃だけ） */
   raiders: number;
   rally: boolean;
   /** 連鎖した攻撃の数（まとめて投稿したセットは1回） */
@@ -549,8 +549,9 @@ export interface FreeRaidState {
   preview: boolean;
   /** リキャストのルールが効いているか */
   recastOn: boolean;
-  /** 連鎖攻撃のルールが効いているか（今日が総攻撃の日なら false）と、つながる時間（分） */
+  /** 連鎖攻撃のルールが効いているか（まだ総攻撃なら false）と、替わる時刻、つながる時間（分） */
   chainOn: boolean;
+  chainFrom: number;
   chainMinutes: number;
   recentHits: FreeRaidRecentHit[];
   /** 初日の開始時刻より前か（0:00〜7:00。案内だけで投稿できない） */
@@ -717,23 +718,29 @@ export function buildFreeRaidState({
     .filter((h) => h.slot && h.value > 0 && isFreeRaidOpen(h.date))
     .sort((a, b) => a.date.getTime() - b.date.getTime());
 
+  const isChainRule = (at: Date) => at.getTime() >= config.chainFrom;
   const raidersByDay: Record<string, Set<string>> = {};
+  /** 連鎖攻撃に替わる前に記録した人。替わった後の人は数えず、付いた点を動かさない */
+  const rallyByDay: Record<string, Set<string>> = {};
   hits.forEach((h) => {
     (raidersByDay[h.key] = raidersByDay[h.key] || new Set()).add(h.userId);
+    if (!isChainRule(h.date)) {
+      (rallyByDay[h.key] = rallyByDay[h.key] || new Set()).add(h.userId);
+    }
   });
   const raidersOf = (key: string) => raidersByDay[key]?.size || 0;
   const isRally = (key: string) =>
-    key < config.chainFrom && raidersOf(key) >= FREE_RAID_RALLY_MEMBERS;
-  const chainHits = hits.filter((h) => h.key >= config.chainFrom);
+    (rallyByDay[key]?.size || 0) >= FREE_RAID_RALLY_MEMBERS;
+  const chainHits = hits.filter((h) => isChainRule(h.date));
   const chainMarks = markChains(
     chainHits.map((h) => ({ userId: h.userId, at: h.date.getTime() })),
     config.chainMinutes,
   );
   const chained = new Set(chainHits.filter((_, i) => chainMarks[i]));
-  /** その日・その種目に掛かるボーナス */
-  const bonusOf = (key: string, slot: FreeRaidSlot) =>
+  /** その日・その種目に掛かるボーナス（連鎖攻撃は別に掛ける） */
+  const bonusOf = (key: string, slot: FreeRaidSlot, at: Date) =>
     (weakSlotOf(key).id === slot.id ? FREE_RAID_WEAK_BONUS : 1) *
-    (isRally(key) ? FREE_RAID_RALLY_BONUS : 1);
+    (!isChainRule(at) && isRally(key) ? FREE_RAID_RALLY_BONUS : 1);
 
   let hp = config.goal;
   let last = freeRaidStartAt().getTime();
@@ -768,7 +775,7 @@ export function buildFreeRaidState({
     let pts =
       value *
       pointsPerRep(config, uid, slot) *
-      bonusOf(key, slot) *
+      bonusOf(key, slot, date) *
       (chain ? FREE_RAID_CHAIN_BONUS : 1);
     if (recastFrom !== null && date.getTime() >= recastFrom) {
       const at = date.getTime();
@@ -776,7 +783,7 @@ export function buildFreeRaidState({
       pts *= factor;
       cooling[`${uid}_${slot.id}`] = { uid, slot, down, at };
     }
-    if (key >= config.chainFrom && date.getTime() >= recentFrom) {
+    if (isChainRule(date) && date.getTime() >= recentFrom) {
       recentHits.push({ userId: uid, at: date.getTime(), points: pts, chain });
     }
     regenUntil(date.getTime());
@@ -902,7 +909,7 @@ export function buildFreeRaidState({
       personal: personalMultiplier(config, userId, slot.id),
       weak: weakSlotOf(dateKey).id === slot.id,
       rate: roundPoints(
-        pointsPerRep(config, userId, slot) * bonusOf(dateKey, slot) * me.recast[slot.id],
+        pointsPerRep(config, userId, slot) * bonusOf(dateKey, slot, now) * me.recast[slot.id],
       ),
       recast: me.recast[slot.id],
       recastDoneAt:
@@ -929,7 +936,8 @@ export function buildFreeRaidState({
     coins,
     preview,
     recastOn: recastFrom !== null && now.getTime() >= recastFrom,
-    chainOn: dateKey >= config.chainFrom,
+    chainOn: isChainRule(now),
+    chainFrom: config.chainFrom,
     chainMinutes: config.chainMinutes,
     recentHits,
     waiting: now < freeRaidStartAt(),
@@ -993,7 +1001,7 @@ function pointsAtFull(state: FreeRaidState, s: FreeRaidSlotState): number {
   return (
     roundPoints(s.slot.multiplier * s.personal) *
     (s.weak ? FREE_RAID_WEAK_BONUS : 1) *
-    (state.today.rally ? FREE_RAID_RALLY_BONUS : 1)
+    (!state.chainOn && state.today.rally ? FREE_RAID_RALLY_BONUS : 1)
   );
 }
 
