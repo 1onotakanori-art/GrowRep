@@ -350,6 +350,31 @@ export function formatPoints(points: number): string {
   return frac ? `${head}.${frac}` : head;
 }
 
+/**
+ * 種目ごとのポイントを 0.1pt 単位にそろえる。別々に四捨五入すると足した数が合計とずれるので、
+ * いったん切り捨ててから、余りの大きい種目に 0.1 ずつ配って合計に合わせる。
+ */
+export function splitPoints(
+  bySlot: Record<FreeRaidSlotId, number>,
+  total: number,
+): Record<FreeRaidSlotId, number> {
+  const parts = FREE_RAID_SLOTS.map(({ id }) => {
+    const raw = bySlot[id] * 10;
+    const down = Math.floor(raw + 1e-6);
+    return { id, down, rest: raw - down };
+  });
+  let left = Math.round(total * 10) - parts.reduce((s, p) => s + p.down, 0);
+  const out = emptyReps();
+  [...parts]
+    .sort((a, b) => b.rest - a.rest)
+    .forEach((p) => {
+      const add = left > 0 && p.rest > 1e-6 ? 1 : 0;
+      left -= add;
+      out[p.id] = (p.down + add) / 10;
+    });
+  return out;
+}
+
 /** 1回あたりの点の表示（2.25 のような値を丸めずに出す）。 */
 export function formatRate(rate: number): string {
   return String(roundPoints(rate));
@@ -372,6 +397,8 @@ export interface FreeRaidMember {
   share: number;
   /** 種目ごとの通算回数 */
   reps: Record<FreeRaidSlotId, number>;
+  /** 種目ごとの通算ポイント。0.1pt 単位にそろえてあり、足すと画面に出す合計と同じになる */
+  slotPoints: Record<FreeRaidSlotId, number>;
   /** 記録した日数 */
   activeDays: number;
   /** 種目ごとの個人倍率 */
@@ -440,6 +467,7 @@ export interface FreeRaidAttack {
   id: string;
   userName: string;
   isMe: boolean;
+  slotId: FreeRaidSlotId;
   label: string;
   reps: number;
   points: number;
@@ -597,6 +625,7 @@ export function buildFreeRaidState({
         todayPoints: 0,
         share: 0,
         reps: emptyReps(),
+        slotPoints: emptyReps(),
         activeDays: 0,
         power: Object.fromEntries(
           FREE_RAID_SLOTS.map((s) => [s.id, personalMultiplier(config, uid, s.id)]),
@@ -675,6 +704,7 @@ export function buildFreeRaidState({
     const m = memberOf(uid);
     m.points += pts;
     m.reps[slot.id] += value;
+    m.slotPoints[slot.id] += pts;
     m.dayKeys.add(key);
     if (key === dateKey) m.todayPoints += pts;
     if (m.isMe) (myKinds[key] = myKinds[key] || new Set()).add(slot.id);
@@ -692,6 +722,7 @@ export function buildFreeRaidState({
         id,
         userName: m.userName,
         isMe: m.isMe,
+        slotId: slot.id,
         label: slot.label,
         reps: value,
         points: pts,
@@ -742,6 +773,7 @@ export function buildFreeRaidState({
   list.forEach((m) => {
     m.points = roundPoints(m.points);
     m.todayPoints = roundPoints(m.todayPoints);
+    m.slotPoints = splitPoints(m.slotPoints, m.points);
     m.share = total > 0 ? m.points / total : 0;
     m.activeDays = m.dayKeys.size;
   });

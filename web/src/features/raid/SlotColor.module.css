@@ -1,0 +1,24 @@
+.pushup {
+  --slot: var(--raid-pushup);
+}
+.dips {
+  --slot: var(--raid-dips);
+}
+.pullup {
+  --slot: var(--raid-pullup);
+}
+.kneeroll {
+  --slot: var(--raid-kneeroll);
+}
+.squat {
+  --slot: var(--raid-squat);
+}
+
+.dot {
+  display: inline-block;
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  background: var(--slot);
+}

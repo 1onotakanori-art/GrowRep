@@ -408,27 +408,42 @@
 }
 
 .log {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  display: grid;
+  /* 名前・種目・回数・弱点の印・ポイント。列の幅を全部の行でそろえ、余りは印の列に置く */
+  grid-template-columns: fit-content(28%) max-content max-content minmax(0, 1fr) max-content;
+  gap: 7px 10px;
+  align-items: baseline;
   padding: 0 4px;
   list-style: none;
   font-size: 12px;
   color: var(--text-2);
 }
-.log li {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
+@media (max-width: 359px) {
+  .log {
+    grid-template-columns: fit-content(18%) max-content max-content minmax(0, 1fr) max-content;
+    column-gap: 5px;
+  }
 }
-.logMe {
+.log li {
+  display: contents;
+}
+.log .logMe {
   color: var(--text);
 }
-.logText {
-  min-width: 0;
+.logName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.logSlot {
+  white-space: nowrap;
+}
+.logReps {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 .logWeak {
-  margin-left: 5px;
+  white-space: nowrap;
   padding: 1px 6px;
   border-radius: var(--radius-pill);
   background: var(--gold-soft);
@@ -439,6 +454,7 @@
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  text-align: right;
 }
 
 @keyframes flex {
