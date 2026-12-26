@@ -135,8 +135,11 @@
 /* 連鎖攻撃の発動中: ボタンのふちが赤く脈打ち、下から力がわき上がる */
 .commandsBuff .command:not(:disabled) {
   isolation: isolate;
-  border-color: var(--raid-buff);
   animation: aura 1.8s ease-in-out infinite;
+}
+/* 選んでいる種目のふちは、ふだんの色のまま */
+.commandsBuff .command:not(:disabled):not(.commandOn) {
+  border-color: var(--raid-buff);
 }
 .commandsBuff .command:not(:disabled)::before {
   content: '';
