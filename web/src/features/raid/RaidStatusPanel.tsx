@@ -14,6 +14,7 @@ import { ViewHeader } from '../../components/ui';
 import CoinArt from './CoinArt';
 import HpChart from './HpChart';
 import RecastBar from './RecastBar';
+import SlotDot from './SlotDot';
 import score from '../../views/RaidScoreView.module.css';
 import styles from './RaidStatus.module.css';
 
@@ -60,6 +61,7 @@ function PowerCard({ state }: { state: FreeRaidState }) {
             </th>
             {FREE_RAID_SLOTS.map((s) => (
               <th key={s.id} scope="col">
+                <SlotDot id={s.id} />
                 {s.command}
               </th>
             ))}
