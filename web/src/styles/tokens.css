@@ -20,6 +20,13 @@
   --danger: #ef5350;
   --info: #3d9bff;
 
+  /* レイドの種目の色。どの2色が隣り合っても、色の見え方によらず見分けられる組み合わせ */
+  --raid-pushup: #0273ea;
+  --raid-dips: #ff800f;
+  --raid-pullup: #8f0075;
+  --raid-kneeroll: #09ceb3;
+  --raid-squat: #606801;
+
   /* ライトテーマ面 */
   --bg: #f4f5fb;
   --bg-elev: #ffffff;
@@ -85,6 +92,12 @@
   --shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
   --shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.6);
 
+  --raid-pushup: #176de7;
+  --raid-dips: #e27d59;
+  --raid-pullup: #b2319d;
+  --raid-kneeroll: #05b3ae;
+  --raid-squat: #6a6c09;
+
   color-scheme: dark;
 }
 
@@ -105,6 +118,11 @@
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
     --shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
     --shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.6);
+    --raid-pushup: #176de7;
+    --raid-dips: #e27d59;
+    --raid-pullup: #b2319d;
+    --raid-kneeroll: #05b3ae;
+    --raid-squat: #6a6c09;
     color-scheme: dark;
   }
 }

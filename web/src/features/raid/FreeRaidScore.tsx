@@ -6,16 +6,14 @@ import {
 } from '../../lib/free-raid';
 import { formatDailyCount, formatDailyDateLabel } from '../../lib/daily-mission';
 import { ViewHeader } from '../../components/ui';
+import ShareList from './ShareList';
+import SlotDot from './SlotDot';
 import styles from '../../views/RaidScoreView.module.css';
 import raid from './FreeRaid.module.css';
 
 /** 年末年始レイドの記録（レイドモードの「記録」タブ）。戦闘記録と、みんなの貢献。 */
 export default function FreeRaidScore({ state }: { state: FreeRaidState }) {
   const ranked = state.members.filter((m) => m.points > 0);
-  const max = state.members[0]?.points || 0;
-  // 同点は同順位（1,2,2,4…）
-  const rankOf = (points: number) =>
-    ranked.filter((m) => m.points > points).length + 1;
 
   return (
     <div className="fade-in">
@@ -50,7 +48,7 @@ export default function FreeRaidScore({ state }: { state: FreeRaidState }) {
             {state.attacks.map((a) => (
               <li key={a.id} className={a.isMe ? raid.logMe : undefined}>
                 <span className={raid.logText}>
-                  <strong>{a.userName}</strong> {a.label} {formatDailyCount(a.reps)}回
+                  <strong>{a.userName}</strong> <SlotDot id={a.slotId} /> {a.label} {formatDailyCount(a.reps)}回
                   {a.weak && <span className={raid.logWeak}>弱点</span>}
                 </span>
                 <span className={raid.logPts}>{formatPoints(a.points)}pt</span>
@@ -69,35 +67,11 @@ export default function FreeRaidScore({ state }: { state: FreeRaidState }) {
             {state.activeCount}/{state.members.length} 人が参加
           </span>
         </div>
-        <ul className={styles.rankList}>
-          {state.members.map((m) => (
-            <li
-              key={m.userId}
-              className={`${styles.rankRow} ${m.isMe ? styles.rankMe : ''}`}
-            >
-              <span className={styles.rankNo}>
-                {m.points > 0 ? rankOf(m.points) : '—'}
-              </span>
-              <span className={styles.rankName}>
-                {m.userName}
-                <span className={styles.rankDays}>
-                  {m.activeDays}日参加・{Math.round(m.share * 100)}%
-                </span>
-              </span>
-              <span className={styles.rankBarWrap}>
-                <span
-                  className={styles.rankBar}
-                  style={{ width: `${max > 0 ? (m.points / max) * 100 : 0}%` }}
-                />
-              </span>
-              <span className={styles.rankPt}>
-                {formatPoints(m.points)}
-                <span className={styles.rankPtUnit}>pt</span>
-              </span>
-            </li>
-          ))}
-        </ul>
-        <p className={styles.note}>並ぶのは今日ログインした人と、期間中に記録した人です。</p>
+        <ShareList state={state} />
+        <p className={styles.note}>
+          棒の長さは合計ポイント、色は種目です。押すと、種目ごとの回数とポイントが出ます。
+          並ぶのは今日ログインした人と、期間中に記録した人です。
+        </p>
       </div>
 
       {ranked.length > 0 && (
@@ -119,7 +93,7 @@ export default function FreeRaidScore({ state }: { state: FreeRaidState }) {
                       key={s.id}
                       className={`${styles.dayTop} ${m.isMe ? styles.dayTopMe : ''}`}
                     >
-                      {s.label} {formatDailyCount(m.reps[s.id])}回
+                      <SlotDot id={s.id} /> {s.label} {formatDailyCount(m.reps[s.id])}回
                     </span>
                   ))}
                 </div>
