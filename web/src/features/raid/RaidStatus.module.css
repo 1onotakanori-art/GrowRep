@@ -176,7 +176,8 @@
 .power td {
   padding: 3px 2px;
 }
-.power td span {
+.power td > span {
+  position: relative;
   display: block;
   padding: 5px 0;
   border-radius: 8px;

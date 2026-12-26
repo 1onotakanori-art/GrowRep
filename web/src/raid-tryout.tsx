@@ -22,6 +22,8 @@ import {
   FREE_RAID_SLOTS,
   buildFreeRaidState,
   defaultFreeRaidConfig,
+  freeRaidDateKeys,
+  freeRaidStartAt,
   resolveFreeRaidExercises,
   sanitizeFreeRaidConfig,
 } from './lib/free-raid';
@@ -45,10 +47,12 @@ const CONFIG = sanitizeFreeRaidConfig({
   ...defaultFreeRaidConfig(),
   personal: { [ME]: Object.fromEntries(FREE_RAID_SLOTS.map((s, i) => [s.id, mine[i]])) },
 });
+// お試しでは、リキャストを初日の開始から効かせる
+CONFIG.recastFrom = freeRaidStartAt().getTime();
 const params = new URLSearchParams(window.location.search);
 const sampleDays = Math.min(9, Number(params.get('day')) || 0);
-// 見本の仲間の倍率（架空）。?power=1 なら全員1.0倍のまま
-if (sampleDays > 0 && params.get('power') !== '1') {
+// ?power=1 なら、仲間ごとの倍率（架空）を入れる。無ければ本番と同じ全員1.0倍
+if (params.get('power') === '1') {
   const row = (...v: number[]) =>
     Object.fromEntries(FREE_RAID_SLOTS.map((s, i) => [s.id, v[i]]));
   Object.assign(
@@ -72,6 +76,7 @@ const build = () =>
 
 /** 見本: 8時間ごとに攻撃を足しながら、day 日目の夜まで進める */
 if (sampleDays > 0) {
+  USERS[ME].freeRaidLogins = freeRaidDateKeys().slice(0, sampleDays - 1);
   previewInput(USERS, CONFIG);
   const hits: [string, string, number][][] = [
     [['preview_a', 'pushup', 60]],
@@ -88,6 +93,9 @@ if (sampleDays > 0) {
     hits[i % hits.length].forEach(([uid, slot, n]) => addPreviewPosts(uid, slot, [n]));
     if (i < steps) runPreviewAction('sleep', EXERCISES);
   }
+  // 最後に、リキャスト中の人がいる状態にする
+  addPreviewPosts(ME, 'pushup', [80]);
+  addPreviewPosts('preview_a', 'squat', [150]);
 }
 
 /** いつものデイリーの入力欄だけを、見本の数字で試す */
@@ -119,6 +127,15 @@ const noop = async () => {};
 function Tryout() {
   const [state, setState] = useState(build);
   const reloadDailyMission = useCallback(async () => setState(build()), []);
+  // 本番は users に日付を残す。ここではこの画面の中だけで覚える
+  const claimRaidLogin = useCallback(async (dateKey: string) => {
+    const me = USERS[ME];
+    const days = me.freeRaidLogins || [];
+    if (days.includes(dateKey)) return false;
+    me.freeRaidLogins = [...days, dateKey];
+    setState(build());
+    return true;
+  }, []);
   const data = {
     freeExercises: EXERCISES,
     setFreeExercises: () => {},
@@ -130,6 +147,7 @@ function Tryout() {
     dailyMission: { dateKey: state.dateKey, cleared: false, freeRaid: state },
     dailyLoading: false,
     reloadDailyMission,
+    claimRaidLogin,
     tagCatalog: DEFAULT_TAG_CATALOG,
     addTagsToCatalog: noop,
   } as unknown as DataCtx;
