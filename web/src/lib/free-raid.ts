@@ -39,7 +39,7 @@ export const FREE_RAID_WEAK_BONUS = 1.2;
  * 連鎖攻撃。この時間（分）のうちに、この人数以上が攻撃したら、その攻撃すべてに倍率を掛ける。
  * 先に攻撃した人のぶんも、人数がそろった時点でさかのぼって増える。
  */
-export const FREE_RAID_CHAIN_MINUTES = 60;
+export const FREE_RAID_CHAIN_MINUTES = 180;
 export const FREE_RAID_CHAIN_MEMBERS = 3;
 export const FREE_RAID_CHAIN_BONUS = 1.1;
 /** この日（JST）の攻撃から連鎖攻撃。それより前の日は総攻撃のままで、付いた点を変えない */
@@ -511,8 +511,8 @@ export interface FreeRaidChainStatus {
   mine: boolean;
   /** 連鎖まであと何人か（連鎖中は 0） */
   need: number;
-  /** この時刻を過ぎると、数えている人が1人減る */
-  until: number;
+  /** この時刻を過ぎると、数えている人が1人減る（だれもいなければ null） */
+  until: number | null;
   /** 自分がいま攻撃したときに、先の攻撃がさかのぼって増えるぶん */
   extra: number;
 }
@@ -936,7 +936,7 @@ export function buildFreeRaidState({
   };
 }
 
-/** now 時点の連鎖の様子。つながる時間のうちにだれも攻撃していなければ null。 */
+/** now 時点の連鎖の様子。連鎖攻撃のルールが無い日・開始前・討伐後は null。 */
 export function freeRaidChainAt(
   state: FreeRaidState,
   now: number,
@@ -944,7 +944,6 @@ export function freeRaidChainAt(
   if (!state.chainOn || state.cleared || state.waiting) return null;
   const span = state.chainMinutes * 60 * 1000;
   const recent = state.recentHits.filter((h) => h.at >= now - span);
-  if (recent.length === 0) return null;
   const lastOf: Record<string, number> = {};
   recent.forEach((h) => {
     lastOf[h.userId] = Math.max(lastOf[h.userId] || 0, h.at);
@@ -959,7 +958,9 @@ export function freeRaidChainAt(
     on,
     mine,
     need: Math.max(0, FREE_RAID_CHAIN_MEMBERS - raiders),
-    until: lasts[Math.min(raiders, FREE_RAID_CHAIN_MEMBERS) - 1] + span,
+    until: raiders
+      ? lasts[Math.min(raiders, FREE_RAID_CHAIN_MEMBERS) - 1] + span
+      : null,
     extra: mine
       ? recent
           .filter((h) => !h.chain)

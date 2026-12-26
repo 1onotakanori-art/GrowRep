@@ -52,6 +52,8 @@ const CONFIG: FreeRaidConfig = {
   personal: { me: { pushup: 0.8, dips: 1.2 } },
   // リキャストは下の専用のテストで確かめる
   recastFrom: null,
+  // 本番は3時間。ここでは1時間で確かめる
+  chainMinutes: 60,
 };
 const KEYS = resolveFreeRaidExercises(EXERCISES, CONFIG);
 const jst = (s: string) => new Date(`${s}+09:00`);
@@ -385,7 +387,7 @@ describe('連鎖攻撃', () => {
     expect(s.points).toBe(430);
     expect(s.attacks.map((a) => a.chain)).toEqual([false, true, true, true]);
   });
-  it('次の人が1時間以内に続けば、連鎖はのびていく。日付をまたいでもつながる', () => {
+  it('1時間の中に3人いることが条件で、2人だけ続いても増えない。日付をまたいでもつながる', () => {
     const at = (t: string) => jst(t).getTime();
     const marks = markChains(
       [
@@ -393,7 +395,7 @@ describe('連鎖攻撃', () => {
       ].map(([userId, t]) => ({ userId, at: at(`${day}${t}:00`) })),
       60,
     );
-    // 08:40〜09:45 は1時間を超えるので、09:45 の回は b, c とは組めても a, b, c の3人にならない
+    // 09:45 から1時間さかのぼっても c と a しかいないので、09:45 と 10:30 は連鎖しない
     expect(marks).toEqual([true, true, true, false, false]);
     const over = build(
       [
@@ -432,7 +434,7 @@ describe('連鎖攻撃', () => {
     const later = (t: string) => freeRaidChainAt(after, jst(`${day}${t}`).getTime());
     expect(later('09:40:00')).toMatchObject({ raiders: 2, on: false, mine: false });
     expect(attackPoints(after, after.slots[4], 50, jst(`${day}09:40:00`).getTime())).toBe(50);
-    expect(later('10:10:01')).toBe(null);
+    expect(later('10:10:01')).toMatchObject({ raiders: 0, need: 3, mine: false, until: null });
   });
   it('自分がもう数に入っているときは、自分の攻撃だけでは連鎖しない', () => {
     const s = build(
@@ -643,7 +645,7 @@ describe('sanitizeFreeRaidConfig', () => {
       personal: { u: { pushup: 0.8 }, v: {} },
       recastFrom: defaultFreeRaidConfig().recastFrom,
       chainFrom: '2026-12-27',
-      chainMinutes: 60,
+      chainMinutes: 180,
     });
   });
 });
