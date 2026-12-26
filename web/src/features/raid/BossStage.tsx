@@ -25,7 +25,7 @@ export interface Hit {
 const DAMAGE_MS = 900;
 const RECOVERY_MS = 2600;
 
-/** ボスの舞台: 名前、体力、絵。連鎖の判定は体力の数字の左、発動中の印はボスの横に出す（縦の場所を取らない）。 */
+/** ボスの舞台: 名前、体力、絵。連鎖の判定と残り時間は絵の左下、発動中の印は右下に重ねる（縦の場所を取らない）。 */
 export default function BossStage({
   state,
   now,
@@ -77,11 +77,7 @@ export default function BossStage({
         <span className={styles.hpFill} style={{ width }} />
       </div>
       <div className={styles.hpText}>
-        {chain ? (
-          <ChainMeter chain={chain} now={now} minutes={state.chainMinutes} />
-        ) : (
-          <span>{state.finisher && `とどめ: ${state.finisher}`}</span>
-        )}
+        <span>{state.finisher && `とどめ: ${state.finisher}`}</span>
         <span>
           {formatPoints(Math.ceil(hp))} / {formatPoints(state.goal)}pt
         </span>
@@ -105,6 +101,7 @@ export default function BossStage({
             {hit.chain && <small>連鎖攻撃</small>}-{formatPoints(hit.points)}
           </span>
         )}
+        {chain && <ChainMeter chain={chain} now={now} minutes={state.chainMinutes} />}
         {chain?.on && (
           <span className={styles.chainBadge}>
             <i className="fa-solid fa-bolt" /> 連鎖攻撃

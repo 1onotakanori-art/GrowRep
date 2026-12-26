@@ -11,7 +11,7 @@ export function formatSpan(minutes: number): string {
   return `${h ? `${h}時間` : ''}${m || !h ? `${m}分` : ''}`;
 }
 
-/** 連鎖攻撃までの判定。攻撃した人数ぶん丸が灯り、そろうと発動する。 */
+/** 連鎖攻撃までの判定。攻撃した人数ぶん丸が灯り、そろうと発動する。残り時間は、右下の「連鎖攻撃」の印と同じ行。 */
 export default function ChainMeter({
   chain,
   now,
@@ -27,31 +27,27 @@ export default function ChainMeter({
       : `残り${formatSpan(Math.max(1, Math.ceil((chain.until - now) / 60000)))}`;
   return (
     <span className={`${styles.chain} ${chain.on ? styles.chainOn : ''}`}>
-      <span className={styles.chainLabel}>連鎖</span>
-      <span className={styles.chainDots} aria-hidden="true">
-        {Array.from({ length: FREE_RAID_CHAIN_MEMBERS }, (_, i) => (
-          <i
-            key={i}
-            className={
-              i < chain.raiders
-                ? styles.dotOn
-                : chain.mine && i === chain.raiders
-                  ? styles.dotNext
-                  : undefined
-            }
-          />
-        ))}
+      <span className={styles.chainRow}>
+        連鎖
+        <span className={styles.chainDots} aria-hidden="true">
+          {Array.from({ length: FREE_RAID_CHAIN_MEMBERS }, (_, i) => (
+            <i
+              key={i}
+              className={
+                i < chain.raiders
+                  ? styles.dotOn
+                  : chain.mine && i === chain.raiders
+                    ? styles.dotNext
+                    : undefined
+              }
+            />
+          ))}
+        </span>
+        {left && !chain.on && `あと${chain.need}人`}
       </span>
-      {left ? (
-        <span>
-          {!chain.on && <span className={styles.chainNeed}>あと{chain.need}人・</span>}
-          {left}
-        </span>
-      ) : (
-        <span>
-          {formatSpan(minutes)}に{FREE_RAID_CHAIN_MEMBERS}人で発動
-        </span>
-      )}
+      <span className={styles.chainTime}>
+        {left || `${formatSpan(minutes)}に${FREE_RAID_CHAIN_MEMBERS}人で発動`}
+      </span>
     </span>
   );
 }
