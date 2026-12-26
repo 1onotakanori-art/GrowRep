@@ -50,6 +50,9 @@ const CONFIG = sanitizeFreeRaidConfig({
 // お試しでは、リキャストを初日の開始から効かせる
 CONFIG.recastFrom = freeRaidStartAt().getTime();
 const params = new URLSearchParams(window.location.search);
+// ?chain=30 などで、連鎖攻撃がつながる時間（分）を変えて試せる
+const chainMinutes = Number(params.get('chain'));
+if (chainMinutes >= 10 && chainMinutes <= 720) CONFIG.chainMinutes = chainMinutes;
 const sampleDays = Math.min(9, Number(params.get('day')) || 0);
 // ?power=1 なら、仲間ごとの倍率（架空）を入れる。無ければ本番と同じ全員1.0倍
 if (params.get('power') === '1') {
