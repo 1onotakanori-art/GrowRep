@@ -418,6 +418,12 @@
   font-size: 12px;
   color: var(--text-2);
 }
+@media (max-width: 359px) {
+  .log {
+    grid-template-columns: fit-content(22%) minmax(0, 1fr) max-content max-content;
+    column-gap: 6px;
+  }
+}
 .log li {
   display: contents;
 }
