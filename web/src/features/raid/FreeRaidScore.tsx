@@ -49,12 +49,10 @@ export default function FreeRaidScore({ state }: { state: FreeRaidState }) {
               <li key={a.id} className={a.isMe ? raid.logMe : undefined}>
                 <strong className={raid.logName}>{a.userName}</strong>
                 <span className={raid.logSlot}>
-                  <span>
-                    <SlotDot id={a.slotId} /> {a.label}
-                  </span>
-                  {a.weak && <span className={raid.logWeak}>弱点</span>}
+                  <SlotDot id={a.slotId} /> {a.label}
                 </span>
                 <span className={raid.logReps}>{formatDailyCount(a.reps)}回</span>
+                <span>{a.weak && <span className={raid.logWeak}>弱点</span>}</span>
                 <span className={raid.logPts}>{formatPoints(a.points)}pt</span>
               </li>
             ))}
