@@ -133,18 +133,18 @@ describe('buildFreeRaidState', () => {
   // CONFIG の体力は 100。12/26 の弱点は腕立て、12/27 はディップス
   it('期間中の対象種目だけを、人ごとの倍率と弱点込みで足す', () => {
     const s = build([
-      post('me', 'p', 10, '2026-12-26T07:00:00'), // 16 × 1.5 = 24
-      post('me', 'd', 10, '2026-12-27T08:00:00'), // 30 × 1.5 = 45
+      post('me', 'p', 10, '2026-12-26T07:00:00'), // 16 × 1.2 = 19.2
+      post('me', 'd', 10, '2026-12-27T08:00:00'), // 30 × 1.2 = 36
       post('other', 'p', 10, '2026-12-27T23:59:59'), // 20
       post('me', 'p', 99, '2026-12-25T23:59:59'), // 開始前
       post('me', 'p2', 99, '2026-12-27T08:00:00'), // 対象外の種目
     ]);
-    expect(s.points).toBe(89);
-    expect(s.todayPoints).toBe(65);
+    expect(s.points).toBe(75.2);
+    expect(s.todayPoints).toBe(56);
     expect([s.day, s.dayCount]).toEqual([2, 9]);
-    expect(s.me).toMatchObject({ points: 69, todayPoints: 45, activeDays: 2 });
+    expect(s.me).toMatchObject({ points: 55.2, todayPoints: 36, activeDays: 2 });
     expect(s.me.reps).toMatchObject({ pushup: 10, dips: 10 });
-    expect(s.days.map((d) => d.points)).toEqual([24, 65]);
+    expect(s.days.map((d) => d.points)).toEqual([19.2, 56]);
     expect(s.members.map((m) => m.userId)).toEqual(['me', 'other', 'today']);
     expect(s.activeCount).toBe(2);
   });
@@ -157,7 +157,7 @@ describe('buildFreeRaidState', () => {
     const s = build([]);
     expect(s.slots.map((x) => [x.slot.id, x.weak, x.rate])).toEqual([
       ['pushup', false, 1.6],
-      ['dips', true, 4.5],
+      ['dips', true, 3.6],
       ['pullup', false, 3],
       ['kneeroll', false, 2],
       ['squat', false, 1],
@@ -247,7 +247,7 @@ describe('buildFreeRaidState', () => {
       post('other', 'd', 2, '2026-12-27T09:00:00'),
     ]);
     expect(s.attacks.map((a) => [a.userName, a.reps, a.points, a.weak])).toEqual([
-      ['ほか', 2, 7.5, true],
+      ['ほか', 2, 6, true],
       ['自分', 25, 25, false],
     ]);
   });
