@@ -378,6 +378,12 @@
   gap: 5px;
   line-height: 18px;
 }
+/* 幅のせまい画面ではボスの腕に重なるので、丸だけで見せる */
+@media (max-width: 359px) {
+  .chainNeed {
+    display: none;
+  }
+}
 /* 右下の印と同じ高さにして、行をそろえる */
 .chainTime {
   display: block;
