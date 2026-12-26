@@ -120,6 +120,24 @@ export async function setFavoriteExercise(
   invalidateUsersMapCache();
 }
 
+/**
+ * 年末年始レイドのログインボーナスを受け取る。今日ぶんを新しく受け取れたら true。
+ * 日付を arrayUnion で足すだけなので、何度呼んでも、別の端末で開いても1日1回ぶん。
+ * 受け取り済みかどうかは、控えを使わずに読み直して確かめる。
+ */
+export async function claimFreeRaidLogin(
+  userId: string,
+  dateKey: string,
+): Promise<boolean> {
+  const ref = doc(db, 'users', userId);
+  const snap = await getDoc(ref);
+  const days = snap.exists() ? (snap.data() as UserData).freeRaidLogins : undefined;
+  if (Array.isArray(days) && days.includes(dateKey)) return false;
+  await setDoc(ref, { freeRaidLogins: arrayUnion(dateKey) }, { merge: true });
+  invalidateUsersMapCache();
+  return true;
+}
+
 export async function checkUsernameExists(userName: string): Promise<boolean> {
   const snap = await getDocs(
     query(collection(db, 'users'), where('userName', '==', userName)),
