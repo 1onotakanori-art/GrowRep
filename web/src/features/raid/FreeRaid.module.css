@@ -96,6 +96,7 @@
   margin-top: 8px;
 }
 .command {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;

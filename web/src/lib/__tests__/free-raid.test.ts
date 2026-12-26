@@ -5,6 +5,8 @@ import {
   FREE_RAID_SLOTS,
   FREE_RAID_START_DATE_KEY,
   FREE_RAID_START_HOUR,
+  applyRecast,
+  attackPoints,
   bossForm,
   buildFreeRaidState,
   defaultFreeRaidConfig,
@@ -45,6 +47,8 @@ const CONFIG: FreeRaidConfig = {
   goal: 100,
   regen: [{ from: 0, perHour: 10 }],
   personal: { me: { pushup: 0.8, dips: 1.2 } },
+  // リキャストは下の専用のテストで確かめる
+  recastFrom: null,
 };
 const KEYS = resolveFreeRaidExercises(EXERCISES, CONFIG);
 const jst = (s: string) => new Date(`${s}+09:00`);
@@ -258,6 +262,94 @@ describe('buildFreeRaidState', () => {
   });
 });
 
+describe('リキャスト', () => {
+  const at = (posts: FreeRaidPost[], now: string, from: string | null = '2026-12-26T07:00:00') =>
+    buildFreeRaidState({
+      dateKey: '2026-12-27',
+      now: jst(now),
+      userId: 'me',
+      config: {
+        ...defaultFreeRaidConfig(),
+        recastFrom: from ? jst(from).getTime() : null,
+      },
+      exercises: KEYS,
+      posts,
+      usersMap: {},
+    });
+  const squat = (s: ReturnType<typeof at>) => s.slots.find((x) => x.slot.id === 'squat')!;
+
+  it('100ptぶんで0.1下がり、0.7で止まる。分けてもまとめても同じ', () => {
+    expect(applyRecast(0, 100).factor).toBeCloseTo(0.95);
+    expect(applyRecast(0, 100).down).toBeCloseTo(0.1);
+    expect(applyRecast(0, 500).factor).toBeCloseTo((300 * 0.85 + 200 * 0.7) / 500);
+    expect(applyRecast(0, 500).down).toBeCloseTo(0.3);
+    const once = applyRecast(0, 340);
+    const a = applyRecast(0, 120);
+    const b = applyRecast(a.down, 220);
+    expect(a.factor * 120 + b.factor * 220).toBeCloseTo(once.factor * 340);
+    expect(b.down).toBeCloseTo(once.down);
+  });
+  it('4時間で0.1戻り、ほかの種目と、ほかの人には影響しない', () => {
+    const posts = [post('me', 's', 200, '2026-12-27T08:00:00')];
+    const now = at(posts, '2026-12-27T08:00:00');
+    expect(now.points).toBeCloseTo(180);
+    expect(squat(now).recast).toBeCloseTo(0.8);
+    expect(squat(now).recastDoneAt).toBe(jst('2026-12-27T16:00:00').getTime());
+    expect(squat(at(posts, '2026-12-27T12:00:00')).recast).toBeCloseTo(0.9);
+    expect(squat(at(posts, '2026-12-27T16:00:00')).recast).toBe(1);
+    const both = at(
+      [
+        ...posts,
+        post('me', 'c', 10, '2026-12-27T08:00:00'),
+        post('other', 's', 100, '2026-12-27T08:00:00'),
+      ],
+      '2026-12-27T08:00:00',
+    );
+    expect(both.points).toBeCloseTo(180 + 30 * 0.985 + 95);
+  });
+  it('画面で見せた点と、投稿したあとに入る点が同じ', () => {
+    const posts = [post('me', 's', 120, '2026-12-27T08:00:00')];
+    const before = at(posts, '2026-12-27T10:00:00');
+    const shown = attackPoints(before, squat(before), 90);
+    const after = at([...posts, post('me', 's', 90, '2026-12-27T10:00:00')], '2026-12-27T10:00:00');
+    expect(after.points - before.points).toBeCloseTo(shown, 1);
+  });
+  it('始める時刻より前の投稿の点は変わらず、数えもしない', () => {
+    const posts = [post('me', 's', 200, '2026-12-27T08:00:00')];
+    expect(at(posts, '2026-12-27T09:00:00', null).points).toBe(200);
+    const later = at(posts, '2026-12-27T13:00:00', '2026-12-27T12:00:00');
+    expect([later.points, squat(later).recast, later.recastOn]).toEqual([200, 1, true]);
+  });
+  it('本番の設定: 12/26 9:30 より前の攻撃の点と体力は、入れる前と同じ', () => {
+    const run = (config: FreeRaidConfig, posts: FreeRaidPost[], now: string) =>
+      buildFreeRaidState({
+        dateKey: '2026-12-26',
+        now: jst(now),
+        userId: 'me',
+        config,
+        exercises: KEYS,
+        posts,
+        usersMap: {},
+      });
+    const live = defaultFreeRaidConfig();
+    const off = { ...live, recastFrom: null };
+    const morning = [
+      post('me', 'p', 150, '2026-12-26T07:05:00'),
+      post('other', 's', 300, '2026-12-26T08:30:00'),
+      post('me', 'p', 100, '2026-12-26T09:29:59'),
+    ];
+    const a = run(live, morning, '2026-12-26T09:29:59');
+    const b = run(off, morning, '2026-12-26T09:29:59');
+    expect(a).toEqual(b);
+    expect(a.recastOn).toBe(false);
+    // 9:30 を過ぎても朝の点はそのまま。朝の回数は下がりに数えない
+    const later = [...morning, post('me', 'p', 50, '2026-12-26T09:30:00')];
+    const c = run(live, later, '2026-12-26T09:30:00');
+    expect(c.recastOn).toBe(true);
+    expect(c.points - a.points).toBeCloseTo(50 * 2 * 1.2 * 0.95);
+  });
+});
+
 describe('ステータスの画面', () => {
   // 初日の弱点は腕立て(p)、2日目はディップス(d)。1時間に10ずつ戻る
   it('体力の推移: 攻撃は縦に落ち、満タンになった時刻で折れ、日ごとの増減になる', () => {
@@ -402,6 +494,7 @@ describe('sanitizeFreeRaidConfig', () => {
       ],
       exercises: { pushup: 'p' },
       personal: { u: { pushup: 0.8 }, v: {} },
+      recastFrom: defaultFreeRaidConfig().recastFrom,
     });
   });
 });

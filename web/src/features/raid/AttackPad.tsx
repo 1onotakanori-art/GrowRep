@@ -7,11 +7,12 @@ import styles from './FreeRaid.module.css';
 
 /** 筋力を溜めて（回数を入れて）攻撃する（投稿する）ところ。 */
 export default function AttackPad({
-  pointsPerRep,
+  pointsOf,
   busy,
   onAttack,
 }: {
-  pointsPerRep: number;
+  /** 合計の回数から、入るポイントを出す */
+  pointsOf: (reps: number) => number;
   busy: boolean;
   /** 投稿する回数（セット順）。true を返したら空に戻す */
   onAttack: (values: number[]) => Promise<boolean>;
@@ -19,7 +20,7 @@ export default function AttackPad({
   const [sets, setSets] = useState<number[]>([0]);
   const { values, error } = collectSetValues(sets.map(String));
   const reps = sumSetValues(values);
-  const points = formatPoints(reps * pointsPerRep);
+  const points = formatPoints(pointsOf(reps));
 
   async function attack() {
     if (busy || error) return;

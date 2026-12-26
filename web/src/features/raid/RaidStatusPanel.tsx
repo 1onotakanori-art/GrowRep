@@ -4,12 +4,15 @@ import {
   FREE_RAID_COIN_DAY,
   FREE_RAID_COIN_LOGIN,
   FREE_RAID_COIN_WEAK,
+  FREE_RAID_RECAST_DROP,
+  FREE_RAID_RECAST_HOURS,
   FREE_RAID_SLOTS,
   type FreeRaidState,
 } from '../../lib/free-raid';
 import { ViewHeader } from '../../components/ui';
 import CoinArt from './CoinArt';
 import HpChart from './HpChart';
+import RecastBar from './RecastBar';
 import score from '../../views/RaidScoreView.module.css';
 import styles from './RaidStatus.module.css';
 
@@ -38,7 +41,7 @@ export default function RaidStatusPanel() {
 
 function PowerCard({ state }: { state: FreeRaidState }) {
   const flat = state.members.every((m) =>
-    FREE_RAID_SLOTS.every((s) => m.power[s.id] === 1),
+    FREE_RAID_SLOTS.every((s) => m.power[s.id] === 1 && m.recast[s.id] === 1),
   );
   return (
     <div className={score.card}>
@@ -46,7 +49,7 @@ function PowerCard({ state }: { state: FreeRaidState }) {
         <span>
           <i className="fa-solid fa-hand-fist" /> みんなのパワー
         </span>
-        <span className={score.count}>個人倍率</span>
+        <span className={score.count}>{state.recastOn ? 'いまの倍率' : '個人倍率'}</span>
       </div>
       <table className={styles.power}>
         <thead>
@@ -66,13 +69,16 @@ function PowerCard({ state }: { state: FreeRaidState }) {
             <tr key={m.userId} className={m.isMe ? styles.powerMe : undefined}>
               <th scope="row">{m.userName}</th>
               {FREE_RAID_SLOTS.map((s) => {
-                const p = m.power[s.id];
+                // リキャスト中は、いま実際に掛かる倍率を出す
+                const cooling = m.recast[s.id] < 1;
+                const p = m.power[s.id] * m.recast[s.id];
                 return (
                   <td key={s.id}>
                     <span
                       className={p > 1 ? styles.high : p < 1 ? styles.low : styles.even}
                     >
-                      {p.toFixed(1)}
+                      {cooling ? p.toFixed(2) : p.toFixed(1)}
+                      {cooling && <RecastBar value={m.recast[s.id]} />}
                     </span>
                   </td>
                 );
@@ -83,6 +89,8 @@ function PowerCard({ state }: { state: FreeRaidState }) {
       </table>
       <p className={score.note}>
         {flat && 'いまは全員、どの種目も1.0倍です。'}
+        {state.recastOn &&
+          `やった種目は倍率が下がり、${FREE_RAID_RECAST_HOURS}時間で${FREE_RAID_RECAST_DROP}ずつ戻ります。棒は戻り具合です。`}
         並ぶのは今日ログインした人と、期間中に記録した人です。
       </p>
     </div>
