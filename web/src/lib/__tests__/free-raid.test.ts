@@ -20,6 +20,7 @@ import {
   regenPerHourAt,
   resolveFreeRaidExercises,
   sanitizeFreeRaidConfig,
+  splitPoints,
   weakSlotOf,
   type FreeRaidConfig,
   type FreeRaidPost,
@@ -347,6 +348,46 @@ describe('リキャスト', () => {
     const c = run(live, later, '2026-12-26T09:30:00');
     expect(c.recastOn).toBe(true);
     expect(c.points - a.points).toBeCloseTo(50 * 2 * 1.2 * 0.95);
+  });
+});
+
+describe('みんなの貢献の色分け', () => {
+  const tenths = (n: number) => Math.round(n * 10);
+  const sumOf = (m: { slotPoints: Record<string, number> }) =>
+    Object.values(m.slotPoints).reduce((t, v) => t + tenths(v), 0);
+
+  it('種目ごとのポイントを足すと、右に出す合計と同じになる', () => {
+    // 端数が出やすいよう、個人倍率・弱点・総攻撃・リキャストをまとめて掛ける
+    const state = buildFreeRaidState({
+      dateKey: '2026-12-27',
+      now: jst('2026-12-27T23:00:00'),
+      userId: 'me',
+      config: { ...defaultFreeRaidConfig(), personal: { me: { pushup: 0.8, dips: 1.15 } } },
+      exercises: KEYS,
+      posts: ['p', 'd', 'c', 'k', 's'].flatMap((k, i) => [
+        post('me', k, 7 + i * 13, `2026-12-26T1${i}:00:00`),
+        post('me', k, 31 - i * 4, `2026-12-27T1${i}:07:00`),
+        post('other', k, 3 + i, `2026-12-27T1${i}:20:00`),
+        post('today', k, 1 + i * 2, `2026-12-27T1${i}:30:00`),
+      ]),
+      usersMap: {},
+    });
+    expect(state.members.length).toBe(3);
+    state.members.forEach((m) => {
+      expect(formatPoints(sumOf(m) / 10)).toBe(formatPoints(m.points));
+      Object.values(m.slotPoints).forEach((v) => expect(v > 0).toBe(true));
+    });
+  });
+  it('四捨五入でずれるぶんは、余りの大きい種目に配る。やっていない種目は 0 のまま', () => {
+    const zero = { pushup: 0, dips: 0, pullup: 0, kneeroll: 0, squat: 0 };
+    expect(splitPoints({ ...zero, pushup: 1.04, dips: 1.04, squat: 1.04 }, 3.12)).toEqual({
+      ...zero,
+      pushup: 1.1,
+      dips: 1,
+      squat: 1,
+    });
+    expect(splitPoints({ ...zero, pullup: 283.8 }, 283.8)).toEqual({ ...zero, pullup: 283.8 });
+    expect(splitPoints(zero, 0)).toEqual(zero);
   });
 });
 

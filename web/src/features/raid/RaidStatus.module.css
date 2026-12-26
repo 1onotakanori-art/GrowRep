@@ -160,6 +160,10 @@
   color: var(--text-2);
   white-space: nowrap;
 }
+.power thead th > span[aria-hidden] {
+  display: block;
+  margin: 0 auto 3px;
+}
 .power thead th:first-child {
   width: 26%;
 }
