@@ -49,12 +49,14 @@ export const FREE_RAID_RECAST_POINTS = 100;
 export const FREE_RAID_RECAST_DROP = 0.1;
 export const FREE_RAID_RECAST_HOURS = 4;
 export const FREE_RAID_RECAST_FLOOR = 0.7;
-/** この時刻（JST）からの投稿に効く。null の間は使わない */
-export const FREE_RAID_RECAST_FROM: string | null = null;
-/** コイン: その日最初に開くと1枚、1回でも記録すると1枚、弱点の種目もやるともう1枚 */
+/** この時刻（JST）からの投稿に効く。それより前の投稿は点も変わらず、回数にも数えない */
+export const FREE_RAID_RECAST_FROM = '2026-12-26T09:30:00+09:00';
+/** コイン: その日最初に開くと1枚、1回でも記録すると1枚、決まった種目数以上やるともう1枚 */
 export const FREE_RAID_COIN_LOGIN = 1;
 export const FREE_RAID_COIN_DAY = 1;
-export const FREE_RAID_COIN_WEAK = 1;
+export const FREE_RAID_COIN_KINDS = 1;
+/** もう1枚もらえる、1日の種目数。画面の文もこの数に合わせて変わる */
+export const FREE_RAID_COIN_KINDS_GOAL = 3;
 
 /** 設定の置き場所（settings_free/）。analytics/set-free-raid.js と同じ名前にする */
 export const FREE_RAID_CONFIG_DOC = 'free_raid';
@@ -146,7 +148,7 @@ export function defaultFreeRaidConfig(): FreeRaidConfig {
     regen: [],
     exercises: {},
     personal: {},
-    recastFrom: FREE_RAID_RECAST_FROM ? Date.parse(FREE_RAID_RECAST_FROM) : null,
+    recastFrom: Date.parse(FREE_RAID_RECAST_FROM),
   };
 }
 
@@ -399,9 +401,11 @@ export interface FreeRaidCoins {
   /** ログインボーナスを受け取った日（期間中のぶんだけ、重複なし） */
   loginDays: string[];
   loginDone: boolean;
-  /** 今日の記録と、今日の弱点で、もうもらったか */
+  /** 今日の記録のぶんを、もうもらったか */
   todayDone: boolean;
-  weakDone: boolean;
+  /** 今日やった種目の数と、種目数のぶんをもうもらったか */
+  todayKinds: number;
+  kindsDone: boolean;
 }
 
 export interface FreeRaidSlotState {
@@ -650,8 +654,8 @@ export function buildFreeRaidState({
   const attacks: FreeRaidAttack[] = [];
   const byDay: Record<string, number> = {};
   const slotPoints = emptyReps();
-  /** 自分が弱点の種目をやった日 */
-  const myWeakDays = new Set<string>();
+  /** 自分がその日にやった種目 */
+  const myKinds: Record<string, Set<FreeRaidSlotId>> = {};
   hits.forEach(({ userId: uid, value, slot, date, key }) => {
     let pts = value * pointsPerRep(config, uid, slot) * bonusOf(key, slot);
     if (recastFrom !== null && date.getTime() >= recastFrom) {
@@ -673,7 +677,7 @@ export function buildFreeRaidState({
     m.reps[slot.id] += value;
     m.dayKeys.add(key);
     if (key === dateKey) m.todayPoints += pts;
-    if (m.isMe && weakSlotOf(key).id === slot.id) myWeakDays.add(key);
+    if (m.isMe) (myKinds[key] = myKinds[key] || new Set()).add(slot.id);
     byDay[key] = (byDay[key] || 0) + pts;
     slotPoints[slot.id] += pts;
 
@@ -713,15 +717,20 @@ export function buildFreeRaidState({
   const loginDays = freeRaidDateKeys().filter(
     (k) => k <= dateKey && Array.isArray(claimed) && claimed.includes(k),
   );
+  const todayKinds = myKinds[dateKey]?.size || 0;
+  const kindsDays = Object.values(myKinds).filter(
+    (kinds) => kinds.size >= FREE_RAID_COIN_KINDS_GOAL,
+  ).length;
   const coins: FreeRaidCoins = {
     total:
       loginDays.length * FREE_RAID_COIN_LOGIN +
       members[userId].dayKeys.size * FREE_RAID_COIN_DAY +
-      myWeakDays.size * FREE_RAID_COIN_WEAK,
+      kindsDays * FREE_RAID_COIN_KINDS,
     loginDays,
     loginDone: loginDays.includes(dateKey),
     todayDone: members[userId].dayKeys.has(dateKey),
-    weakDone: myWeakDays.has(dateKey),
+    todayKinds,
+    kindsDone: todayKinds >= FREE_RAID_COIN_KINDS_GOAL,
   };
 
   Object.values(cooling).forEach(({ uid, slot }) => {

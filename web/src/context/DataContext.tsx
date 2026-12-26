@@ -106,7 +106,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
         },
       };
       setUsersMap(next);
-      setDailyMission(await loadDailyMissionState(user.uid, freeExercises, next));
+      try {
+        setDailyMission(await loadDailyMissionState(user.uid, freeExercises, next));
+      } catch (e) {
+        // 受け取りは済んでいるので、枚数の表示が遅れるだけ
+        console.warn('[DataProvider] コインの枚数を読み直せませんでした:', e);
+      }
       return isNew;
     },
     [user, usersMap, freeExercises],

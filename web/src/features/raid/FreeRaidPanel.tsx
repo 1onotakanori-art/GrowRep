@@ -10,6 +10,10 @@ import {
   formatDailyDateLabel,
 } from '../../lib/daily-mission';
 import {
+  FREE_RAID_COIN_DAY,
+  FREE_RAID_COIN_KINDS,
+  FREE_RAID_COIN_KINDS_GOAL,
+  FREE_RAID_COIN_LOGIN,
   FREE_RAID_END_DATE_KEY,
   FREE_RAID_LABEL,
   FREE_RAID_RALLY_BONUS,
@@ -250,6 +254,11 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
             ずつ戻ります。ほかの種目には影響しません。
           </p>
         )}
+        <p className={base.distNote}>
+          コイン: その日最初にログインすると{FREE_RAID_COIN_LOGIN}枚、1回でも記録すると
+          {FREE_RAID_COIN_DAY}枚、1日に{FREE_RAID_COIN_KINDS_GOAL}種目以上やるともう
+          {FREE_RAID_COIN_KINDS}枚もらえます。
+        </p>
       </details>
     </div>
   );

@@ -47,6 +47,8 @@ const CONFIG: FreeRaidConfig = {
   goal: 100,
   regen: [{ from: 0, perHour: 10 }],
   personal: { me: { pushup: 0.8, dips: 1.2 } },
+  // リキャストは下の専用のテストで確かめる
+  recastFrom: null,
 };
 const KEYS = resolveFreeRaidExercises(EXERCISES, CONFIG);
 const jst = (s: string) => new Date(`${s}+09:00`);
@@ -318,6 +320,34 @@ describe('リキャスト', () => {
     const later = at(posts, '2026-12-27T13:00:00', '2026-12-27T12:00:00');
     expect([later.points, squat(later).recast, later.recastOn]).toEqual([200, 1, true]);
   });
+  it('本番の設定: 12/26 9:30 より前の攻撃の点と体力は、入れる前と同じ', () => {
+    const run = (config: FreeRaidConfig, posts: FreeRaidPost[], now: string) =>
+      buildFreeRaidState({
+        dateKey: '2026-12-26',
+        now: jst(now),
+        userId: 'me',
+        config,
+        exercises: KEYS,
+        posts,
+        usersMap: {},
+      });
+    const live = defaultFreeRaidConfig();
+    const off = { ...live, recastFrom: null };
+    const morning = [
+      post('me', 'p', 150, '2026-12-26T07:05:00'),
+      post('other', 's', 300, '2026-12-26T08:30:00'),
+      post('me', 'p', 100, '2026-12-26T09:29:59'),
+    ];
+    const a = run(live, morning, '2026-12-26T09:29:59');
+    const b = run(off, morning, '2026-12-26T09:29:59');
+    expect(a).toEqual(b);
+    expect(a.recastOn).toBe(false);
+    // 9:30 を過ぎても朝の点はそのまま。朝の回数は下がりに数えない
+    const later = [...morning, post('me', 'p', 50, '2026-12-26T09:30:00')];
+    const c = run(live, later, '2026-12-26T09:30:00');
+    expect(c.recastOn).toBe(true);
+    expect(c.points - a.points).toBeCloseTo(50 * 2 * 1.2 * 0.95);
+  });
 });
 
 describe('ステータスの画面', () => {
@@ -361,15 +391,28 @@ describe('ステータスの画面', () => {
       [0, 0],
     ]);
   });
-  it('コインは記録した日に1枚、その日の弱点の種目もやれば1枚追加', () => {
-    const s = build([
+  it('コインは記録した日に1枚、その日に3種目以上やれば1枚追加。弱点では増えない', () => {
+    const coinsOf = (...posts: FreeRaidPost[]) => build(posts).coins;
+    // 26日の弱点の腕立てだけなら1枚。同じ種目は何度やっても1種目
+    const day1 = [
       post('me', 'p', 5, '2026-12-26T10:00:00'),
       post('me', 'p', 5, '2026-12-26T11:00:00'),
-      post('me', 's', 5, '2026-12-27T10:00:00'),
-      post('other', 'd', 5, '2026-12-27T10:00:00'),
-    ]);
-    expect(s.coins).toMatchObject({ total: 3, todayDone: true, weakDone: false });
-    expect(build([]).coins.total).toBe(0);
+    ];
+    expect(coinsOf(...day1)).toMatchObject({ total: 1, todayKinds: 0, todayDone: false });
+    // 日をまたいだ種目や、ほかの人の種目は足さない
+    const day2 = [
+      ...day1,
+      post('me', 's', 5, '2026-12-27T08:00:00'),
+      post('me', 'd', 5, '2026-12-27T08:10:00'),
+      post('other', 'c', 5, '2026-12-27T08:20:00'),
+    ];
+    expect(coinsOf(...day2)).toMatchObject({ total: 2, todayKinds: 2, kindsDone: false });
+    const third = post('me', 'p', 1, '2026-12-27T09:00:00');
+    expect(coinsOf(...day2, third)).toMatchObject({ total: 3, todayKinds: 3, kindsDone: true });
+    // 4種目目でも、追加は1日1枚まで
+    const fourth = post('me', 'c', 1, '2026-12-27T09:10:00');
+    expect(coinsOf(...day2, third, fourth)).toMatchObject({ total: 3, todayKinds: 4 });
+    expect(coinsOf().total).toBe(0);
   });
   it('ログインボーナスは1日1枚。同じ日が重なっても、期間の外の日が混ざっても増えない', () => {
     const coinsOf = (freeRaidLogins?: string[]) =>
