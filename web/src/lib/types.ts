@@ -15,6 +15,8 @@ export interface UserData {
   creatorAvgRating?: number;
   /** お気に入りのフリー種目 key（追加順）。種目・投稿・成長記録で先頭に並ぶ */
   favoriteExercises?: string[];
+  /** 年末年始レイドのログインボーナスを受け取った日（JST 日付キー） */
+  freeRaidLogins?: string[];
 }
 
 export interface Comment {

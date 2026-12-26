@@ -40,7 +40,8 @@ export const FREE_RAID_RALLY_BONUS = 1.1;
 export const FREE_RAID_REGEN_PER_HOUR = 5;
 const REGEN_MAX = 1000;
 const HOUR_MS = 60 * 60 * 1000;
-/** コイン: 1日に1回でも記録すると1枚、その日の弱点の種目もやるともう1枚 */
+/** コイン: その日最初に開くと1枚、1回でも記録すると1枚、弱点の種目もやるともう1枚 */
+export const FREE_RAID_COIN_LOGIN = 1;
 export const FREE_RAID_COIN_DAY = 1;
 export const FREE_RAID_COIN_WEAK = 1;
 
@@ -347,6 +348,9 @@ export interface FreeRaidHpDay {
 
 export interface FreeRaidCoins {
   total: number;
+  /** ログインボーナスを受け取った日（期間中のぶんだけ、重複なし） */
+  loginDays: string[];
+  loginDone: boolean;
   /** 今日の記録と、今日の弱点で、もうもらったか */
   todayDone: boolean;
   weakDone: boolean;
@@ -490,7 +494,13 @@ export interface BuildFreeRaidInput {
   posts: FreeRaidPost[];
   usersMap: Record<
     string,
-    { userName?: string; email?: string; lastActiveDateKey?: string; isGuest?: boolean }
+    {
+      userName?: string;
+      email?: string;
+      lastActiveDateKey?: string;
+      isGuest?: boolean;
+      freeRaidLogins?: string[];
+    }
   >;
   preview?: boolean;
   /** 体力を計算する時刻 */
@@ -631,10 +641,17 @@ export function buildFreeRaidState({
   });
   const me = memberOf(userId);
 
+  const claimed = usersMap[userId]?.freeRaidLogins;
+  const loginDays = freeRaidDateKeys().filter(
+    (k) => k <= dateKey && Array.isArray(claimed) && claimed.includes(k),
+  );
   const coins: FreeRaidCoins = {
     total:
+      loginDays.length * FREE_RAID_COIN_LOGIN +
       members[userId].dayKeys.size * FREE_RAID_COIN_DAY +
       myWeakDays.size * FREE_RAID_COIN_WEAK,
+    loginDays,
+    loginDone: loginDays.includes(dateKey),
     todayDone: members[userId].dayKeys.has(dateKey),
     weakDone: myWeakDays.has(dateKey),
   };

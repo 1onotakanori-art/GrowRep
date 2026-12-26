@@ -2,11 +2,13 @@ import { useEffect } from 'react';
 import { useData } from '../../context/DataContext';
 import {
   FREE_RAID_COIN_DAY,
+  FREE_RAID_COIN_LOGIN,
   FREE_RAID_COIN_WEAK,
   FREE_RAID_SLOTS,
   type FreeRaidState,
 } from '../../lib/free-raid';
 import { ViewHeader } from '../../components/ui';
+import CoinArt from './CoinArt';
 import HpChart from './HpChart';
 import score from '../../views/RaidScoreView.module.css';
 import styles from './RaidStatus.module.css';
@@ -90,6 +92,7 @@ function PowerCard({ state }: { state: FreeRaidState }) {
 function CoinCard({ state }: { state: FreeRaidState }) {
   const { coins, today } = state;
   const rows = [
+    { label: '今日のログイン', coin: FREE_RAID_COIN_LOGIN, done: coins.loginDone },
     { label: '今日の記録', coin: FREE_RAID_COIN_DAY, done: coins.todayDone },
     {
       label: `今日の弱点（${today.weak.label}）`,
@@ -105,6 +108,7 @@ function CoinCard({ state }: { state: FreeRaidState }) {
         </span>
       </div>
       <div className={styles.coinRow}>
+        <CoinArt className={styles.coinArt} />
         <p className={styles.coinTotal}>
           {coins.total}
           <span>枚</span>

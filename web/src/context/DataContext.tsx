@@ -10,7 +10,7 @@ import {
 import { useMode } from './ModeContext';
 import { useAuth } from './AuthContext';
 import { loadFreeExercises } from '../lib/exercises';
-import { getUsersMap } from '../lib/users';
+import { claimFreeRaidLogin, getUsersMap } from '../lib/users';
 import { loadTagCatalog, saveTagAdditions } from '../lib/tag-catalog-engine';
 import {
   DEFAULT_TAG_CATALOG,
@@ -44,6 +44,8 @@ export interface DataCtx {
   dailyMission: DailyMissionState | null;
   dailyLoading: boolean;
   reloadDailyMission: () => Promise<void>;
+  /** 年末年始レイドのログインボーナスを受け取る。今日ぶんを新しく受け取れたら true */
+  claimRaidLogin: (dateKey: string) => Promise<boolean>;
   /** タグの属性（部位・負荷…）。settings_free/tag_catalog */
   tagCatalog: TagCatalog;
   /** 新しいタグを属性に登録する（全員に反映） */
@@ -89,6 +91,26 @@ export function DataProvider({ children }: { children: ReactNode }) {
       console.error('[DataProvider] デイリーミッション取得失敗:', e);
     }
   }, [user, freeExercises, usersMap]);
+
+  // 書き込めたら、手元のユーザー情報にも今日ぶんを足して、コインの枚数を合わせる
+  const claimRaidLogin = useCallback(
+    async (dateKey: string) => {
+      if (!user) return false;
+      const isNew = await claimFreeRaidLogin(user.uid, dateKey);
+      const mine = usersMap[user.uid] || {};
+      const next = {
+        ...usersMap,
+        [user.uid]: {
+          ...mine,
+          freeRaidLogins: [...new Set([...(mine.freeRaidLogins || []), dateKey])],
+        },
+      };
+      setUsersMap(next);
+      setDailyMission(await loadDailyMissionState(user.uid, freeExercises, next));
+      return isNew;
+    },
+    [user, usersMap, freeExercises],
+  );
 
   // 年末年始レイドは朝7:00に始まる。開いたままの画面でも、その時刻に切り替える。
   // スマホは裏に回るとタイマーが止まるので、画面に戻ってきたときにも確かめる
@@ -186,6 +208,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         dailyMission,
         dailyLoading,
         reloadDailyMission,
+        claimRaidLogin,
         tagCatalog,
         addTagsToCatalog,
       }}

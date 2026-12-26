@@ -23,6 +23,7 @@ import ExercisesView from '../views/ExercisesView';
 import RaidScoreView from '../views/RaidScoreView';
 import ExchangePanel from '../features/raid/ExchangePanel';
 import RaidStatusPanel from '../features/raid/RaidStatusPanel';
+import LoginBonus from '../features/raid/LoginBonus';
 import DropsetHomeView from '../views/DropsetHomeView';
 import DropsetExercisesView from '../views/DropsetExercisesView';
 import DropsetRanking from '../features/dropset/DropsetRanking';
@@ -182,6 +183,9 @@ export function ShellInner() {
           onSeen={reloadSpecialEvents}
         />
       )}
+
+      {/* 答えが要るお知らせが先。無ければ、その日最初に開いたときのボーナスを見せる */}
+      <LoginBonus hold={dataLoading || pending.length > 0 || results.length > 0} />
     </div>
   );
 }

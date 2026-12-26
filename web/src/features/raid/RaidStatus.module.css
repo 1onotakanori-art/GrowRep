@@ -222,11 +222,16 @@
 .coinRow {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 10px;
   padding: 0 4px;
 }
+.coinArt {
+  flex: none;
+  width: 46px;
+  height: 46px;
+}
 .coinTotal {
-  min-width: 76px;
+  min-width: 54px;
   text-align: center;
   font-size: 38px;
   font-weight: 900;

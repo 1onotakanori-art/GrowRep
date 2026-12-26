@@ -306,8 +306,29 @@ describe('ステータスの画面', () => {
       post('me', 's', 5, '2026-12-27T10:00:00'),
       post('other', 'd', 5, '2026-12-27T10:00:00'),
     ]);
-    expect(s.coins).toEqual({ total: 3, todayDone: true, weakDone: false });
+    expect(s.coins).toMatchObject({ total: 3, todayDone: true, weakDone: false });
     expect(build([]).coins.total).toBe(0);
+  });
+  it('ログインボーナスは1日1枚。同じ日が重なっても、期間の外の日が混ざっても増えない', () => {
+    const coinsOf = (freeRaidLogins?: string[]) =>
+      buildFreeRaidState({
+        dateKey: '2026-12-27',
+        now: jst('2026-12-27T12:00:00'),
+        userId: 'me',
+        config: CONFIG,
+        exercises: KEYS,
+        posts: [post('me', 's', 5, '2026-12-26T10:00:00')],
+        usersMap: { me: { freeRaidLogins } },
+      }).coins;
+    expect(coinsOf()).toMatchObject({ total: 1, loginDone: false });
+    expect(coinsOf(['2026-12-26'])).toMatchObject({ total: 2, loginDone: false });
+    expect(
+      coinsOf(['2026-12-25', '2026-12-26', '2026-12-27', '2026-12-27', '2026-12-28']),
+    ).toMatchObject({
+      total: 3,
+      loginDone: true,
+      loginDays: ['2026-12-26', '2026-12-27'],
+    });
   });
   it('みんなのパワーは個人倍率。設定が無い人は1.0', () => {
     const s = build([]);
