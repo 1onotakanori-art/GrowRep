@@ -361,10 +361,27 @@
 }
 /* 連鎖攻撃の判定。丸が3つ灯ると発動する */
 .chain {
+  position: absolute;
+  bottom: 2px;
+  left: 0;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--raid-sub);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  /* 絵に少し重なっても読めるように、背景の色でふちどる */
+  text-shadow: 0 0 3px var(--raid-bg), 0 0 3px var(--raid-bg), 0 0 5px var(--raid-bg);
+}
+.chainRow {
   display: flex;
   align-items: center;
   gap: 5px;
-  white-space: nowrap;
+  line-height: 18px;
+}
+/* 右下の印と同じ高さにして、行をそろえる */
+.chainTime {
+  display: block;
+  line-height: 24px;
 }
 .chainOn {
   color: var(--raid-buff);
@@ -388,16 +405,6 @@
 .chainDots .dotNext {
   border-color: var(--raid-buff);
   animation: blink 1.2s ease-in-out infinite;
-}
-@media (max-width: 374px) {
-  .chainLabel {
-    display: none;
-  }
-}
-@media (max-width: 359px) {
-  .chainNeed {
-    display: none;
-  }
 }
 /* 発動中だけ、ボスの横に重ねる（縦の場所を取らない） */
 .chainBadge {
