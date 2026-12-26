@@ -1,0 +1,17 @@
+/* 親を position: relative にして、下端に置く */
+.track {
+  position: absolute;
+  right: 6px;
+  bottom: 3px;
+  left: 6px;
+  height: 3px;
+  border-radius: 2px;
+  background: color-mix(in srgb, currentColor 20%, transparent);
+  overflow: hidden;
+}
+.fill {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: #e8702a;
+}
