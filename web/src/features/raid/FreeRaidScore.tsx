@@ -52,7 +52,10 @@ export default function FreeRaidScore({ state }: { state: FreeRaidState }) {
                   <SlotDot id={a.slotId} /> {a.label}
                 </span>
                 <span className={raid.logReps}>{formatDailyCount(a.reps)}回</span>
-                <span>{a.weak && <span className={raid.logWeak}>弱点</span>}</span>
+                <span className={raid.logMarks}>
+                  {a.weak && <span className={raid.logWeak}>弱点</span>}
+                  {a.chain && <span className={raid.logChain}>連鎖</span>}
+                </span>
                 <span className={raid.logPts}>{formatPoints(a.points)}pt</span>
               </li>
             ))}
@@ -128,6 +131,7 @@ export default function FreeRaidScore({ state }: { state: FreeRaidState }) {
                 <span>弱点 {d.weak.label}</span>
                 <span>
                   {d.raiders}人が参加{d.rally && '・総攻撃'}
+                  {d.chained > 0 && `・連鎖攻撃${d.chained}回`}
                 </span>
               </div>
             </div>

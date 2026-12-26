@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -10,6 +10,8 @@ import {
   formatDailyDateLabel,
 } from '../../lib/daily-mission';
 import {
+  FREE_RAID_CHAIN_BONUS,
+  FREE_RAID_CHAIN_MEMBERS,
   FREE_RAID_COIN_DAY,
   FREE_RAID_COIN_KINDS,
   FREE_RAID_COIN_KINDS_GOAL,
@@ -27,10 +29,14 @@ import {
   FREE_RAID_START_HOUR,
   FREE_RAID_WEAK_BONUS,
   attackPoints,
+  chainBonusAt,
   formatPoints,
   formatRate,
+  freeRaidChainAt,
   freeRaidHpAt,
   isFreeRaidOpen,
+  regenPerHourAt,
+  roundPoints,
   type FreeRaidSlotId,
   type FreeRaidState,
 } from '../../lib/free-raid';
@@ -57,12 +63,36 @@ const PREVIEW_ACTIONS: { id: PreviewAction; label: string }[] = [
   { id: 'reset', label: '最初に戻す' },
 ];
 
+/** つながる時間の表示（60分 → 1時間、90分 → 90分）。 */
+const chainSpan = (minutes: number) =>
+  minutes % 60 === 0 ? `${minutes / 60}時間` : `${minutes}分`;
+
+/**
+ * 画面を開いたままでも超回復と連鎖の残り時間が進むように、1分ごとに替わる現在時刻。
+ * 下見は中の時計が実際とずれているので、読み込んだ時刻（asOf）からの経過で数える。
+ */
+function useRaidNow(state: FreeRaidState): number {
+  const [now, setNow] = useState(state.asOf);
+  useEffect(() => {
+    const loadedAt = Date.now();
+    setNow(state.asOf);
+    if (state.cleared || state.waiting) return;
+    const id = window.setInterval(
+      () => setNow(state.asOf + (Date.now() - loadedAt)),
+      60000,
+    );
+    return () => window.clearInterval(id);
+  }, [state]);
+  return now;
+}
+
 /** 年末年始レイドの画面（デイリータブ）。種目を選んで、そのまま記録できる。 */
 export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
   const { user } = useAuth();
   const { freeExercises, reloadDailyMission } = useData();
   const { toast } = useToast();
   const { resolved } = useTheme();
+  const now = useRaidNow(state);
   const [busy, setBusy] = useState(false);
   const [hit, setHit] = useState<Hit | null>(null);
   const [slotId, setSlotId] = useState<string | null>(() =>
@@ -95,20 +125,22 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
       } else {
         await submitPosts(user, selected.exerciseKey, values);
       }
-      const pts = attackPoints(state, selected, sumSetValues(values));
-      const left = freeRaidHpAt(state, state.preview ? state.asOf : Date.now()) - pts;
+      const at = state.preview ? state.asOf : Date.now();
+      const chain = freeRaidChainAt(state, at);
+      const pts = attackPoints(state, selected, sumSetValues(values), at);
+      const left = freeRaidHpAt(state, at) - pts - (chain?.extra || 0);
       toast(
         state.cleared
           ? `${formatPoints(pts)}pt を記録しました（ボスは討伐済み）`
           : left <= 0
             ? `${formatPoints(pts)}pt のダメージで討伐完了！ おつかれさま 🎉`
-            : `${selected.weak ? '弱点に' : ''}${formatPoints(pts)}pt のダメージ！（残り ${formatPoints(Math.ceil(left))}pt）`,
+            : `${chain?.mine ? '連鎖攻撃！ ' : ''}${selected.weak ? '弱点に' : ''}${formatPoints(pts)}pt のダメージ！（残り ${formatPoints(Math.ceil(left))}pt）`,
         left <= 0 ? 'success' : 'info',
       );
       await reloadDailyMission();
       // 体力が減るのと同時に揺らす。投稿した人がボスを見られる位置まで戻す
       if (!state.cleared) {
-        setHit({ id: Date.now(), points: pts });
+        setHit({ id: Date.now(), points: pts, chain: chain?.mine });
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
       return true;
@@ -130,28 +162,34 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
     <div className="fade-in">
       {/* 敵 → コマンド → 溜める → 攻撃 を、スクロールなしで1画面に収める */}
       <div className={`${styles.battle} ${resolved === 'dark' ? styles.battleDark : ''}`}>
-        <BossStage state={state} hit={hit} />
+        <BossStage state={state} now={now} hit={hit} />
+
+        {/* 今日の弱点の印。弱点の種目のボタンの真上に置く */}
+        <div className={styles.badges} aria-hidden="true">
+          {state.slots.map((s) => (
+            <span key={s.slot.id}>{s.weak && <span className={styles.badge}>弱点</span>}</span>
+          ))}
+        </div>
 
         <div className={styles.commands} role="radiogroup" aria-label="種目">
           {state.slots.map((s) => {
             const on = selected?.slot.id === s.slot.id;
+            const rate = formatRate(roundPoints(s.rate * chainBonusAt(state, now)));
             return (
               <button
                 key={s.slot.id}
                 type="button"
                 role="radio"
                 aria-checked={on}
-                aria-label={`${s.slot.label} 1回${formatRate(s.rate)}pt${s.weak ? ' 今日の弱点' : ''}`}
+                aria-label={`${s.slot.label} 1回${rate}pt${s.weak ? ' 今日の弱点' : ''}`}
                 disabled={!s.exerciseKey}
-                className={`${styles.command} ${s.weak ? styles.commandWeak : ''} ${on ? styles.commandOn : ''}`}
+                className={`${styles.command} ${on ? styles.commandOn : ''}`}
                 onClick={() => choose(s.slot.id)}
               >
-                <span className={styles.commandPart}>
-                  {s.weak ? '弱点' : s.recast < 1 ? `×${formatRate(s.recast)}` : s.slot.part}
-                </span>
+                <span className={styles.commandPart}>{s.slot.part}</span>
                 <span className={styles.commandName}>{s.slot.command}</span>
                 <span className={styles.commandRate}>
-                  {formatRate(s.rate)}
+                  {rate}
                   <span className={styles.commandUnit}>pt</span>
                 </span>
                 {s.recast < 1 && <RecastBar value={s.recast} />}
@@ -170,7 +208,7 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
             <AttackPad
               // 種目を替えたら空に戻す（別の種目の回数で攻撃しないように）
               key={selected.slot.id}
-              pointsOf={(reps) => attackPoints(state, selected, reps)}
+              pointsOf={(reps) => attackPoints(state, selected, reps, now)}
               busy={busy}
               onAttack={handleSubmit}
             />
@@ -234,14 +272,16 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
           {formatDailyDateLabel(FREE_RAID_START_DATE_KEY)}の朝{FREE_RAID_START_HOUR}:00〜
           {formatDailyDateLabel(FREE_RAID_END_DATE_KEY)}の{state.dayCount}日間、
           好きな種目で攻撃して、全員で1体のボスを倒します。どの種目を選んでも、いくつやってもOK。
-          ボスは筋トレ後の超回復で、時間がたつと少しずつ体力が戻り、傷つくほどムキムキになります。
+          ボスは筋トレ後の超回復で、1時間に{regenPerHourAt(state.regen, now)}ptずつ体力が戻り、傷つくほどムキムキになります。
         </p>
         <p className={base.distNote}>
           {/* 個人倍率を全員1倍にしている間は、決め方の説明を出さない */}
           {state.members.some((m) => Object.values(m.power).some((p) => p !== 1)) &&
             'あなたの倍率は、これまでの記録から決めました。得意な種目は低く、苦手な種目は高くなります。'}
-          弱点は毎日替わります。その日に{FREE_RAID_RALLY_MEMBERS}人以上が記録すると総攻撃になり、
-          先に記録した人のぶんも含めて、その日の全員のダメージが×{FREE_RAID_RALLY_BONUS}になります。
+          弱点は毎日替わります。
+          {state.chainOn
+            ? `${chainSpan(state.chainMinutes)}のうちに${FREE_RAID_CHAIN_MEMBERS}人以上が攻撃すると連鎖攻撃になり、先に攻撃した人のぶんも含めて、その間の攻撃のダメージが×${FREE_RAID_CHAIN_BONUS}になります。`
+            : `今日までは、その日に${FREE_RAID_RALLY_MEMBERS}人以上が記録すると総攻撃になり、その日の全員のダメージが×${FREE_RAID_RALLY_BONUS}になります。明日からは、${chainSpan(state.chainMinutes)}のうちに${FREE_RAID_CHAIN_MEMBERS}人以上が攻撃したときの連鎖攻撃に替わります。`}
         </p>
         {state.recastOn && (
           <p className={base.distNote}>
