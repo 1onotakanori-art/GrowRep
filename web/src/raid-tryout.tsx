@@ -144,7 +144,12 @@ function Tryout() {
     weeklyConfig: null,
     loading: false,
     reloadExercises: noop,
-    dailyMission: { dateKey: state.dateKey, cleared: false, freeRaid: state },
+    dailyMission: {
+      dateKey: state.dateKey,
+      // ?cleared=1 なら、今日の攻撃を済ませた人の開き方（レイドの画面へ自動で移らない）
+      cleared: params.get('cleared') === '1',
+      freeRaid: state,
+    },
     dailyLoading: false,
     reloadDailyMission,
     claimRaidLogin,
@@ -195,6 +200,12 @@ const frame = query.get('frame');
 const theme = query.get('theme');
 if (theme === 'light' || theme === 'dark') localStorage.setItem('growrep_theme', theme);
 
+// ?old=dropset なら、前の版の控えだけが残っている端末として開く
+const old = query.get('old');
+if (old) {
+  localStorage.setItem('growrep_mode', old);
+  localStorage.removeItem('growrep_last_mode');
+}
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ThemeProvider>
