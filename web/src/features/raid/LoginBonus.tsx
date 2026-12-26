@@ -9,7 +9,7 @@ import {
   isFreeRaidOpen,
 } from '../../lib/free-raid';
 import { formatDailyDateLabel, getDailyDateKeyJST } from '../../lib/daily-mission';
-import { SpinningCoin } from './CoinArt';
+import CoinArt, { SpinningCoin } from './CoinArt';
 import styles from './LoginBonus.module.css';
 
 /**
@@ -98,7 +98,7 @@ export default function LoginBonus({ hold }: { hold: boolean }) {
                 aria-label={`${formatDailyDateLabel(k)} ${got ? '受け取り済み' : ''}`}
               >
                 <span className={styles.stamp}>
-                  {got && <i className="fa-solid fa-dumbbell" />}
+                  {got && <CoinArt className={styles.stampCoin} />}
                 </span>
                 {d === 1 ? `${m}/${d}` : d}
               </li>

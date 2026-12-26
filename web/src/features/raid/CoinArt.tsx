@@ -1,13 +1,13 @@
 import styles from './CoinArt.module.css';
 
 // coin/ に置いた絵（表は力こぶ、裏はダンベル）。無いあいだは下の仮の絵を描く
-const files = import.meta.glob<string>('./coin/coin_evergreen*.png', {
+const files = import.meta.glob<string>('./coin/coin_evergreen*.webp', {
   eager: true,
   query: '?url',
   import: 'default',
 });
-const FRONT = files['./coin/coin_evergreen.png'];
-const BACK = files['./coin/coin_evergreen_back.png'] || FRONT;
+const FRONT = files['./coin/coin_evergreen.webp'];
+const BACK = files['./coin/coin_evergreen_back.webp'] || FRONT;
 
 /** コイン1枚（表）。 */
 export default function CoinArt({ className }: { className?: string }) {
