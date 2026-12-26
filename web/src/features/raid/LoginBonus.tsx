@@ -9,7 +9,7 @@ import {
   isFreeRaidOpen,
 } from '../../lib/free-raid';
 import { formatDailyDateLabel, getDailyDateKeyJST } from '../../lib/daily-mission';
-import CoinArt from './CoinArt';
+import { SpinningCoin } from './CoinArt';
 import styles from './LoginBonus.module.css';
 
 /**
@@ -81,7 +81,7 @@ export default function LoginBonus({ hold }: { hold: boolean }) {
         <h2 className={styles.title}>ログインボーナス</h2>
         <div className={styles.stage}>
           <span className={styles.rays} />
-          <CoinArt className={styles.coin} />
+          <SpinningCoin className={styles.coin} />
         </div>
         <p className={styles.gain}>コイン +{FREE_RAID_COIN_LOGIN}枚</p>
         <p className={styles.total}>

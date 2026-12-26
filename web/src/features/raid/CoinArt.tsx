@@ -1,11 +1,33 @@
-/**
- * コインの絵。絵が届いたら COIN_IMAGE に画像を入れるだけで、全部の場所が替わる。
- * それまでは、ダンベルを刻んだ仮のコインを描く。
- */
-const COIN_IMAGE: string | null = null;
+import styles from './CoinArt.module.css';
 
+// coin/ に置いた絵（表は力こぶ、裏はダンベル）。無いあいだは下の仮の絵を描く
+const files = import.meta.glob<string>('./coin/coin_evergreen*.png', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+});
+const FRONT = files['./coin/coin_evergreen.png'];
+const BACK = files['./coin/coin_evergreen_back.png'] || FRONT;
+
+/** コイン1枚（表）。 */
 export default function CoinArt({ className }: { className?: string }) {
-  if (COIN_IMAGE) return <img src={COIN_IMAGE} alt="" className={className} />;
+  return <Face src={FRONT} className={className} />;
+}
+
+/** 落ちてきて回り、そのあともときどき裏返るコイン。 */
+export function SpinningCoin({ className }: { className?: string }) {
+  return (
+    <div className={`${styles.spinner} ${className || ''}`}>
+      <div className={styles.coin}>
+        <Face src={FRONT} className={styles.face} />
+        <Face src={BACK} className={`${styles.face} ${styles.back}`} />
+      </div>
+    </div>
+  );
+}
+
+function Face({ src, className }: { src?: string; className?: string }) {
+  if (src) return <img src={src} alt="" className={className} draggable={false} />;
   return (
     <svg viewBox="0 0 100 100" className={className} aria-hidden="true">
       <circle cx="50" cy="52" r="46" fill="#b87a0a" />
