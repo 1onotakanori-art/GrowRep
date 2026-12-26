@@ -6,6 +6,9 @@ import {
   useCallback,
   type ReactNode,
 } from 'react';
+import { getDailyDateKeyJST } from '../lib/daily-mission';
+import { isFreeRaidDay } from '../lib/free-raid';
+import { initialMode } from '../lib/last-mode';
 import type { Mode } from '../lib/types';
 
 interface ModeCtx {
@@ -17,19 +20,22 @@ interface ModeCtx {
 }
 
 const Ctx = createContext<ModeCtx | null>(null);
-const STORAGE_KEY = 'growrep_mode';
+const STORAGE_KEY = 'growrep_last_mode';
+/** レイドを覚えていなかった版の控え。新しい控えが無いときだけ読む */
+const OLD_STORAGE_KEY = 'growrep_mode';
 
 export function ModeProvider({ children }: { children: ReactNode }) {
-  const [mode, setModeState] = useState<Mode>(() => {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved === 'weekly' || saved === 'dropset') return saved;
-    return 'free';
-  });
+  const [mode, setModeState] = useState<Mode>(() =>
+    initialMode(
+      localStorage.getItem(STORAGE_KEY),
+      localStorage.getItem(OLD_STORAGE_KEY),
+      isFreeRaidDay(getDailyDateKeyJST()),
+    ),
+  );
   const [refreshToken, setRefreshToken] = useState(0);
 
-  // レイドは期間中だけのモードなので覚えない。終わったあとは、その前に使っていたモードで開く
   useEffect(() => {
-    if (mode !== 'raid') localStorage.setItem(STORAGE_KEY, mode);
+    localStorage.setItem(STORAGE_KEY, mode);
   }, [mode]);
 
   const setMode = useCallback((m: Mode) => setModeState(m), []);
