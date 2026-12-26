@@ -409,8 +409,8 @@
 
 .log {
   display: grid;
-  /* 名前・種目・回数・ポイント。列の幅を全部の行でそろえる */
-  grid-template-columns: fit-content(28%) minmax(0, 1fr) max-content max-content;
+  /* 名前・種目・回数・弱点の印・ポイント。列の幅を全部の行でそろえ、余りは印の列に置く */
+  grid-template-columns: fit-content(28%) max-content max-content minmax(0, 1fr) max-content;
   gap: 7px 10px;
   align-items: baseline;
   padding: 0 4px;
@@ -420,8 +420,8 @@
 }
 @media (max-width: 359px) {
   .log {
-    grid-template-columns: fit-content(22%) minmax(0, 1fr) max-content max-content;
-    column-gap: 6px;
+    grid-template-columns: fit-content(18%) max-content max-content minmax(0, 1fr) max-content;
+    column-gap: 5px;
   }
 }
 .log li {
@@ -436,10 +436,6 @@
   white-space: nowrap;
 }
 .logSlot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 5px;
   white-space: nowrap;
 }
 .logReps {
@@ -447,6 +443,7 @@
   font-variant-numeric: tabular-nums;
 }
 .logWeak {
+  white-space: nowrap;
   padding: 1px 6px;
   border-radius: var(--radius-pill);
   background: var(--gold-soft);
