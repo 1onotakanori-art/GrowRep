@@ -47,6 +47,7 @@ import {
 } from '../../lib/free-raid-preview';
 import BossStage, { type Hit } from './BossStage';
 import AttackPad from './AttackPad';
+import { formatSpan } from './ChainMeter';
 import RecastBar from './RecastBar';
 import base from '../../views/DailyMissionView.module.css';
 import styles from './FreeRaid.module.css';
@@ -62,10 +63,6 @@ const PREVIEW_ACTIONS: { id: PreviewAction; label: string }[] = [
   { id: 'before', label: '朝7:00前の画面' },
   { id: 'reset', label: '最初に戻す' },
 ];
-
-/** つながる時間の表示（60分 → 1時間、90分 → 90分）。 */
-const chainSpan = (minutes: number) =>
-  minutes % 60 === 0 ? `${minutes / 60}時間` : `${minutes}分`;
 
 /**
  * 画面を開いたままでも超回復と連鎖の残り時間が進むように、1分ごとに替わる現在時刻。
@@ -93,6 +90,8 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
   const { toast } = useToast();
   const { resolved } = useTheme();
   const now = useRaidNow(state);
+  // 連鎖攻撃の発動中は、種目のボタンに力がわいている見た目を付ける
+  const buff = !!freeRaidChainAt(state, now)?.on;
   const [busy, setBusy] = useState(false);
   const [hit, setHit] = useState<Hit | null>(null);
   const [slotId, setSlotId] = useState<string | null>(() =>
@@ -171,7 +170,9 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
           ))}
         </div>
 
-        <div className={styles.commands} role="radiogroup" aria-label="種目">
+        <div
+          className={`${styles.commands} ${buff ? styles.commandsBuff : ''}`}
+          role="radiogroup" aria-label="種目">
           {state.slots.map((s) => {
             const on = selected?.slot.id === s.slot.id;
             const rate = formatRate(roundPoints(s.rate * chainBonusAt(state, now)));
@@ -280,8 +281,8 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
             'あなたの倍率は、これまでの記録から決めました。得意な種目は低く、苦手な種目は高くなります。'}
           弱点は毎日替わります。
           {state.chainOn
-            ? `${chainSpan(state.chainMinutes)}のうちに${FREE_RAID_CHAIN_MEMBERS}人以上が攻撃すると連鎖攻撃になり、先に攻撃した人のぶんも含めて、その間の攻撃のダメージが×${FREE_RAID_CHAIN_BONUS}になります。`
-            : `今日までは、その日に${FREE_RAID_RALLY_MEMBERS}人以上が記録すると総攻撃になり、その日の全員のダメージが×${FREE_RAID_RALLY_BONUS}になります。明日からは、${chainSpan(state.chainMinutes)}のうちに${FREE_RAID_CHAIN_MEMBERS}人以上が攻撃したときの連鎖攻撃に替わります。`}
+            ? `${formatSpan(state.chainMinutes)}のうちに${FREE_RAID_CHAIN_MEMBERS}人以上が攻撃すると連鎖攻撃になり、先に攻撃した人のぶんも含めて、その間の攻撃のダメージが×${FREE_RAID_CHAIN_BONUS}になります。`
+            : `今日までは、その日に${FREE_RAID_RALLY_MEMBERS}人以上が記録すると総攻撃になり、その日の全員のダメージが×${FREE_RAID_RALLY_BONUS}になります。明日からは、${formatSpan(state.chainMinutes)}のうちに${FREE_RAID_CHAIN_MEMBERS}人以上が攻撃したときの連鎖攻撃に替わります。`}
         </p>
         {state.recastOn && (
           <p className={base.distNote}>

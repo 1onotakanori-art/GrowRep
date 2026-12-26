@@ -33,6 +33,8 @@
   --raid-on-border: #6c5ce7;
   --raid-track: #d6cff0;
   --raid-damage: #d9480f;
+  --raid-buff: #c7372f;
+  --raid-aura: rgba(232, 74, 47, 0.3);
   --accent: #6c5ce7;
   --accent-soft: #dcd4ff;
   --surface: #fff;
@@ -61,6 +63,8 @@
   --raid-on-border: #fac775;
   --raid-track: #3a3263;
   --raid-damage: #fac775;
+  --raid-buff: #ff8f7a;
+  --raid-aura: rgba(255, 110, 80, 0.42);
   --accent: #fac775;
   --accent-soft: rgba(250, 199, 117, 0.2);
   --surface: #1d1838;
@@ -127,6 +131,25 @@
   white-space: nowrap;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+}
+/* 連鎖攻撃の発動中: ボタンのふちが赤く脈打ち、下から力がわき上がる */
+.commandsBuff .command:not(:disabled) {
+  isolation: isolate;
+  border-color: var(--raid-buff);
+  animation: aura 1.8s ease-in-out infinite;
+}
+.commandsBuff .command:not(:disabled)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 8px;
+  background: linear-gradient(0deg, var(--raid-aura), transparent 75%);
+  background-size: 100% 200%;
+  animation: rise 1.8s ease-in-out infinite;
+}
+.commandsBuff .command:not(:disabled) .commandRate {
+  color: var(--raid-buff);
 }
 .command:disabled {
   opacity: 0.4;
@@ -333,9 +356,59 @@
   font-variant-numeric: tabular-nums;
   color: var(--raid-sub);
 }
+/* 連鎖攻撃の判定。丸が3つ灯ると発動する */
+.chain {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
 .chainOn {
-  color: var(--raid-on-border);
+  color: var(--raid-buff);
   font-weight: 900;
+}
+.chainDots {
+  display: flex;
+  gap: 3px;
+}
+.chainDots i {
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid var(--raid-label);
+  border-radius: 50%;
+}
+.chainDots .dotOn {
+  border-color: var(--raid-buff);
+  background: var(--raid-buff);
+}
+/* 自分が攻撃すれば灯って発動する、最後の1つ */
+.chainDots .dotNext {
+  border-color: var(--raid-buff);
+  animation: blink 1.2s ease-in-out infinite;
+}
+@media (max-width: 374px) {
+  .chainLabel {
+    display: none;
+  }
+}
+@media (max-width: 359px) {
+  .chainNeed {
+    display: none;
+  }
+}
+/* 発動中だけ、ボスの横に重ねる（縦の場所を取らない） */
+.chainBadge {
+  position: absolute;
+  right: 0;
+  bottom: 2px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  background: #c7372f;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 24px;
+  animation: pop 0.35s ease-out;
 }
 .bossWrap {
   position: relative;
@@ -459,6 +532,40 @@
   text-align: right;
 }
 
+@keyframes aura {
+  0%,
+  100% {
+    box-shadow: 0 0 3px 0 var(--raid-aura);
+  }
+  50% {
+    box-shadow: 0 0 9px 2px var(--raid-buff);
+  }
+}
+@keyframes rise {
+  0%,
+  100% {
+    opacity: 0.45;
+    background-position: 0 100%;
+  }
+  50% {
+    opacity: 1;
+    background-position: 0 40%;
+  }
+}
+@keyframes blink {
+  50% {
+    background: var(--raid-buff);
+  }
+}
+@keyframes pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  70% {
+    transform: scale(1.15);
+  }
+}
 @keyframes flex {
   50% {
     transform: scale(1.025, 0.975);
@@ -494,7 +601,14 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .bossIdle,
-  .bossHit {
+  .bossHit,
+  .chainBadge,
+  .chainDots .dotNext,
+  .commandsBuff .command:not(:disabled),
+  .commandsBuff .command:not(:disabled)::before {
     animation: none;
+  }
+  .commandsBuff .command:not(:disabled) {
+    box-shadow: 0 0 6px 1px var(--raid-aura);
   }
 }

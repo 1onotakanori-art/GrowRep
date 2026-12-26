@@ -11,6 +11,7 @@ import {
 } from '../../lib/free-raid';
 import { formatDailyDateLabel } from '../../lib/daily-mission';
 import BossArt, { hasDefeatedPicture, hasPose, type BossPose } from './BossArt';
+import ChainMeter from './ChainMeter';
 import styles from './FreeRaid.module.css';
 
 /** 投稿した直後の一撃。id が変わるたびに演出をやり直す。 */
@@ -24,7 +25,7 @@ export interface Hit {
 const DAMAGE_MS = 900;
 const RECOVERY_MS = 2600;
 
-/** ボスの舞台: 名前、体力、絵。連鎖の様子は体力の数字の左に出す（縦の場所を取らない）。 */
+/** ボスの舞台: 名前、体力、絵。連鎖の判定は体力の数字の左、発動中の印はボスの横に出す（縦の場所を取らない）。 */
 export default function BossStage({
   state,
   now,
@@ -58,7 +59,6 @@ export default function BossStage({
   }, [healing, now]);
   const width = `${(hp / state.goal) * 100}%`;
   const chain = freeRaidChainAt(state, now);
-  const chainLeft = chain ? Math.max(1, Math.ceil((chain.until - now) / 60000)) : 0;
 
   return (
     <div>
@@ -77,14 +77,11 @@ export default function BossStage({
         <span className={styles.hpFill} style={{ width }} />
       </div>
       <div className={styles.hpText}>
-        <span className={chain?.on ? styles.chainOn : undefined}>
-          {state.cleared
-            ? state.finisher && `とどめ: ${state.finisher}`
-            : chain &&
-              (chain.on
-                ? `連鎖攻撃中（あと${chainLeft}分）`
-                : `あと${chain.need}人で連鎖（${chainLeft}分以内）`)}
-        </span>
+        {chain ? (
+          <ChainMeter chain={chain} now={now} minutes={state.chainMinutes} />
+        ) : (
+          <span>{state.finisher && `とどめ: ${state.finisher}`}</span>
+        )}
         <span>
           {formatPoints(Math.ceil(hp))} / {formatPoints(state.goal)}pt
         </span>
@@ -106,6 +103,11 @@ export default function BossStage({
         {hit && (
           <span key={`d${hit.id}`} className={styles.damage}>
             {hit.chain && <small>連鎖攻撃</small>}-{formatPoints(hit.points)}
+          </span>
+        )}
+        {chain?.on && (
+          <span className={styles.chainBadge}>
+            <i className="fa-solid fa-bolt" /> 連鎖攻撃
           </span>
         )}
       </div>
