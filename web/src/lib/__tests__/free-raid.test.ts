@@ -17,6 +17,8 @@ import {
   isFreeRaidDay,
   isFreeRaidOpen,
   pointsPerRep,
+  freeRaidChainAt,
+  markChains,
   regenPerHourAt,
   resolveFreeRaidExercises,
   sanitizeFreeRaidConfig,
@@ -169,17 +171,26 @@ describe('buildFreeRaidState', () => {
     ]);
   });
 
-  it('3人目が記録したら、その日の全員のダメージが 1.1 倍になる', () => {
+  it('12/26 は総攻撃のまま: 3人目が記録したら、その日の全員のダメージが 1.1 倍になる', () => {
     const two = [
-      post('me', 's', 10, '2026-12-27T08:00:00'),
-      post('other', 's', 10, '2026-12-27T09:00:00'),
+      post('me', 's', 10, '2026-12-26T08:00:00'),
+      post('other', 's', 10, '2026-12-26T15:00:00'),
     ];
-    expect(build(two).points).toBe(20);
-    const three = build([...two, post('today', 's', 10, '2026-12-27T10:00:00')]);
-    expect(three.points).toBe(33);
-    expect(three.today).toMatchObject({ raiders: 3, rally: true });
-    // 前の日の人数は数えない
-    expect(build([post('today', 's', 10, '2026-12-26T10:00:00'), ...two]).points).toBe(30);
+    const run = (posts: FreeRaidPost[]) => build(posts).days[0];
+    expect(run(two)).toMatchObject({ points: 20, rally: false });
+    expect(run([...two, post('today', 's', 10, '2026-12-26T22:00:00')])).toMatchObject({
+      points: 33,
+      raiders: 3,
+      rally: true,
+      chained: 0,
+    });
+    // 次の日からは、離れた時刻に3人が記録しても増えない
+    const next = build([
+      post('me', 's', 10, '2026-12-27T08:00:00'),
+      post('other', 's', 10, '2026-12-27T15:00:00'),
+      post('today', 's', 10, '2026-12-27T22:00:00'),
+    ]);
+    expect(next.today).toMatchObject({ points: 30, raiders: 3, rally: false, chained: 0 });
   });
 
   it('超回復: 1時間に10ずつ戻り、最大体力は超えない', () => {
@@ -351,13 +362,95 @@ describe('リキャスト', () => {
   });
 });
 
+describe('連鎖攻撃', () => {
+  const day = '2026-12-27T';
+  const three = [
+    post('me', 's', 100, `${day}08:00:00`),
+    post('other', 's', 100, `${day}08:30:00`),
+    post('today', 's', 100, `${day}09:00:00`),
+  ];
+
+  it('1時間のうちに3人が攻撃すると、先の人のぶんも含めて 1.1 倍になる', () => {
+    expect(build(three.slice(0, 2)).points).toBe(200);
+    const s = build(three);
+    expect(s.points).toBe(330);
+    expect(s.today).toMatchObject({ chained: 3, rally: false });
+    expect(s.attacks.every((a) => a.chain)).toBe(true);
+    // 1秒でも過ぎたら、つながらない
+    expect(build([...three.slice(0, 2), post('today', 's', 100, `${day}09:00:01`)]).points).toBe(300);
+  });
+  it('同じ人が何回攻撃しても人数は増えない。離れた時刻の攻撃は増えない', () => {
+    expect(build([...three.slice(0, 2), post('me', 's', 100, `${day}08:40:00`)]).points).toBe(300);
+    const s = build([...three, post('me', 's', 100, `${day}15:00:00`)]);
+    expect(s.points).toBe(430);
+    expect(s.attacks.map((a) => a.chain)).toEqual([false, true, true, true]);
+  });
+  it('次の人が1時間以内に続けば、連鎖はのびていく。日付をまたいでもつながる', () => {
+    const at = (t: string) => jst(t).getTime();
+    const marks = markChains(
+      [
+        ['a', '08:00'], ['b', '08:40'], ['c', '08:50'], ['a', '09:45'], ['b', '10:30'],
+      ].map(([userId, t]) => ({ userId, at: at(`${day}${t}:00`) })),
+      60,
+    );
+    // 08:40〜09:45 は1時間を超えるので、09:45 の回は b, c とは組めても a, b, c の3人にならない
+    expect(marks).toEqual([true, true, true, false, false]);
+    const over = build(
+      [
+        post('me', 's', 10, '2026-12-27T23:40:00'),
+        post('other', 's', 10, '2026-12-27T23:50:00'),
+        post('today', 's', 10, '2026-12-28T00:10:00'),
+      ],
+      '2026-12-28T00:10:00',
+    );
+    expect(over.points).toBe(33);
+    // 総攻撃の日の投稿は、次の日の連鎖の人数に数えない
+    const first = build([
+      post('me', 's', 10, '2026-12-26T23:40:00'),
+      post('other', 's', 10, '2026-12-26T23:50:00'),
+      post('today', 's', 10, '2026-12-27T00:10:00'),
+    ]);
+    expect(first.points).toBe(30);
+  });
+  it('画面で見せた点と、先の人の増えるぶんを足すと、投稿したあとの合計と同じ', () => {
+    const others = [
+      post('other', 's', 10, `${day}08:30:00`),
+      post('today', 'c', 2, `${day}09:00:00`),
+    ];
+    const now = `${day}09:10:00`;
+    const before = build(others, now);
+    const chain = freeRaidChainAt(before, before.asOf)!;
+    expect(chain).toMatchObject({ raiders: 2, on: false, mine: true, need: 1 });
+    expect(chain.until).toBe(jst(`${day}09:30:00`).getTime());
+    const shown = attackPoints(before, before.slots[4], 20);
+    expect(shown).toBe(22);
+    const after = build([...others, post('me', 's', 20, now)], now);
+    expect(after.points - before.points).toBeCloseTo(shown + chain.extra);
+    const joined = freeRaidChainAt(after, after.asOf)!;
+    expect(joined).toMatchObject({ raiders: 3, on: true, mine: true, need: 0, extra: 0 });
+    // 時間が過ぎると、1人ずつ外れて消える
+    const later = (t: string) => freeRaidChainAt(after, jst(`${day}${t}`).getTime());
+    expect(later('09:40:00')).toMatchObject({ raiders: 2, on: false, mine: false });
+    expect(attackPoints(after, after.slots[4], 50, jst(`${day}09:40:00`).getTime())).toBe(50);
+    expect(later('10:10:01')).toBe(null);
+  });
+  it('自分がもう数に入っているときは、自分の攻撃だけでは連鎖しない', () => {
+    const s = build(
+      [post('me', 's', 10, `${day}08:00:00`), post('other', 's', 10, `${day}08:10:00`)],
+      `${day}08:20:00`,
+    );
+    expect(freeRaidChainAt(s, s.asOf)).toMatchObject({ on: false, mine: false, need: 1 });
+    expect(attackPoints(s, s.slots[4], 10)).toBe(10);
+  });
+});
+
 describe('みんなの貢献の色分け', () => {
   const tenths = (n: number) => Math.round(n * 10);
   const sumOf = (m: { slotPoints: Record<string, number> }) =>
     Object.values(m.slotPoints).reduce((t, v) => t + tenths(v), 0);
 
   it('種目ごとのポイントを足すと、右に出す合計と同じになる', () => {
-    // 端数が出やすいよう、個人倍率・弱点・総攻撃・リキャストをまとめて掛ける
+    // 端数が出やすいよう、個人倍率・弱点・連鎖攻撃・リキャストをまとめて掛ける
     const state = buildFreeRaidState({
       dateKey: '2026-12-27',
       now: jst('2026-12-27T23:00:00'),
@@ -549,6 +642,8 @@ describe('sanitizeFreeRaidConfig', () => {
       exercises: { pushup: 'p' },
       personal: { u: { pushup: 0.8 }, v: {} },
       recastFrom: defaultFreeRaidConfig().recastFrom,
+      chainFrom: '2026-12-27',
+      chainMinutes: 60,
     });
   });
 });
