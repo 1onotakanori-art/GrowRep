@@ -14,14 +14,19 @@ import {
   FREE_RAID_LABEL,
   FREE_RAID_RALLY_BONUS,
   FREE_RAID_RALLY_MEMBERS,
+  FREE_RAID_RECAST_DROP,
+  FREE_RAID_RECAST_FLOOR,
+  FREE_RAID_RECAST_HOURS,
+  FREE_RAID_RECAST_POINTS,
+  FREE_RAID_SLOTS,
   FREE_RAID_START_DATE_KEY,
   FREE_RAID_START_HOUR,
   FREE_RAID_WEAK_BONUS,
+  attackPoints,
   formatPoints,
   formatRate,
   freeRaidHpAt,
   isFreeRaidOpen,
-  roundPoints,
   type FreeRaidSlotId,
   type FreeRaidState,
 } from '../../lib/free-raid';
@@ -32,6 +37,7 @@ import {
 } from '../../lib/free-raid-preview';
 import BossStage, { type Hit } from './BossStage';
 import AttackPad from './AttackPad';
+import RecastBar from './RecastBar';
 import base from '../../views/DailyMissionView.module.css';
 import styles from './FreeRaid.module.css';
 
@@ -85,7 +91,7 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
       } else {
         await submitPosts(user, selected.exerciseKey, values);
       }
-      const pts = roundPoints(sumSetValues(values) * selected.rate);
+      const pts = attackPoints(state, selected, sumSetValues(values));
       const left = freeRaidHpAt(state, state.preview ? state.asOf : Date.now()) - pts;
       toast(
         state.cleared
@@ -136,12 +142,15 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
                 className={`${styles.command} ${s.weak ? styles.commandWeak : ''} ${on ? styles.commandOn : ''}`}
                 onClick={() => choose(s.slot.id)}
               >
-                <span className={styles.commandPart}>{s.weak ? '弱点' : s.slot.part}</span>
+                <span className={styles.commandPart}>
+                  {s.weak ? '弱点' : s.recast < 1 ? `×${formatRate(s.recast)}` : s.slot.part}
+                </span>
                 <span className={styles.commandName}>{s.slot.command}</span>
                 <span className={styles.commandRate}>
                   {formatRate(s.rate)}
                   <span className={styles.commandUnit}>pt</span>
                 </span>
+                {s.recast < 1 && <RecastBar value={s.recast} />}
               </button>
             );
           })}
@@ -157,7 +166,7 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
             <AttackPad
               // 種目を替えたら空に戻す（別の種目の回数で攻撃しないように）
               key={selected.slot.id}
-              pointsPerRep={selected.rate}
+              pointsOf={(reps) => attackPoints(state, selected, reps)}
               busy={busy}
               onAttack={handleSubmit}
             />
@@ -198,6 +207,7 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
                   {s.exerciseKey
                     ? `種目 ×${formatRate(s.slot.multiplier)} ・ あなた ×${s.personal.toFixed(1)}` +
                       (s.weak ? ` ・ 弱点 ×${FREE_RAID_WEAK_BONUS}` : '') +
+                      (s.recast < 1 ? ` ・ リキャスト ×${formatRate(s.recast)}` : '') +
                       (state.today.rally ? ` ・ 総攻撃 ×${FREE_RAID_RALLY_BONUS}` : '')
                     : '種目が登録されていません'}
                 </span>
@@ -229,6 +239,17 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
           弱点は毎日替わります。その日に{FREE_RAID_RALLY_MEMBERS}人以上が記録すると総攻撃になり、
           先に記録した人のぶんも含めて、その日の全員のダメージが×{FREE_RAID_RALLY_BONUS}になります。
         </p>
+        {state.recastOn && (
+          <p className={base.distNote}>
+            リキャスト: 同じ種目をやるほど、その種目の倍率がゆるく下がります。
+            {FREE_RAID_SLOTS.map(
+              (s) => `${s.label}${Math.round(FREE_RAID_RECAST_POINTS / s.multiplier)}回`,
+            ).join('、')}
+            でそれぞれ{FREE_RAID_RECAST_DROP}下がり、×{FREE_RAID_RECAST_FLOOR}
+            より下にはなりません。{FREE_RAID_RECAST_HOURS}時間で{FREE_RAID_RECAST_DROP}
+            ずつ戻ります。ほかの種目には影響しません。
+          </p>
+        )}
       </details>
     </div>
   );

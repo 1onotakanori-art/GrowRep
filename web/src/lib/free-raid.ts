@@ -8,6 +8,7 @@
 //   弱点   … 日替わりの1種目だけ、その日は 1.2 倍
 //   総攻撃 … その日に3人以上が記録したら、その日の全員のダメージが 1.1 倍
 //   超回復 … ボスの体力は時間とともに少しずつ戻る（最大体力まで。倒したら止まる）
+//   リキャスト … 同じ種目をやるほど、その人のその種目の倍率が下がり、時間で戻る
 // 体力は保存しない。投稿の時刻と現在時刻から毎回計算するので、どの端末でも同じになる。
 //
 // 個人倍率はメンバーごとの記録から決めた値で、Firestore の
@@ -40,7 +41,18 @@ export const FREE_RAID_RALLY_BONUS = 1.1;
 export const FREE_RAID_REGEN_PER_HOUR = 5;
 const REGEN_MAX = 1000;
 const HOUR_MS = 60 * 60 * 1000;
-/** コイン: 1日に1回でも記録すると1枚、その日の弱点の種目もやるともう1枚 */
+/**
+ * リキャスト。種目倍率を掛けた 100pt ぶん（スクワット100回、腕立て50回など）で 0.1 下がり、
+ * 4時間で 0.1 戻る。0.7 より下には下がらず、下がりきっても12時間で元どおり。
+ */
+export const FREE_RAID_RECAST_POINTS = 100;
+export const FREE_RAID_RECAST_DROP = 0.1;
+export const FREE_RAID_RECAST_HOURS = 4;
+export const FREE_RAID_RECAST_FLOOR = 0.7;
+/** この時刻（JST）からの投稿に効く。それより前の投稿は点も変わらず、回数にも数えない */
+export const FREE_RAID_RECAST_FROM = '2026-12-26T09:30:00+09:00';
+/** コイン: その日最初に開くと1枚、1回でも記録すると1枚、弱点の種目もやるともう1枚 */
+export const FREE_RAID_COIN_LOGIN = 1;
 export const FREE_RAID_COIN_DAY = 1;
 export const FREE_RAID_COIN_WEAK = 1;
 
@@ -124,10 +136,18 @@ export interface FreeRaidConfig {
   exercises: Partial<Record<FreeRaidSlotId, string>>;
   /** userId → slot → 個人倍率 */
   personal: Record<string, Partial<Record<FreeRaidSlotId, number>>>;
+  /** リキャストが効き始める時刻（ミリ秒）。null なら使わない */
+  recastFrom: number | null;
 }
 
 export function defaultFreeRaidConfig(): FreeRaidConfig {
-  return { goal: FREE_RAID_DEFAULT_GOAL, regen: [], exercises: {}, personal: {} };
+  return {
+    goal: FREE_RAID_DEFAULT_GOAL,
+    regen: [],
+    exercises: {},
+    personal: {},
+    recastFrom: Date.parse(FREE_RAID_RECAST_FROM),
+  };
 }
 
 function asRecord(v: unknown): Record<string, unknown> {
@@ -294,6 +314,33 @@ export function pointsPerRep(
   return roundPoints(slot.multiplier * personalMultiplier(config, userId, slot.id));
 }
 
+/** 下がった量（0 が元どおり、0.3 が下がりきり）を、hours 時間ぶん戻す。 */
+export function recoverRecast(down: number, hours: number): number {
+  const back = (hours / FREE_RAID_RECAST_HOURS) * FREE_RAID_RECAST_DROP;
+  return Math.max(0, down - Math.max(0, back));
+}
+
+/**
+ * 下がった量 down から base ポイントぶん（種目倍率だけを掛けた値）やったときの、
+ * 平均の倍率と、やり終えたあとの下がった量。
+ * 1回ごとに少しずつ下がるものとして足し合わせるので、まとめて投稿しても
+ * セットごとに投稿しても同じ点になる。
+ */
+export function applyRecast(
+  down: number,
+  base: number,
+): { factor: number; down: number } {
+  if (base <= 0) return { factor: 1 - down, down };
+  const perPoint = FREE_RAID_RECAST_DROP / FREE_RAID_RECAST_POINTS;
+  const max = 1 - FREE_RAID_RECAST_FLOOR;
+  const sliding = Math.min(base, Math.max(0, max - down) / perPoint);
+  const sum =
+    sliding * (1 - down) -
+    (perPoint * sliding * sliding) / 2 +
+    (base - sliding) * FREE_RAID_RECAST_FLOOR;
+  return { factor: sum / base, down: Math.min(max, down + base * perPoint) };
+}
+
 /** ポイントの表示（小数1桁まで、整数なら小数なし、3桁区切り）。 */
 export function formatPoints(points: number): string {
   const [int, frac] = String(Math.round((Number(points) || 0) * 10) / 10).split('.');
@@ -327,6 +374,8 @@ export interface FreeRaidMember {
   activeDays: number;
   /** 種目ごとの個人倍率 */
   power: Record<FreeRaidSlotId, number>;
+  /** 種目ごとのリキャストの倍率（1 が元どおり。asOf 時点） */
+  recast: Record<FreeRaidSlotId, number>;
 }
 
 /** 体力の折れ線の頂点。同じ時刻の2点は攻撃、時刻の違う2点は超回復を表す。 */
@@ -347,6 +396,9 @@ export interface FreeRaidHpDay {
 
 export interface FreeRaidCoins {
   total: number;
+  /** ログインボーナスを受け取った日（期間中のぶんだけ、重複なし） */
+  loginDays: string[];
+  loginDone: boolean;
   /** 今日の記録と、今日の弱点で、もうもらったか */
   todayDone: boolean;
   weakDone: boolean;
@@ -359,8 +411,11 @@ export interface FreeRaidSlotState {
   personal: number;
   /** 今日の弱点か */
   weak: boolean;
-  /** 自分の1回あたりのポイント（今日の弱点・総攻撃込み） */
+  /** 自分の1回あたりのポイント（今日の弱点・総攻撃・リキャスト込み） */
   rate: number;
+  /** リキャストの倍率（1 が元どおり）と、元どおりになる時刻 */
+  recast: number;
+  recastDoneAt: number | null;
   /** 自分の通算回数・全員の通算ポイント */
   myReps: number;
   teamPoints: number;
@@ -418,6 +473,8 @@ export interface FreeRaidState {
   coins: FreeRaidCoins;
   /** 開始前の下見か（投稿はこの端末の中の練習になる） */
   preview: boolean;
+  /** リキャストのルールが効いているか */
+  recastOn: boolean;
   /** 初日の開始時刻より前か（0:00〜7:00。案内だけで投稿できない） */
   waiting: boolean;
 }
@@ -490,7 +547,13 @@ export interface BuildFreeRaidInput {
   posts: FreeRaidPost[];
   usersMap: Record<
     string,
-    { userName?: string; email?: string; lastActiveDateKey?: string; isGuest?: boolean }
+    {
+      userName?: string;
+      email?: string;
+      lastActiveDateKey?: string;
+      isGuest?: boolean;
+      freeRaidLogins?: string[];
+    }
   >;
   preview?: boolean;
   /** 体力を計算する時刻 */
@@ -534,6 +597,7 @@ export function buildFreeRaidState({
         power: Object.fromEntries(
           FREE_RAID_SLOTS.map((s) => [s.id, personalMultiplier(config, uid, s.id)]),
         ) as Record<FreeRaidSlotId, number>,
+        recast: { pushup: 1, dips: 1, pullup: 1, kneeroll: 1, squat: 1 },
         dayKeys: new Set(),
       };
     }
@@ -575,13 +639,27 @@ export function buildFreeRaidState({
     last = at;
   };
 
+  // 人と種目ごとの、リキャストで下がった量と、その時刻
+  const { recastFrom } = config;
+  const cooling: Record<string, { uid: string; slot: FreeRaidSlot; down: number; at: number }> = {};
+  const downAt = (uid: string, slot: FreeRaidSlot, at: number) => {
+    const c = cooling[`${uid}_${slot.id}`];
+    return c ? recoverRecast(c.down, (at - c.at) / HOUR_MS) : 0;
+  };
+
   const attacks: FreeRaidAttack[] = [];
   const byDay: Record<string, number> = {};
   const slotPoints = emptyReps();
   /** 自分が弱点の種目をやった日 */
   const myWeakDays = new Set<string>();
   hits.forEach(({ userId: uid, value, slot, date, key }) => {
-    const pts = value * pointsPerRep(config, uid, slot) * bonusOf(key, slot);
+    let pts = value * pointsPerRep(config, uid, slot) * bonusOf(key, slot);
+    if (recastFrom !== null && date.getTime() >= recastFrom) {
+      const at = date.getTime();
+      const { factor, down } = applyRecast(downAt(uid, slot, at), value * slot.multiplier);
+      pts *= factor;
+      cooling[`${uid}_${slot.id}`] = { uid, slot, down, at };
+    }
     regenUntil(date.getTime());
     hp -= pts;
     if (!clearedAt) hpLog.push({ at: last, hp: Math.max(0, hp) });
@@ -631,13 +709,24 @@ export function buildFreeRaidState({
   });
   const me = memberOf(userId);
 
+  const claimed = usersMap[userId]?.freeRaidLogins;
+  const loginDays = freeRaidDateKeys().filter(
+    (k) => k <= dateKey && Array.isArray(claimed) && claimed.includes(k),
+  );
   const coins: FreeRaidCoins = {
     total:
+      loginDays.length * FREE_RAID_COIN_LOGIN +
       members[userId].dayKeys.size * FREE_RAID_COIN_DAY +
       myWeakDays.size * FREE_RAID_COIN_WEAK,
+    loginDays,
+    loginDone: loginDays.includes(dateKey),
     todayDone: members[userId].dayKeys.has(dateKey),
     weakDone: myWeakDays.has(dateKey),
   };
+
+  Object.values(cooling).forEach(({ uid, slot }) => {
+    memberOf(uid).recast[slot.id] = 1 - downAt(uid, slot, now.getTime());
+  });
 
   const list = Object.values(members);
   const total = roundPoints(list.reduce((s, m) => s + m.points, 0));
@@ -683,7 +772,17 @@ export function buildFreeRaidState({
       exerciseKey: exercises[slot.id] || null,
       personal: personalMultiplier(config, userId, slot.id),
       weak: weakSlotOf(dateKey).id === slot.id,
-      rate: roundPoints(pointsPerRep(config, userId, slot) * bonusOf(dateKey, slot)),
+      rate: roundPoints(
+        pointsPerRep(config, userId, slot) * bonusOf(dateKey, slot) * me.recast[slot.id],
+      ),
+      recast: me.recast[slot.id],
+      recastDoneAt:
+        me.recast[slot.id] < 1
+          ? now.getTime() +
+            ((1 - me.recast[slot.id]) / FREE_RAID_RECAST_DROP) *
+              FREE_RAID_RECAST_HOURS *
+              HOUR_MS
+          : null,
       myReps: me.reps[slot.id],
       teamPoints: roundPoints(slotPoints[slot.id]),
     })),
@@ -700,8 +799,31 @@ export function buildFreeRaidState({
     ),
     coins,
     preview,
+    recastOn: recastFrom !== null && now.getTime() >= recastFrom,
     waiting: now < freeRaidStartAt(),
   };
+}
+
+/** 自分がその種目を reps 回やったときのポイント。リキャストで下がっていくぶんも入れる。 */
+export function attackPoints(
+  state: FreeRaidState,
+  s: FreeRaidSlotState,
+  reps: number,
+): number {
+  if (!state.recastOn) return roundPoints(reps * s.rate);
+  const full = pointsAtFull(state, s);
+  return roundPoints(
+    reps * full * applyRecast(1 - s.recast, reps * s.slot.multiplier).factor,
+  );
+}
+
+/** リキャストが元どおりのときの、1回あたりのポイント。 */
+function pointsAtFull(state: FreeRaidState, s: FreeRaidSlotState): number {
+  return (
+    roundPoints(s.slot.multiplier * s.personal) *
+    (s.weak ? FREE_RAID_WEAK_BONUS : 1) *
+    (state.today.rally ? FREE_RAID_RALLY_BONUS : 1)
+  );
 }
 
 /** 画面を開いたままでも超回復が進んで見えるように、now 時点の残り体力を出す。 */

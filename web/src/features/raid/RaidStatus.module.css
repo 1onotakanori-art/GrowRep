@@ -176,7 +176,8 @@
 .power td {
   padding: 3px 2px;
 }
-.power td span {
+.power td > span {
+  position: relative;
   display: block;
   padding: 5px 0;
   border-radius: 8px;
@@ -221,12 +222,19 @@
 /* コイン */
 .coinRow {
   display: flex;
+  /* 狭い端末では、今日のぶんを枚数の下に回す */
+  flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
+  gap: 10px;
   padding: 0 4px;
 }
+.coinArt {
+  flex: none;
+  width: 46px;
+  height: 46px;
+}
 .coinTotal {
-  min-width: 76px;
+  min-width: 54px;
   text-align: center;
   font-size: 38px;
   font-weight: 900;
@@ -240,7 +248,7 @@
   color: var(--text-2);
 }
 .coinToday {
-  flex: 1;
+  flex: 1 1 196px;
   min-width: 0;
   display: flex;
   flex-direction: column;

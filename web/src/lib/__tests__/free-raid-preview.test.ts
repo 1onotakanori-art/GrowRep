@@ -22,7 +22,7 @@ const EXERCISES: FreeExerciseMap = {
   k: ex('膝コロ'),
   s: ex('スクワット(レイド)'),
 };
-const CONFIG = defaultFreeRaidConfig();
+const CONFIG = { ...defaultFreeRaidConfig(), recastFrom: null };
 const act = (a: PreviewAction) => runPreviewAction(a, EXERCISES);
 const state = () =>
   buildFreeRaidState({
