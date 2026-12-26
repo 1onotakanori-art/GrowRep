@@ -5,7 +5,7 @@
 // こちらは期間中ずっと5種目から好きなものを選べる。1回あたりのポイントは
 //   種目倍率 × 個人倍率
 // で決まり、期間ぶんの全員の合計で1体のボスを削る。バトルのルールは3つ。
-//   弱点   … 日替わりの1種目だけ、その日は 1.5 倍
+//   弱点   … 日替わりの1種目だけ、その日は 1.2 倍
 //   総攻撃 … その日に3人以上が記録したら、その日の全員のダメージが 1.1 倍
 //   超回復 … ボスの体力は時間とともに少しずつ戻る（最大体力まで。倒したら止まる）
 // 体力は保存しない。投稿の時刻と現在時刻から毎回計算するので、どの端末でも同じになる。
@@ -32,7 +32,7 @@ export const FREE_RAID_BOSS_NAME = 'マッスル鏡餅';
 /** ボスの最大体力（ポイント）。free_raid.goal があればそちらを使う */
 export const FREE_RAID_DEFAULT_GOAL = 10000;
 /** 弱点の種目に掛ける倍率 */
-export const FREE_RAID_WEAK_BONUS = 1.5;
+export const FREE_RAID_WEAK_BONUS = 1.2;
 /** 総攻撃になる人数と、その日の全員のダメージに掛ける倍率 */
 export const FREE_RAID_RALLY_MEMBERS = 3;
 export const FREE_RAID_RALLY_BONUS = 1.1;
@@ -44,30 +44,6 @@ const HOUR_MS = 60 * 60 * 1000;
 export const FREE_RAID_COIN_DAY = 1;
 export const FREE_RAID_COIN_WEAK = 1;
 
-/** コインと交換するアイテム。交換はまだできないので、いまは紹介だけに使う */
-export interface FreeRaidItem {
-  id: string;
-  name: string;
-  icon: string;
-  cost: number;
-  effect: string;
-}
-export const FREE_RAID_ITEMS: FreeRaidItem[] = [
-  {
-    id: 'protein',
-    name: 'プロテイン',
-    icon: 'fa-bottle-water',
-    cost: 2,
-    effect: 'その日の自分の1種目だけ ×1.1',
-  },
-  {
-    id: 'treat',
-    name: '差し入れ',
-    icon: 'fa-gift',
-    cost: 4,
-    effect: 'その日の全員のダメージ ×1.1',
-  },
-];
 /** 設定の置き場所（settings_free/）。analytics/set-free-raid.js と同じ名前にする */
 export const FREE_RAID_CONFIG_DOC = 'free_raid';
 

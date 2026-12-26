@@ -35,13 +35,13 @@ describe('年末年始レイドの下見', () => {
   it('練習の投稿でも、本番と同じ計算で体力が減る', () => {
     act('reset');
     expect(state()).toMatchObject({ remaining: 10000, waiting: false, dateKey: '2026-12-26' });
-    addPreviewPosts('me', 'p', [10, 10]); // 20回 × 2 × 弱点1.5
-    expect(state().me.points).toBe(60);
+    addPreviewPosts('me', 'p', [10, 10]); // 20回 × 2 × 弱点1.2
+    expect(state().me.points).toBe(48);
     expect(state().attacks).toHaveLength(1);
     act('friends'); // 3人そろって総攻撃
     const s = state();
     expect(s.today).toMatchObject({ raiders: 3, rally: true });
-    expect(s.me.points).toBe(66);
+    expect(s.me.points).toBe(52.8);
   });
   it('時間を進めると体力が戻る', () => {
     const before = state().remaining;

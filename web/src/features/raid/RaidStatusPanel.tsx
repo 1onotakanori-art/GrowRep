@@ -3,7 +3,6 @@ import { useData } from '../../context/DataContext';
 import {
   FREE_RAID_COIN_DAY,
   FREE_RAID_COIN_WEAK,
-  FREE_RAID_ITEMS,
   FREE_RAID_SLOTS,
   type FreeRaidState,
 } from '../../lib/free-raid';
@@ -124,6 +123,7 @@ function CoinCard({ state }: { state: FreeRaidState }) {
   );
 }
 
+/** 交換が使えるようになったら、持っている数を並べる */
 function ItemCard() {
   return (
     <div className={score.card}>
@@ -131,22 +131,9 @@ function ItemCard() {
         <span>
           <i className="fa-solid fa-box-open" /> 持っているアイテム
         </span>
-        <span className={score.count}>交換は準備中</span>
+        <span className={score.count}>準備中</span>
       </div>
-      <ul className={styles.items}>
-        {FREE_RAID_ITEMS.map((it) => (
-          <li key={it.id}>
-            <i className={`fa-solid ${it.icon}`} />
-            <span className={styles.itemText}>
-              <strong>{it.name}</strong>
-              {it.effect}・コイン{it.cost}枚
-            </span>
-            <span className={styles.itemCount}>
-              0<span>個</span>
-            </span>
-          </li>
-        ))}
-      </ul>
+      <p className={score.empty}>使えるようになったら、ここに並びます。</p>
     </div>
   );
 }
