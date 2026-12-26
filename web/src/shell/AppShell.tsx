@@ -22,12 +22,16 @@ import ChallengeView from '../views/ChallengeView';
 import ExercisesView from '../views/ExercisesView';
 import RaidScoreView from '../views/RaidScoreView';
 import ExchangePanel from '../features/raid/ExchangePanel';
+import RaidStatusPanel from '../features/raid/RaidStatusPanel';
 import DropsetHomeView from '../views/DropsetHomeView';
 import DropsetExercisesView from '../views/DropsetExercisesView';
 import DropsetRanking from '../features/dropset/DropsetRanking';
 import SpecialEventApprovalModal from '../features/special/SpecialEventApprovalModal';
 import SpecialEventResultModal from '../features/special/SpecialEventResultModal';
 import styles from './AppShell.module.css';
+
+/** レイドの間だけ、レイドモードにだけ出るタブ */
+const isRaidOnlyTab = (k: NavKey) => k === 'exchange' || k === 'status';
 
 function ShellInner() {
   const { mode, setMode } = useMode();
@@ -78,11 +82,11 @@ function ShellInner() {
     const before = lastMode.current;
     lastMode.current = mode;
     if (!raidOn) {
-      if (nav === 'exchange') move('home');
+      if (isRaidOnlyTab(nav)) move('home');
     } else if (mode === 'raid') {
       if (before !== 'raid') move('daily');
     } else if (before === 'raid') {
-      if (nav === 'daily' || nav === 'center' || nav === 'exchange') move('home');
+      if (nav === 'daily' || nav === 'center' || isRaidOnlyTab(nav)) move('home');
     } else if (nav === 'daily') {
       setMode('raid');
     }
@@ -119,6 +123,7 @@ function ShellInner() {
               />
             ))}
           {nav === 'exchange' && <ExchangePanel />}
+          {nav === 'status' && <RaidStatusPanel />}
           {nav === 'exercise' && (
             <ExercisesView
               focusKey={focusExercise}

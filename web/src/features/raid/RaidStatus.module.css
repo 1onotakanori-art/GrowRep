@@ -1,0 +1,267 @@
+/* 「ステータス」タブ。カードの枠は RaidScoreView.module.css を使う */
+.legend {
+  display: flex;
+  gap: 14px;
+  padding: 0 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-2);
+}
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.legend i {
+  width: 12px;
+  height: 3px;
+  border-radius: 2px;
+}
+.keyAttack {
+  background: var(--chart-attack);
+}
+.keyHeal {
+  background: var(--chart-heal);
+}
+
+.hp {
+  --chart-attack: #d9480f;
+  --chart-heal: #6c5ce7;
+}
+.hpDark {
+  --chart-attack: #e8702a;
+  --chart-heal: #8e7bff;
+}
+
+.chart {
+  position: relative;
+  margin-top: 6px;
+}
+.chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.chart text {
+  font-size: 9.5px;
+  font-weight: 600;
+  fill: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.grid {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+.pick {
+  fill: var(--surface-3);
+}
+.area {
+  fill: var(--accent-soft);
+}
+.heal,
+.attack {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.heal {
+  stroke: var(--chart-heal);
+}
+.attack {
+  stroke: var(--chart-attack);
+}
+.now {
+  fill: var(--text);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+.chart .nowText {
+  font-size: 11px;
+  font-weight: 800;
+  fill: var(--text);
+}
+.days {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: grid;
+}
+.days button {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  min-width: 0;
+  padding-bottom: 2px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-2);
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+}
+.days button:disabled {
+  opacity: 1;
+  font-weight: 600;
+  cursor: default;
+}
+.days .dayOn {
+  color: var(--accent);
+  font-weight: 800;
+}
+
+.dayDetail {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  justify-content: space-between;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+.dayDetail dt {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.dayDetail dd {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.minus::before,
+.plus::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 4px;
+  border-radius: 50%;
+  vertical-align: 1px;
+  background: var(--chart-attack);
+}
+.plus::before {
+  background: var(--chart-heal);
+}
+
+/* みんなのパワー */
+.power {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.power thead th {
+  padding: 2px 0 6px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.power thead th:first-child {
+  width: 26%;
+}
+.power tbody th {
+  padding: 4px 4px;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.power td {
+  padding: 3px 2px;
+}
+.power td span {
+  display: block;
+  padding: 5px 0;
+  border-radius: 8px;
+  text-align: center;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.powerMe th {
+  font-weight: 800;
+  color: var(--text);
+}
+.high {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.even {
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+.low {
+  color: var(--text-2);
+}
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* iPhone SE（320px）でも種目名がくっつかないように */
+@media (max-width: 360px) {
+  .power thead th {
+    font-size: 8.5px;
+    letter-spacing: -0.08em;
+  }
+  .power thead th:first-child {
+    width: 20%;
+  }
+}
+
+/* コイン */
+.coinRow {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 4px;
+}
+.coinTotal {
+  min-width: 76px;
+  text-align: center;
+  font-size: 38px;
+  font-weight: 900;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.coinTotal span {
+  margin-left: 2px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-2);
+}
+.coinToday {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  list-style: none;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.coinToday li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.coinToday span {
+  flex: 1;
+  min-width: 0;
+}
+.coinToday strong {
+  color: var(--text);
+  white-space: nowrap;
+}
+.coinDone i {
+  color: var(--success);
+}
