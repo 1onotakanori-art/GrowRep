@@ -91,8 +91,15 @@ export const FREE_RAID_RECAST_FROM = '2026-12-26T09:30:00+09:00';
 export const FREE_RAID_COIN_LOGIN = 1;
 export const FREE_RAID_COIN_DAY = 1;
 export const FREE_RAID_COIN_KINDS = 1;
+/** ガチャの解禁記念。この日のログインボーナスだけ、上乗せで配る */
+export const FREE_RAID_COIN_GIFT = { dateKey: '2026-12-28', coins: 10 };
 /** もう1枚もらえる、1日の種目数。画面の文もこの数に合わせて変わる */
 export const FREE_RAID_COIN_KINDS_GOAL = 3;
+
+/** その日のログインボーナスの枚数（記念のぶんも含む）。 */
+export const loginCoins = (dateKey: string): number =>
+  FREE_RAID_COIN_LOGIN +
+  (dateKey === FREE_RAID_COIN_GIFT.dateKey ? FREE_RAID_COIN_GIFT.coins : 0);
 
 /** 設定の置き場所（settings_free/）。analytics/set-free-raid.js と同じ名前にする */
 export const FREE_RAID_CONFIG_DOC = 'free_raid';
@@ -106,8 +113,10 @@ export interface FreeRaidSlot {
   /** コマンドの狭い枠に出す、さらに短い名前（5文字まで） */
   command: string;
   part: string;
-  /** 種目倍率（1回あたりの基本ポイント） */
+  /** 種目倍率（1回あたりの基本ポイント）。使うときは slotMultiplier で、その時刻の値を取る */
   multiplier: number;
+  /** 期間の途中で変えたとき、until より前の攻撃に使う値（付いた点を動かさない） */
+  before?: { until: number; multiplier: number };
   /** 対象の登録種目の名前。完全一致で、先に書いたものを優先する */
   exerciseNames: string[];
 }
@@ -134,7 +143,8 @@ export const FREE_RAID_SLOTS: FreeRaidSlot[] = [
     label: '懸垂',
     command: '懸垂',
     part: '背中',
-    multiplier: 3,
+    multiplier: 4,
+    before: { until: Date.parse('2026-12-28T00:00:00+09:00'), multiplier: 3 },
     exerciseNames: ['懸垂(レイド)', '懸垂'],
   },
   {
@@ -349,13 +359,19 @@ export function roundPoints(points: number): number {
   return Math.round(points * 100) / 100;
 }
 
-/** その人のその種目の、1回あたりのポイント。 */
+/** その時刻の種目倍率。 */
+export function slotMultiplier(slot: FreeRaidSlot, at: number): number {
+  return slot.before && at < slot.before.until ? slot.before.multiplier : slot.multiplier;
+}
+
+/** その人のその種目の、その時刻の1回あたりのポイント。 */
 export function pointsPerRep(
   config: FreeRaidConfig,
   userId: string,
   slot: FreeRaidSlot,
+  at: number,
 ): number {
-  return roundPoints(slot.multiplier * personalMultiplier(config, userId, slot.id));
+  return roundPoints(slotMultiplier(slot, at) * personalMultiplier(config, userId, slot.id));
 }
 
 /** 下がった量（0 が元どおり、0.3 が下がりきり）を、hours 時間ぶん戻す。 */
@@ -880,13 +896,16 @@ export function buildFreeRaidState({
     const slept = firstAt[`${uid}_${key}`] === at && sleepOn(items, uid, at);
     let plain =
       value *
-      pointsPerRep(config, uid, slot) *
+      pointsPerRep(config, uid, slot, at) *
       bonusOf(key, slot, date) *
       itemBonus(items, uid, slot.id, at) *
       (slept ? RAID_SLEEP_BONUS : 1) *
       (counterOn(key, at) ? FREE_RAID_COUNTER_RATE : 1);
     if (recastFrom !== null && at >= recastFrom && !resting) {
-      const { factor, down } = applyRecast(downAt(uid, slot, at), value * slot.multiplier);
+      const { factor, down } = applyRecast(
+        downAt(uid, slot, at),
+        value * slotMultiplier(slot, at),
+      );
       plain *= factor;
       cooling[`${uid}_${slot.id}`] = { uid, slot, down, at };
     }
@@ -968,7 +987,7 @@ export function buildFreeRaidState({
     (kinds) => kinds.size >= FREE_RAID_COIN_KINDS_GOAL,
   ).length;
   const earned =
-    loginDays.length * FREE_RAID_COIN_LOGIN +
+    loginDays.reduce((sum, k) => sum + loginCoins(k), 0) +
     members[userId].dayKeys.size * FREE_RAID_COIN_DAY +
     kindsDays * FREE_RAID_COIN_KINDS;
   const myItems = items[userId] || emptyRaidItems();
@@ -1043,7 +1062,7 @@ export function buildFreeRaidState({
       personal: personalMultiplier(config, userId, slot.id),
       weak: weakSlotOf(dateKey).id === slot.id,
       rate: roundPoints(
-        pointsPerRep(config, userId, slot) * bonusOf(dateKey, slot, now) *
+        pointsPerRep(config, userId, slot, now.getTime()) * bonusOf(dateKey, slot, now) *
           me.boost[slot.id] *
           (counterOn(dateKey, clock, Infinity) ? FREE_RAID_COUNTER_RATE : 1) *
           me.recast[slot.id],
@@ -1152,14 +1171,14 @@ export function attackPoints(
   const full = pointsAtFull(state, s, now) * chainBonusAt(state, now);
   if (!state.recastOn) return roundPoints(reps * full);
   return roundPoints(
-    reps * full * applyRecast(1 - s.recast, reps * s.slot.multiplier).factor,
+    reps * full * applyRecast(1 - s.recast, reps * slotMultiplier(s.slot, now)).factor,
   );
 }
 
 /** リキャストが元どおりのときの、1回あたりのポイント。 */
 function pointsAtFull(state: FreeRaidState, s: FreeRaidSlotState, now: number): number {
   return (
-    roundPoints(s.slot.multiplier * s.personal) *
+    roundPoints(slotMultiplier(s.slot, now) * s.personal) *
     (s.weak ? FREE_RAID_WEAK_BONUS : 1) *
     boostAt(state, s.slot.id, now) *
     (state.counter && !state.counter.blocked ? FREE_RAID_COUNTER_RATE : 1) *
