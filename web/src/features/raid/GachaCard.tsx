@@ -18,6 +18,7 @@ import { RaidItemRefused } from '../../lib/raid-items-engine';
 import CoinArt from './CoinArt';
 import GachaReveal, { RankBadge, showOf } from './GachaReveal';
 import ShakerArt from './ShakerArt';
+import { prizePicture } from './gacha-pictures';
 import score from '../../views/RaidScoreView.module.css';
 import styles from './Gacha.module.css';
 
@@ -27,15 +28,13 @@ const LINEUP = [
   {
     id: 'title',
     label: '称号',
-    icon: 'fa-medal',
     effect: `全${titleCount(false)}種。まだ持っていないものが出る`,
     rank: 'R' as const,
     chance: RAID_TITLE_CHANCE,
   },
   {
-    id: 'gold',
+    id: 'title_gold',
     label: '金の称号',
-    icon: 'fa-crown',
     effect: `全${titleCount(true)}種。まだ持っていないものが出る`,
     rank: 'SSR' as const,
     chance: RAID_GOLD_TITLE_CHANCE,
@@ -139,6 +138,7 @@ export default function GachaCard({ state }: { state: FreeRaidState }) {
           {LINEUP.map((i) => (
             <li key={i.id}>
               <RankBadge rank={i.rank} />
+              <img src={prizePicture(i.id)} className={styles.picture} alt="" />
               <span>
                 <strong>{i.label}</strong>
                 {i.effect}

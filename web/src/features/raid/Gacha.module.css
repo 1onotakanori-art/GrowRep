@@ -75,14 +75,13 @@
   flex: none;
   width: 42px;
 }
-.item > i {
+.picture {
   flex: none;
-  width: 22px;
-  text-align: center;
-  font-size: 17px;
-  color: var(--accent);
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
 }
-.odds li > :nth-child(2) {
+.odds li > span:nth-of-type(2) {
   flex: 1;
   min-width: 0;
   line-height: 1.45;

@@ -38,6 +38,7 @@ import {
 import { RaidItemRefused } from '../../lib/raid-items-engine';
 import { getDailyDateKeyJST } from '../../lib/daily-mission';
 import { formatSpan } from './ChainMeter';
+import { prizePicture } from './gacha-pictures';
 import { useRaidNow } from './useRaidNow';
 import score from '../../views/RaidScoreView.module.css';
 import styles from './Gacha.module.css';
@@ -206,7 +207,7 @@ export function ItemCard({ state }: { state: FreeRaidState }) {
             return (
               <li key={item.id}>
                 <div className={styles.item}>
-                  <i className={`fa-solid ${item.icon}`} aria-hidden="true" />
+                  <img src={prizePicture(item.id)} className={styles.picture} alt="" />
                   <span className={styles.itemText}>
                     <strong>
                       {item.label}
