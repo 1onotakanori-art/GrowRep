@@ -62,11 +62,11 @@ export const FREE_RAID_RALLY_BONUS = 1.1;
 export const FREE_RAID_REGEN_PER_HOUR = 5;
 const REGEN_MAX = 1000;
 /**
- * ボスの姿（1〜5）ごとの、超回復の速さの倍率。1時間 5pt が基準なら 5→8→10→12→15pt。
- * 早く削るほど強く戻るので、ガチャのアイテムで早く終わりすぎるのを抑える。
- * 全体を弱めたいときは free_raid.regen の基準を下げる（どの姿でも同じ割合で下がる）。
+ * ボスの姿（1〜5）ごとの、超回復の速さの倍率。1時間 5pt が基準なら 5→6→7→8→9pt。
+ * 早く削るほど少し強く戻る。上げすぎるとやる気が落ちるので、1段ずつにしておく。
+ * 全体を強め・弱めたいときは free_raid.regen の基準を変える（どの姿でも同じ割合で変わる）。
  */
-export const FREE_RAID_STAGE_REGEN = [1, 1.6, 2, 2.4, 3];
+export const FREE_RAID_STAGE_REGEN = [1, 1.2, 1.4, 1.6, 1.8];
 /** 反撃を受けている間の、全員のダメージの倍率 */
 export const FREE_RAID_COUNTER_RATE = 0.9;
 /** この時刻（JST）から、姿ごとの超回復と反撃。それより前の体力と点は変えない */
