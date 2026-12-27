@@ -6,6 +6,8 @@ import { useToast } from '../../context/ToastContext';
 import type { FreeRaidState } from '../../lib/free-raid';
 import {
   RAID_GACHA_COST,
+  RAID_GACHA_OPEN_AT,
+  RAID_GACHA_OPEN_LABEL,
   RAID_ITEMS,
   RAID_TITLES,
   RAID_TITLE_CHANCE,
@@ -33,7 +35,19 @@ export default function GachaCard({ state }: { state: FreeRaidState }) {
   // state の更新を待つ間の2度押しも止める
   const lock = useRef(false);
   const short = RAID_GACHA_COST - coins.total;
-  const closed = isGuest || state.waiting;
+  const [open, setOpen] = useState(() => Date.now() >= RAID_GACHA_OPEN_AT);
+  // 開いたままの画面でも、解禁の時刻になったら引けるようにする
+  useEffect(() => {
+    if (open) return;
+    const check = () => setOpen(Date.now() >= RAID_GACHA_OPEN_AT);
+    const id = window.setInterval(check, 10000);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [open]);
+  const closed = isGuest || state.waiting || !open;
 
   async function pull() {
     if (lock.current || short > 0 || closed) return;
@@ -78,7 +92,15 @@ export default function GachaCard({ state }: { state: FreeRaidState }) {
             {busy ? (
               <i className="fa-solid fa-circle-notch spin" />
             ) : closed ? (
-              isGuest ? 'ゲストは引けません' : '朝7:00から引けます'
+              isGuest ? (
+                'ゲストは引けません'
+              ) : open ? (
+                '朝7:00から引けます'
+              ) : (
+                <>
+                  <i className="fa-solid fa-lock" /> {RAID_GACHA_OPEN_LABEL}に解禁
+                </>
+              )
             ) : short > 0 ? (
               `あと${short}枚で引ける`
             ) : (

@@ -56,7 +56,7 @@ export async function pullRaidGacha(
     const snap = await tx.get(itemsRef());
     const data = sanitizeRaidItems(snap.exists() ? snap.data() : null, SLOT_IDS);
     const mine = data[userId] || emptyRaidItems();
-    const refused = checkPull(mine, n, earned);
+    const refused = checkPull(mine, n, earned, Date.now());
     if (refused) throw new RaidItemRefused(refused);
     const prize = drawPrize(ownedTitles(mine), secureRandom);
     tx.set(
