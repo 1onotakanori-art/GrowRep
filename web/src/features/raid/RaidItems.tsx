@@ -148,7 +148,7 @@ export function ItemCard({ state }: { state: FreeRaidState }) {
                               disabled={!!why}
                               onClick={() => setSlot(s.id)}
                             >
-                              {s.command}
+                              {s.label}
                               {why && <span>{why}</span>}
                             </button>
                           );
@@ -157,7 +157,7 @@ export function ItemCard({ state }: { state: FreeRaidState }) {
                     )}
                     {item.id !== 'massage' && (
                       <p>
-                        これからの攻撃に効きます。今日の24:00まで、あと{untilMidnight(state)}です。
+                        使った後の攻撃に効きます。今日の24:00まで、あと{untilMidnight(state)}です。
                       </p>
                     )}
                     <button
