@@ -20,9 +20,8 @@ import type { FreeRaidSlotId } from './free-raid';
 export const RAID_ITEMS_DOC = 'free_raid_items';
 /** ガチャ1回のコイン */
 export const RAID_GACHA_COST = 2;
-/** ガチャを引けるようになる時刻（JST）と、その表示 */
-export const RAID_GACHA_OPEN_AT = new Date('2026-12-28T07:00:00+09:00').getTime();
-export const RAID_GACHA_OPEN_LABEL = '12/28 朝7:00';
+/** ガチャを引けるようになる時刻。景品を入れ替えている間は、だれも引けない */
+export const RAID_GACHA_OPEN_AT = Infinity;
 /** プロテインと差し入れの倍率。使った時から、その日の24:00まで */
 export const RAID_PROTEIN_BONUS = 1.1;
 export const RAID_SNACK_BONUS = 1.1;
@@ -204,7 +203,7 @@ export function drawPrize(owned: string[], random: () => number): RaidPrize {
 }
 
 export const RAID_ITEM_ERRORS = {
-  early: `ガチャは${RAID_GACHA_OPEN_LABEL}に解禁です`,
+  early: 'ガチャはいま準備中です',
   stale: 'ほかの画面で先に操作されていました。最新の状態を読み直しました',
   coins: 'コインが足りません',
   none: 'そのアイテムを持っていません',
