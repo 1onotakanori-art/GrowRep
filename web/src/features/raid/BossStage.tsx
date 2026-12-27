@@ -26,7 +26,7 @@ const DAMAGE_MS = 900;
 const RECOVERY_MS = 2600;
 /** 反撃の演出の長さと、自分の一撃の演出が終わるまでの間 */
 const COUNTER_MS = 2000;
-const COUNTER_DELAY_MS = 1100;
+const COUNTER_DELAY_MS = 1500;
 /** 反撃の演出を最後に見た反撃の時刻。だれの攻撃で起きても、1台で1回だけ見せる */
 const COUNTER_SEEN_KEY = 'growrep_raid_counter_seen';
 
