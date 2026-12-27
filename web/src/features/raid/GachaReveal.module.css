@@ -67,6 +67,7 @@
   stroke-width: 5;
   stroke-linejoin: round;
   stroke-linecap: round;
+  overflow: visible;
   filter: drop-shadow(0 0 7px rgb(var(--glow)));
   opacity: 0;
   animation: bolt 0.55s steps(1);
@@ -111,51 +112,19 @@
   animation: burst 0.3s ease-out;
 }
 
-/* 木槌で餅にひび。--hit が当たる瞬間 */
-.mochi {
-  --hit: 0.42s;
-  position: relative;
-  width: 300px;
-  max-width: 100%;
-  animation: jolt 0.22s var(--hit) ease-out;
+/* 虹色のシェイカーは、色が流れるように動かす */
+.toneSSR .shakerArt img {
+  animation: hue 1.2s linear infinite;
 }
-.mochiArt {
-  display: block;
-  width: 100%;
-}
-.crack {
-  fill: none;
-  stroke: #ffc933;
-  stroke-width: 5;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-  filter: drop-shadow(0 0 5px #ffd95e) drop-shadow(0 0 12px #ffb300);
-  stroke-dasharray: 400;
-  stroke-dashoffset: 400;
-  animation: crack 0.3s var(--hit) ease-out forwards;
-}
-/* 柄の先（左下）を軸に振り下ろす */
-.mallet {
-  position: absolute;
-  top: -37%;
-  left: -3%;
-  width: 63%;
-  transform-origin: 17% 93%;
-  transform: rotate(45deg);
-  animation: swing var(--hit) cubic-bezier(0.6, -0.4, 0.9, 0.6) both;
-}
-/* 一瞬の静けさ: 暗くなり、ひびの光だけが残る */
+/* 虹の前の、一瞬の静けさ。金のシェイカーが暗い中で止まる */
 .overlay:has(.hush) {
   background: #05030d;
 }
-.hush .mochiArt > :not(.crack) {
-  opacity: 0.12;
-}
-.hush .mallet {
-  visibility: hidden;
+.hush .shaker {
+  filter: brightness(0.45);
 }
 
-/* SSR の光の輪。虹は、ここと結果の縁だけに使う */
+/* SSR の光の輪。虹は、輪とシェイカーと結果の縁だけに使う */
 .halo {
   position: absolute;
   width: 152px;
@@ -165,6 +134,11 @@
   -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 9px), #000 calc(100% - 8px));
   mask: radial-gradient(closest-side, transparent calc(100% - 9px), #000 calc(100% - 8px));
   animation: spin 3s linear infinite;
+}
+.shaking .halo {
+  width: 272px;
+  height: 272px;
+  animation: spin 3s linear infinite, zoom 0.3s ease-out;
 }
 .cutin .halo {
   width: min(400px, 96vw);
@@ -352,6 +326,11 @@
     transform: scale(0.86);
   }
 }
+@keyframes hue {
+  to {
+    filter: hue-rotate(360deg);
+  }
+}
 @keyframes zoom {
   from {
     opacity: 0;
@@ -409,24 +388,6 @@
     transform: scale(0.3);
   }
 }
-@keyframes swing {
-  from {
-    transform: rotate(-38deg);
-  }
-}
-@keyframes jolt {
-  30% {
-    transform: translateY(9px) scale(1.03, 0.97);
-  }
-  60% {
-    transform: translateY(-4px);
-  }
-}
-@keyframes crack {
-  to {
-    stroke-dashoffset: 0;
-  }
-}
 @keyframes shake {
   from {
     transform: translateY(calc(-14px * var(--amp))) rotate(calc(-11deg * var(--amp)));
@@ -438,7 +399,8 @@
 @media (prefers-reduced-motion: reduce) {
   .overlay,
   .sheet,
-  .halo {
+  .halo,
+  .toneSSR .shakerArt img {
     animation: none;
   }
   .confetti {

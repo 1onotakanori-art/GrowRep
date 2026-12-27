@@ -10,7 +10,6 @@ import {
   type RaidPrize,
   type RaidRank,
 } from '../../lib/raid-items';
-import MalletScene from './MalletScene';
 import ShakerArt from './ShakerArt';
 import { gachaPictures, prizePicture } from './gacha-pictures';
 import styles from './GachaReveal.module.css';
@@ -49,8 +48,8 @@ export function showOf(prize: RaidPrize): GachaShow {
 }
 
 interface Step {
-  /** coin: コインが入る / open: ふたが開く / mallet・hush: 餅にひび、そして一瞬の静けさ */
-  scene: 'coin' | 'shake' | 'open' | 'mallet' | 'hush' | 'boss';
+  /** coin: コインが入る / open: ふたが開く / hush: 虹の前に、暗くなって止まる一瞬 */
+  scene: 'coin' | 'shake' | 'open' | 'hush' | 'boss';
   /** 光の色 */
   tone: RaidRank;
   ms: number;
@@ -69,15 +68,16 @@ const STEPS: Record<RaidRank, Step[]> = {
     step('shake', 'SR', 900),
     step('open', 'SR', 450),
   ],
-  // SR までと同じに見せてから、木槌が落ちる
+  // 金までは SR と同じ。一瞬止まってから、3つ目の稲妻でシェイカーが虹色になる
   SSR: [
     COIN,
-    step('shake', 'N', 450),
-    step('shake', 'R', 500),
-    step('shake', 'SR', 650),
-    step('mallet', 'SR', 800),
+    step('shake', 'N', 400),
+    step('shake', 'R', 450),
+    step('shake', 'SR', 600),
     step('hush', 'SR', 260),
-    step('boss', 'SSR', 1400),
+    step('shake', 'SSR', 1000),
+    step('open', 'SSR', 400),
+    step('boss', 'SSR', 1300),
   ],
 };
 
@@ -111,13 +111,24 @@ function Confetti({ rank }: { rank: RaidRank }) {
   );
 }
 
+/** 光の色ごとの、シェイカーの色 */
+const SHAKER_COLOR = { N: 'plain', R: 'plain', SR: 'gold', SSR: 'rainbow' } as const;
+
+/** 稲妻。青で1本、金で2本、虹で3本目が真上から落ちる */
 function Bolts({ count }: { count: number }) {
   return (
     <svg viewBox="0 0 320 320" className={styles.bolts} aria-hidden="true">
+      <linearGradient id="gacha-rainbow" gradientUnits="userSpaceOnUse" x1="0" y1="-60" x2="0" y2="100">
+        {['#ff8787', '#ffd43b', '#8ce99a', '#74c0fc', '#da9bff'].map((c, i) => (
+          <stop key={c} offset={i / 4} stopColor={c} />
+        ))}
+      </linearGradient>
       {['M64 22 104 96 82 104 126 168', 'M262 30 214 104 238 112 196 170'].slice(0, count).map((d) => (
         <path key={d} d={d} />
       ))}
-      {count > 2 && <path d="M22 214 82 204 74 226 122 214M300 220 240 206 248 230 200 216" />}
+      {count > 2 && (
+        <path d="M176-60 134 14 178 10 152 84" stroke="url(#gacha-rainbow)" strokeWidth="13" />
+      )}
     </svg>
   );
 }
@@ -167,14 +178,17 @@ export default function GachaReveal({
           <img src={gachaPictures.gacha_coin_insert} className={styles.coinPicture} alt="" />
         </div>
       )}
-      {(now?.scene === 'mallet' || now?.scene === 'hush') && (
-        <MalletScene hush={now.scene === 'hush'} />
+      {now?.scene === 'hush' && (
+        <div className={`${styles.shaking} ${styles.hush}`}>
+          <ShakerArt className={styles.shaker} color="gold" />
+        </div>
       )}
       {now?.scene === 'open' && (
         <div className={styles.shaking}>
           <span className={styles.aura} />
+          {tone === 'SSR' && <span className={styles.halo} />}
           <span className={styles.burst} />
-          <ShakerArt className={styles.shaker} gold={level >= 2} open />
+          <ShakerArt className={styles.shaker} color={SHAKER_COLOR[tone]} open />
         </div>
       )}
       {now?.scene === 'shake' && (
@@ -182,9 +196,10 @@ export default function GachaReveal({
           {/* 色が変わるたびに、光と稲妻を出し直す */}
           <span key={`flash${at}`} className={at > 1 ? styles.flash : undefined} />
           <span className={styles.aura} />
+          {tone === 'SSR' && <span className={styles.halo} />}
           {level > 0 && <Bolts key={`bolt${at}`} count={level} />}
           <div className={styles.shakerBox} style={{ '--amp': 1 + level * 0.25 } as CSSProperties}>
-            <ShakerArt className={styles.shaker} gold={level >= 2} />
+            <ShakerArt className={styles.shaker} color={SHAKER_COLOR[tone]} />
           </div>
           <p>押すと飛ばせます</p>
         </div>
