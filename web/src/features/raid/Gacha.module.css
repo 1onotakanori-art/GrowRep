@@ -100,7 +100,12 @@
   gap: 6px;
   margin-bottom: 12px;
 }
-.active li {
+.countered {
+  margin-bottom: 12px;
+  background: var(--gold-soft);
+}
+.active li,
+.countered {
   padding: 8px 10px;
   border-radius: 10px;
   background: var(--accent-soft);
@@ -111,7 +116,8 @@
 .active i {
   color: var(--accent);
 }
-.active span {
+.active span,
+.countered span {
   display: block;
   font-size: 11px;
   font-weight: 600;
