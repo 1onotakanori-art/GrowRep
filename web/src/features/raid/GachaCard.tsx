@@ -7,44 +7,16 @@ import {
   RAID_GACHA_COST,
   RAID_GACHA_OPEN_AT,
   RAID_GACHA_OPEN_LABEL,
-  RAID_GOLD_TITLE_CHANCE,
-  RAID_ITEMS,
   RAID_RANKS,
-  RAID_TITLES,
-  RAID_TITLE_CHANCE,
-  isGoldTitle,
+  rankChance,
   type RaidPrize,
 } from '../../lib/raid-items';
 import { RaidItemRefused } from '../../lib/raid-items-engine';
 import CoinArt from './CoinArt';
 import GachaReveal, { RankBadge, showOf } from './GachaReveal';
 import ShakerArt from './ShakerArt';
-import { prizePicture } from './gacha-pictures';
 import score from '../../views/RaidScoreView.module.css';
 import styles from './Gacha.module.css';
-
-/** 「出るものと確率」の並び。ランクの高い順 */
-const LINEUP = [
-  ...RAID_ITEMS,
-  {
-    id: 'title',
-    label: '称号',
-    effect: `全${titleCount(false)}種。まだ持っていないものが出る`,
-    rank: 'R' as const,
-    chance: RAID_TITLE_CHANCE,
-  },
-  {
-    id: 'title_gold',
-    label: '金の称号',
-    effect: `全${titleCount(true)}種。まだ持っていないものが出る`,
-    rank: 'SSR' as const,
-    chance: RAID_GOLD_TITLE_CHANCE,
-  },
-].sort((a, b) => RAID_RANKS.indexOf(b.rank) - RAID_RANKS.indexOf(a.rank));
-
-function titleCount(gold: boolean): number {
-  return Object.keys(RAID_TITLES).filter((t) => isGoldTitle(t) === gold).length;
-}
 
 /** コインで引くシェイカーガチャ。 */
 export default function GachaCard({ state }: { state: FreeRaidState }) {
@@ -130,22 +102,14 @@ export default function GachaCard({ state }: { state: FreeRaidState }) {
           </button>
         </div>
       </div>
-      <details className={styles.odds}>
-        <summary>出るものと確率</summary>
-        <ul>
-          {LINEUP.map((i) => (
-            <li key={i.id}>
-              <RankBadge rank={i.rank} />
-              <img src={prizePicture(i.id)} className={styles.picture} alt="" />
-              <span>
-                <strong>{i.label}</strong>
-                {i.effect}
-              </span>
-              <b>{i.chance}%</b>
-            </li>
-          ))}
-        </ul>
-      </details>
+      <ul className={styles.odds} aria-label="ランクごとの確率">
+        {[...RAID_RANKS].reverse().map((rank) => (
+          <li key={rank}>
+            <RankBadge rank={rank} />
+            <b>{rankChance(rank)}%</b>
+          </li>
+        ))}
+      </ul>
       {prize && (
         <GachaReveal
           show={showOf(prize)}
