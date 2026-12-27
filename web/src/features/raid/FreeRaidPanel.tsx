@@ -48,7 +48,7 @@ import {
   runPreviewAction,
   type PreviewAction,
 } from '../../lib/free-raid-preview';
-import { RAID_GACHA_COST, RAID_GACHA_OPEN_LABEL } from '../../lib/raid-items';
+import { RAID_GACHA_COST } from '../../lib/raid-items';
 import BossStage, { type Hit } from './BossStage';
 import AttackPad from './AttackPad';
 import { formatSpan } from './ChainMeter';
@@ -322,7 +322,7 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
           コイン: その日最初にログインすると{FREE_RAID_COIN_LOGIN}枚、1回でも記録すると
           {FREE_RAID_COIN_DAY}枚、1日に{FREE_RAID_COIN_KINDS_GOAL}種目以上やるともう
           {FREE_RAID_COIN_KINDS}枚もらえます。
-          {RAID_GACHA_OPEN_LABEL}から、「交換」のガチャを{RAID_GACHA_COST}枚で1回引けます。
+          「交換」のガチャを{RAID_GACHA_COST}枚で1回引けます（ガチャはいま準備中）。
         </p>
       </details>
     </div>
