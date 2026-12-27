@@ -275,7 +275,7 @@ function GachaTryout() {
     <div style={{ padding: '24px 16px', display: 'grid', gap: 10 }}>
       <h2 style={{ fontSize: 20 }}>ガチャの演出の見本</h2>
       <p style={{ fontSize: 13, color: 'var(--text-2)' }}>
-        押すと、その景品が出たときの演出が見られます。コインは減りません。絵の無い景品は、仮の印です。
+        押すと、その景品が出たときの演出が見られます。コインは減りません。
       </p>
       {SHOWS.map(([label, s]) => (
         <button
@@ -326,6 +326,18 @@ const frame = query.get('frame');
 // ?theme=light / dark で配色を決めて開ける（マイページの「テーマ」と同じ設定）
 const theme = query.get('theme');
 if (theme === 'light' || theme === 'dark') localStorage.setItem('growrep_theme', theme);
+
+// ?slow=8 なら、演出を8倍ゆっくり動かす（撮影用）
+const slow = Number(query.get('slow'));
+if (slow > 1) {
+  const later = window.setTimeout.bind(window);
+  window.setTimeout = ((fn: () => void, ms = 0) => later(fn, ms * slow)) as typeof window.setTimeout;
+  window.setInterval(() => {
+    document.getAnimations().forEach((a) => {
+      if (a.playbackRate === 1) a.playbackRate = 1 / slow;
+    });
+  }, 16);
+}
 
 // ?old=dropset なら、前の版の控えだけが残っている端末として開く
 const old = query.get('old');
