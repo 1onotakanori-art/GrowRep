@@ -28,11 +28,7 @@ export default function FreeRaidScore({ state }: { state: FreeRaidState }) {
           </span>
         }
       />
-      <p className={styles.lead}>
-        みんなで {formatPoints(state.points)}pt のダメージ（ボスの体力は{' '}
-        {formatPoints(state.goal)}pt）。
-        {state.finisher && `とどめは ${state.finisher} さん。`}
-      </p>
+      {state.finisher && <p className={styles.lead}>とどめは {state.finisher} さん</p>}
 
       <div className={styles.card}>
         <div className={styles.cardHead}>
