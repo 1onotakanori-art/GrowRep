@@ -68,7 +68,8 @@ const build = (
     config,
     exercises: resolveFreeRaidExercises(EXERCISES, config),
     posts,
-    usersMap: { me: { userName: '自分', freeRaidLogins: [D] } },
+    // ログインボーナスは、記念の枚数が付かない日のぶんを1枚
+    usersMap: { me: { userName: '自分', freeRaidLogins: ['2026-12-27'] } },
     items: data,
   });
 

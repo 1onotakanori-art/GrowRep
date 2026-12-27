@@ -129,10 +129,11 @@ describe('種目の引き当て', () => {
 describe('ポイント', () => {
   const [pushup, dips, pullup] = FREE_RAID_SLOTS;
   it('種目倍率 × 個人倍率。設定が無い人・種目は 1.0', () => {
-    expect(pointsPerRep(CONFIG, 'me', pushup)).toBe(1.6);
-    expect(pointsPerRep(CONFIG, 'me', dips)).toBe(3);
-    expect(pointsPerRep(CONFIG, 'me', pullup)).toBe(3);
-    expect(pointsPerRep(CONFIG, 'other', dips)).toBe(2.5);
+    const day1 = jst('2026-12-26T12:00:00').getTime();
+    expect(pointsPerRep(CONFIG, 'me', pushup, day1)).toBe(1.6);
+    expect(pointsPerRep(CONFIG, 'me', dips, day1)).toBe(3);
+    expect(pointsPerRep(CONFIG, 'me', pullup, day1)).toBe(3);
+    expect(pointsPerRep(CONFIG, 'other', dips, day1)).toBe(2.5);
   });
   it('表示', () => {
     expect(formatRate(2.25)).toBe('2.25');
@@ -624,6 +625,31 @@ describe('ステータスの画面', () => {
     expect(earned('2026-12-28', ['2026-12-28', '2026-12-28'])).toBe(11);
     expect(earned('2026-12-29', ['2026-12-28', '2026-12-29'])).toBe(12);
     expect(earned('2026-12-29', ['2026-12-27', '2026-12-29'])).toBe(2);
+  });
+  it('懸垂は12/28から1回4pt。それより前に付いた点は変わらない', () => {
+    const stateAt = (now: string, ...posts: FreeRaidPost[]) =>
+      buildFreeRaidState({
+        dateKey: now.slice(0, 10),
+        now: jst(now),
+        userId: 'other',
+        config: CONFIG,
+        exercises: KEYS,
+        posts,
+        usersMap: { other: {} },
+      });
+    const before = post('other', 'c', 10, '2026-12-27T23:59:00');
+    expect(stateAt('2026-12-27T23:59:30', before).points).toBe(30);
+    expect(stateAt('2026-12-29T12:00:00', before).points).toBe(30);
+    // 12/28 は弱点なので 4 × 1.2
+    const noon = '2026-12-28T12:00:00';
+    expect(stateAt(noon, post('other', 'c', 10, noon)).points).toBe(48);
+    const next = '2026-12-29T12:00:00';
+    expect(stateAt(next, post('other', 'c', 10, next)).points).toBe(40);
+    // 前の日から開いたままの画面でも、日付が変わったら4ptで出る
+    const open = stateAt('2026-12-27T23:59:00');
+    const pullup = open.slots[2];
+    expect(attackPoints(open, pullup, 10)).toBe(30);
+    expect(attackPoints(open, pullup, 10, jst('2026-12-28T00:00:00').getTime())).toBe(40);
   });
   it('みんなのパワーは個人倍率。設定が無い人は1.0', () => {
     const s = build([]);
