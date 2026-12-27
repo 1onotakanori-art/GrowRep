@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -31,7 +31,7 @@ import {
   FREE_RAID_STAGE_REGEN,
   FREE_RAID_WEAK_BONUS,
   attackPoints,
-  chainBonusAt,
+  boostAt,
   formatPoints,
   formatRate,
   freeRaidChainAt,
@@ -39,7 +39,7 @@ import {
   isFreeRaidOpen,
   regenPerHourAt,
   freeRaidRegenAt,
-  roundPoints,
+  rateAt,
   type FreeRaidSlotId,
   type FreeRaidState,
 } from '../../lib/free-raid';
@@ -48,11 +48,12 @@ import {
   runPreviewAction,
   type PreviewAction,
 } from '../../lib/free-raid-preview';
-import { RAID_GACHA_COST, RAID_GACHA_OPEN_LABEL } from '../../lib/raid-items';
+import { RAID_GACHA_COST, cheatAt, itemClock } from '../../lib/raid-items';
 import BossStage, { type Hit } from './BossStage';
 import AttackPad from './AttackPad';
 import { formatSpan } from './ChainMeter';
 import RecastBar from './RecastBar';
+import { useRaidNow } from './useRaidNow';
 import base from '../../views/DailyMissionView.module.css';
 import styles from './FreeRaid.module.css';
 
@@ -74,25 +75,6 @@ function chainStart(at: number): string {
   return `${formatDailyDateLabel(jst.toISOString().slice(0, 10))}の${jst.getUTCHours()}:${String(jst.getUTCMinutes()).padStart(2, '0')}`;
 }
 
-/**
- * 画面を開いたままでも超回復と連鎖の残り時間が進むように、1分ごとに替わる現在時刻。
- * 下見は中の時計が実際とずれているので、読み込んだ時刻（asOf）からの経過で数える。
- */
-function useRaidNow(state: FreeRaidState): number {
-  const [now, setNow] = useState(state.asOf);
-  useEffect(() => {
-    const loadedAt = Date.now();
-    setNow(state.asOf);
-    if (state.cleared || state.waiting) return;
-    const id = window.setInterval(
-      () => setNow(state.asOf + (Date.now() - loadedAt)),
-      60000,
-    );
-    return () => window.clearInterval(id);
-  }, [state]);
-  return now;
-}
-
 /** 年末年始レイドの画面（デイリータブ）。種目を選んで、そのまま記録できる。 */
 export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
   const { user } = useAuth();
@@ -103,6 +85,9 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
   const regenBase = regenPerHourAt(state.regen, now);
   // 連鎖攻撃の発動中は、種目のボタンに力がわいている見た目を付ける
   const buff = !!freeRaidChainAt(state, now)?.on;
+  // チートデイの0ptの間。攻撃の前に分かるように、入力欄とボタンで知らせる
+  const restingAt = (at: number) =>
+    cheatAt(state.items, state.me.userId, itemClock(state.items, at))?.phase === 'rest';
   const [busy, setBusy] = useState(false);
   const [hit, setHit] = useState<Hit | null>(null);
   const [slotId, setSlotId] = useState<string | null>(() =>
@@ -139,10 +124,13 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
       const chain = freeRaidChainAt(state, at);
       const pts = attackPoints(state, selected, sumSetValues(values), at);
       const left = freeRaidHpAt(state, at) - pts - (chain?.extra || 0);
+      const resting = restingAt(at);
       toast(
         state.cleared
           ? `${formatPoints(pts)}pt を記録しました（ボスは討伐済み）`
-          : left <= 0
+          : resting
+            ? 'チートデイ中なので0pt。回数とコインは付きます'
+            : left <= 0
             ? `${formatPoints(pts)}pt のダメージで討伐完了！ おつかれさま 🎉`
             : `${chain?.mine ? '連鎖攻撃！ ' : ''}${selected.weak ? '弱点に' : ''}${formatPoints(pts)}pt のダメージ！（残り ${formatPoints(Math.ceil(left))}pt）`,
         left <= 0 ? 'success' : 'info',
@@ -150,7 +138,7 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
       await reloadDailyMission();
       // 体力が減るのと同時に揺らす。投稿した人がボスを見られる位置まで戻す
       if (!state.cleared) {
-        setHit({ id: Date.now(), points: pts, chain: chain?.mine });
+        setHit(resting ? null : { id: Date.now(), points: pts, chain: chain?.mine });
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
       return true;
@@ -186,7 +174,7 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
           role="radiogroup" aria-label="種目">
           {state.slots.map((s) => {
             const on = selected?.slot.id === s.slot.id;
-            const rate = formatRate(roundPoints(s.rate * chainBonusAt(state, now)));
+            const rate = formatRate(rateAt(state, s, now));
             return (
               <button
                 key={s.slot.id}
@@ -222,6 +210,7 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
               key={selected.slot.id}
               pointsOf={(reps) => attackPoints(state, selected, reps, now)}
               busy={busy}
+              resting={restingAt(now)}
               onAttack={handleSubmit}
             />
           )
@@ -261,7 +250,9 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
                   {s.exerciseKey
                     ? `種目 ×${formatRate(s.slot.multiplier)} ・ あなた ×${s.personal.toFixed(1)}` +
                       (s.weak ? ` ・ 弱点 ×${FREE_RAID_WEAK_BONUS}` : '') +
-                      (s.boost > 1 ? ` ・ アイテム ×${formatRate(s.boost)}` : '') +
+                      (boostAt(state, s.slot.id, now) !== 1
+                        ? ` ・ アイテム ×${formatRate(boostAt(state, s.slot.id, now))}`
+                        : '') +
                       (s.recast < 1 ? ` ・ リキャスト ×${formatRate(s.recast)}` : '') +
                       (state.counter && !state.counter.blocked ? ` ・ 反撃 ×${FREE_RAID_COUNTER_RATE}` : '') +
                       (!state.chainOn && state.today.rally ? ` ・ 総攻撃 ×${FREE_RAID_RALLY_BONUS}` : '')
@@ -322,7 +313,7 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
           コイン: その日最初にログインすると{FREE_RAID_COIN_LOGIN}枚、1回でも記録すると
           {FREE_RAID_COIN_DAY}枚、1日に{FREE_RAID_COIN_KINDS_GOAL}種目以上やるともう
           {FREE_RAID_COIN_KINDS}枚もらえます。
-          {RAID_GACHA_OPEN_LABEL}から、「交換」のガチャを{RAID_GACHA_COST}枚で1回引けます。
+          「交換」のガチャを{RAID_GACHA_COST}枚で1回引けます（ガチャはいま準備中）。
         </p>
       </details>
     </div>

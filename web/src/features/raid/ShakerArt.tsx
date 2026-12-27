@@ -4,21 +4,26 @@ import { gachaPictures } from './gacha-pictures';
 export default function ShakerArt({
   className,
   gold = false,
+  open = false,
 }: {
   className?: string;
   gold?: boolean;
+  /** ふたが開いたところ */
+  open?: boolean;
 }) {
-  const picture = gachaPictures[gold ? 'gacha_shaker_gold' : 'gacha_shaker'];
+  const picture = gachaPictures[`gacha_shaker${gold ? '_gold' : ''}${open ? '_open' : ''}`];
   if (picture) return <img src={picture} className={className} alt="" />;
   const [lid, lidDark, body, drink, mark] = gold
     ? ['#fcc419', '#e08e0b', '#fff3bf', '#f5a623', '#b35c00']
     : ['#f76707', '#d9480f', '#e7e5f5', '#c99a6b', '#6c5ce7'];
   return (
-    <svg viewBox="0 0 100 130" className={className} aria-hidden="true">
-      {/* ふた */}
-      <rect x="40" y="4" width="22" height="13" rx="4" fill={lidDark} />
-      <path d="M24 17h52a5 5 0 0 1 5 5v13H19V22a5 5 0 0 1 5-5z" fill={lid} />
-      <path d="M19 28h62v7H19z" fill={lidDark} />
+    <svg viewBox="0 0 100 130" className={className} aria-hidden="true" overflow="visible">
+      {/* ふた。開いたときは、上に飛ぶ */}
+      <g transform={open ? 'translate(16 -34) rotate(24 50 20)' : undefined}>
+        <rect x="40" y="4" width="22" height="13" rx="4" fill={lidDark} />
+        <path d="M24 17h52a5 5 0 0 1 5 5v13H19V22a5 5 0 0 1 5-5z" fill={lid} />
+        <path d="M19 28h62v7H19z" fill={lidDark} />
+      </g>
       {/* 容器と中身 */}
       <path d="M22 35h56l-6 84a7 7 0 0 1-7 6H35a7 7 0 0 1-7-6z" fill={body} />
       <path d="M24.6 71c8-6 15 5 25 0s17-5 25.8 0L72 119a7 7 0 0 1-7 6H35a7 7 0 0 1-7-6z" fill={drink} />
