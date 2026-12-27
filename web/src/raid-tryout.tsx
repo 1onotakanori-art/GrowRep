@@ -181,7 +181,7 @@ function Tryout() {
   const raidItems = {
     pull: async () => {
       const mine = ITEMS[ME];
-      const refused = checkPull(mine, state.myItems.nextPull, state.coins.earned);
+      const refused = checkPull(mine, state.myItems.nextPull, state.coins.earned, Date.now());
       if (refused) throw new RaidItemRefused(refused);
       const prize = forced || drawPrize(ownedTitles(mine), Math.random);
       ITEMS[ME] = {
