@@ -18,12 +18,7 @@
   --glow: 255, 196, 40;
 }
 .toneSSR {
-  --glow: 255, 150, 220;
-}
-.toneSSR .aura,
-.toneSSR .rays {
-  filter: hue-rotate(0deg);
-  animation: rainbow 1.2s linear infinite;
+  --glow: 255, 214, 92;
 }
 
 .shaking {
@@ -77,6 +72,103 @@
   animation: bolt 0.55s steps(1);
 }
 
+/* コインを入れる */
+.coinIn {
+  position: absolute;
+  top: 0;
+  z-index: 1;
+  width: 58px;
+  animation: coin-in 0.45s ease-in both;
+}
+.coinPicture {
+  width: 230px;
+  height: 230px;
+  object-fit: contain;
+  animation: pop 0.25s ease-out;
+}
+/* ふたが開く */
+.burst {
+  position: absolute;
+  top: -40px;
+  width: 260px;
+  height: 200px;
+  background: conic-gradient(
+    from -50deg at 50% 100%,
+    transparent,
+    rgba(var(--glow), 0.9) 25deg,
+    #fff 50deg,
+    rgba(var(--glow), 0.9) 75deg,
+    transparent 100deg
+  );
+  -webkit-mask: radial-gradient(circle at 50% 100%, #000 10%, transparent 72%);
+  mask: radial-gradient(circle at 50% 100%, #000 10%, transparent 72%);
+  transform-origin: 50% 100%;
+  animation: burst 0.3s ease-out;
+}
+
+/* 木槌で餅にひび。--hit が当たる瞬間 */
+.mochi {
+  --hit: 0.42s;
+  position: relative;
+  width: 300px;
+  max-width: 100%;
+  animation: jolt 0.22s var(--hit) ease-out;
+}
+.mochiArt {
+  display: block;
+  width: 100%;
+}
+.crack {
+  fill: none;
+  stroke: #ffc933;
+  stroke-width: 5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 5px #ffd95e) drop-shadow(0 0 12px #ffb300);
+  stroke-dasharray: 400;
+  stroke-dashoffset: 400;
+  animation: crack 0.3s var(--hit) ease-out forwards;
+}
+.mallet {
+  position: absolute;
+  top: 4px;
+  left: 56%;
+  width: 62%;
+  transform-origin: 100% 60%;
+  transform: rotate(-4deg);
+  animation: swing var(--hit) cubic-bezier(0.6, -0.4, 0.9, 0.6) both;
+}
+.mallet > * {
+  display: block;
+  width: 100%;
+}
+/* 一瞬の静けさ: 暗くなり、ひびの光だけが残る */
+.overlay:has(.hush) {
+  background: #05030d;
+}
+.hush .mochiArt > :not(.crack) {
+  opacity: 0.12;
+}
+.hush .mallet {
+  visibility: hidden;
+}
+
+/* SSR の光の輪。虹は、ここと結果の縁だけに使う */
+.halo {
+  position: absolute;
+  width: 152px;
+  height: 152px;
+  border-radius: 50%;
+  background: conic-gradient(#ff8787, #ffd43b, #8ce99a, #74c0fc, #da9bff, #ff8787);
+  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 9px), #000 calc(100% - 8px));
+  mask: radial-gradient(closest-side, transparent calc(100% - 9px), #000 calc(100% - 8px));
+  animation: spin 3s linear infinite;
+}
+.cutin .halo {
+  width: min(400px, 96vw);
+  height: min(400px, 96vw);
+}
+
 /* SSR のボス */
 .cutin {
   position: relative;
@@ -104,11 +196,11 @@
   font-style: italic;
   font-weight: 900;
   line-height: 1;
-  background: linear-gradient(100deg, #ff8787, #ffd43b 30%, #8ce99a 52%, #74c0fc 74%, #da9bff);
+  background: linear-gradient(180deg, #fff6d1 20%, #ffcf3a 55%, #e88f00);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 2px 0 #fff) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.6));
+  filter: drop-shadow(0 2px 0 #8a4b00) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.6));
   animation: slam 0.35s 0.25s cubic-bezier(0.2, 1.3, 0.4, 1) both;
 }
 
@@ -195,13 +287,10 @@
 .toneR .orb {
   background: linear-gradient(140deg, #4d96ff, #2456d6);
 }
-.toneSR .orb {
+.toneSR .orb,
+.toneSSR .orb {
   background: linear-gradient(140deg, #ffe066, #f0a818);
   color: #3d2a00;
-}
-.toneSSR .orb {
-  background: linear-gradient(120deg, #ff8787, #ffd43b 30%, #8ce99a 52%, #74c0fc 74%, #da9bff);
-  color: #2b1a45;
 }
 .kind {
   display: flex;
@@ -258,8 +347,12 @@
   color: #3d2a00;
 }
 .badgeSSR {
-  background: linear-gradient(100deg, #ff9d9d, #ffd43b 32%, #8ce99a 55%, #8cc8ff 78%, #dcabff);
-  color: #2b1a45;
+  padding: 0 6px;
+  border: 2px solid transparent;
+  background:
+    linear-gradient(#2b1a45, #2b1a45) padding-box,
+    linear-gradient(120deg, #ff8787, #ffd43b, #8ce99a, #74c0fc, #da9bff) border-box;
+  color: #ffe58a;
 }
 
 @keyframes fade {
@@ -313,10 +406,50 @@
     transform: translateY(105vh) rotate(var(--turn));
   }
 }
-@keyframes rainbow {
+@keyframes spin {
   to {
-    filter: hue-rotate(360deg);
-    transform: rotate(60deg);
+    transform: rotate(360deg);
+  }
+}
+@keyframes coin-in {
+  from {
+    opacity: 0;
+    transform: translateY(-46px) rotate(-120deg);
+  }
+  40% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+    transform: translateY(66px) scale(0.8);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(84px) scale(0.6);
+  }
+}
+@keyframes burst {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+}
+@keyframes swing {
+  from {
+    transform: rotate(62deg);
+  }
+}
+@keyframes jolt {
+  30% {
+    transform: translateY(9px) scale(1.03, 0.97);
+  }
+  60% {
+    transform: translateY(-4px);
+  }
+}
+@keyframes crack {
+  to {
+    stroke-dashoffset: 0;
   }
 }
 @keyframes shake {
@@ -330,7 +463,7 @@
 @media (prefers-reduced-motion: reduce) {
   .overlay,
   .sheet,
-  .toneSSR .rays {
+  .halo {
     animation: none;
   }
   .confetti {

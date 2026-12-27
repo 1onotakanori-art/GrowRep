@@ -1,7 +1,6 @@
 // 年末年始レイドのガチャとアイテムの Firestore 読み書き。判定は raid-items.ts の純粋関数で行う。
 import { doc, getDoc, runTransaction, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from './firebase';
-import { getDailyDateKeyJST } from './daily-mission';
 import { FREE_RAID_SLOTS, type FreeRaidSlotId } from './free-raid';
 import {
   RAID_ITEMS_DOC,
@@ -78,7 +77,7 @@ export async function spendRaidItem(
   await runTransaction(db, async (tx) => {
     const snap = await tx.get(itemsRef());
     const data = sanitizeRaidItems(snap.exists() ? snap.data() : null, SLOT_IDS);
-    const refused = checkUse(data, userId, n, item, slot, getDailyDateKeyJST(new Date()));
+    const refused = checkUse(data, userId, n, item, slot, Date.now());
     if (refused) throw new RaidItemRefused(refused);
     tx.set(
       itemsRef(),

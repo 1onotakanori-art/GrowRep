@@ -12,22 +12,43 @@
 // 同時に引いたときも、1回ぶんしか記録されない（書き込みは raid-items-engine.ts）。
 //
 // アイテムの効き目は、使った時刻より後の攻撃だけに付く。それまでの点は動かない。
+// 効いている時間は effectSpan に1か所でまとめ、点の計算も画面の表示もここから出す。
 // =====================================================================
-import { getDailyDateKeyJST } from './daily-mission';
-import type { FreeRaidSlotId } from './free-raid';
+import { getDailyBoundariesJST, getDailyDateKeyJST } from './daily-mission';
+import { FREE_RAID_END_DATE_KEY, type FreeRaidSlotId } from './free-raid';
+
+const HOUR_MS = 60 * 60 * 1000;
 
 /** 設定の置き場所（settings_free/）。個人倍率などの free_raid とは分ける */
 export const RAID_ITEMS_DOC = 'free_raid_items';
 /** ガチャ1回のコイン */
 export const RAID_GACHA_COST = 2;
-/** ガチャを引けるようになる時刻（JST）と、その表示 */
-export const RAID_GACHA_OPEN_AT = new Date('2026-12-28T07:00:00+09:00').getTime();
-export const RAID_GACHA_OPEN_LABEL = '12/28 朝7:00';
-/** プロテインと差し入れの倍率。使った時から、その日の24:00まで */
+/** ガチャを引けるようになる時刻。景品を入れ替えている間は、だれも引けない */
+export const RAID_GACHA_OPEN_AT = Infinity;
+/** 倍率と、効く長さ */
 export const RAID_PROTEIN_BONUS = 1.1;
 export const RAID_SNACK_BONUS = 1.1;
+export const RAID_WATER_BONUS = 1.05;
+export const RAID_WATER_HOURS = 3;
+export const RAID_CREATINE_BONUS = 1.05;
+export const RAID_CREATINE_DAYS = 3;
+export const RAID_SLEEP_BONUS = 1.2;
+/** 早寝を使える時刻（この時から24:00まで） */
+export const RAID_SLEEP_HOUR = 20;
+/** チートデイ: 休む時間（0pt）と、そのあと強くなる時間 */
+export const RAID_CHEAT_REST_HOURS = 8;
+export const RAID_CHEAT_BOOST_HOURS = 3;
+export const RAID_CHEAT_BONUS = 2;
 
-export type RaidItemId = 'protein' | 'massage' | 'snack';
+/** massage は「ストレッチ」の id。前の名前（マッサージ）で引いた記録を、そのまま使えるようにする */
+export type RaidItemId =
+  | 'protein'
+  | 'water'
+  | 'massage'
+  | 'sleep'
+  | 'creatine'
+  | 'snack'
+  | 'cheatday';
 
 /** 景品のランク。後ろほど出にくく、引いたときの演出が豪華になる */
 export type RaidRank = 'N' | 'R' | 'SR' | 'SSR';
@@ -54,16 +75,43 @@ export const RAID_ITEMS: RaidItem[] = [
     effect: `自分の1種目が、使った日の間 ${RAID_PROTEIN_BONUS}倍`,
     needsSlot: true,
     rank: 'N',
-    chance: 45,
+    chance: 28,
+  },
+  {
+    id: 'water',
+    label: '水分補給',
+    icon: 'fa-glass-water',
+    effect: `自分の全種目が、使ってから${RAID_WATER_HOURS}時間 ${RAID_WATER_BONUS}倍`,
+    needsSlot: false,
+    rank: 'N',
+    chance: 20,
   },
   {
     id: 'massage',
-    label: 'マッサージ',
-    icon: 'fa-hands',
+    label: 'ストレッチ',
+    icon: 'fa-child-reaching',
     effect: '自分の1種目のリキャストを、すぐ元どおりに',
     needsSlot: true,
     rank: 'R',
-    chance: 20,
+    chance: 13,
+  },
+  {
+    id: 'sleep',
+    label: '早寝',
+    icon: 'fa-moon',
+    effect: `夜${RAID_SLEEP_HOUR}:00〜24:00に使うと、次の日の最初の攻撃が ${RAID_SLEEP_BONUS}倍`,
+    needsSlot: false,
+    rank: 'R',
+    chance: 10,
+  },
+  {
+    id: 'creatine',
+    label: 'クレアチン',
+    icon: 'fa-jar',
+    effect: `自分の全種目が、使った日から${RAID_CREATINE_DAYS}日間 ${RAID_CREATINE_BONUS}倍`,
+    needsSlot: false,
+    rank: 'SR',
+    chance: 6,
   },
   {
     id: 'snack',
@@ -72,12 +120,21 @@ export const RAID_ITEMS: RaidItem[] = [
     effect: `全員のダメージが、使った日の間 ${RAID_SNACK_BONUS}倍`,
     needsSlot: false,
     rank: 'SR',
-    chance: 10,
+    chance: 6,
+  },
+  {
+    id: 'cheatday',
+    label: 'チートデイ',
+    icon: 'fa-burger',
+    effect: `使うと${RAID_CHEAT_REST_HOURS}時間は0pt。そのあと${RAID_CHEAT_BOOST_HOURS}時間、自分のダメージが${RAID_CHEAT_BONUS}倍`,
+    needsSlot: false,
+    rank: 'SSR',
+    chance: 3,
   },
 ];
 /** 称号と金の称号が出る確率（%）。それぞれ、まだ持っていないものから出る */
-export const RAID_TITLE_CHANCE = 17;
-export const RAID_GOLD_TITLE_CHANCE = 8;
+export const RAID_TITLE_CHANCE = 12;
+export const RAID_GOLD_TITLE_CHANCE = 2;
 
 export const RAID_TITLES: Record<string, string> = {
   hatsumode: '初詣はジム派',
@@ -224,11 +281,13 @@ export function drawPrize(owned: string[], random: () => number): RaidPrize {
 }
 
 export const RAID_ITEM_ERRORS = {
-  early: `ガチャは${RAID_GACHA_OPEN_LABEL}に解禁です`,
+  early: 'ガチャはいま準備中です',
   stale: 'ほかの画面で先に操作されていました。最新の状態を読み直しました',
   coins: 'コインが足りません',
   none: 'そのアイテムを持っていません',
   active: 'もう効いています',
+  night: `早寝は、夜${RAID_SLEEP_HOUR}:00〜24:00に使えます`,
+  late: 'レイドの終わりに間に合わないので、もう使えません',
 } as const;
 export type RaidItemError = keyof typeof RAID_ITEM_ERRORS;
 
@@ -244,6 +303,42 @@ export function checkPull(
   return earned - mine.pulled * RAID_GACHA_COST < RAID_GACHA_COST ? 'coins' : null;
 }
 
+/** 使ったアイテムが効く時間（from 以上 until 未満）。 */
+export function effectSpan(u: { item: RaidItemId; at: number }): { from: number; until: number } {
+  const dayEnd = getDailyBoundariesJST(getDailyDateKeyJST(new Date(u.at))).end.getTime();
+  const until: Record<RaidItemId, number> = {
+    protein: dayEnd,
+    snack: dayEnd,
+    water: u.at + RAID_WATER_HOURS * HOUR_MS,
+    creatine: dayEnd + (RAID_CREATINE_DAYS - 1) * 24 * HOUR_MS,
+    sleep: dayEnd + 24 * HOUR_MS,
+    cheatday: u.at + (RAID_CHEAT_REST_HOURS + RAID_CHEAT_BOOST_HOURS) * HOUR_MS,
+    // その場でリキャストを戻すだけで、続く効き目は無い（massagedBetween）
+    massage: u.at,
+  };
+  // 早寝は、次の日になってから効く
+  return { from: u.item === 'sleep' ? dayEnd : u.at, until: until[u.item] };
+}
+
+const isOn = (u: RaidUse, at: number) => {
+  const { from, until } = effectSpan(u);
+  return from <= at && at < until;
+};
+/** at の時点で効いている、その人のアイテム（無ければ undefined）。 */
+const activeUse = (data: RaidItemsData, uid: string, item: RaidItemId, at: number) =>
+  data[uid]?.uses.find((u) => u.item === item && isOn(u, at));
+
+/**
+ * 「いま」の時刻。使った時刻はサーバーの時計なので、端末の時計が少し遅れていても、
+ * 使ったばかりのアイテムが効いているものとして見せる。
+ */
+export function itemClock(data: RaidItemsData, now: number): number {
+  const ahead = Object.values(data)
+    .flatMap((m) => m.uses.map((u) => u.at))
+    .filter((at) => at > now && at - now < 10 * 60 * 1000);
+  return Math.max(now, ...ahead);
+}
+
 /** いま使ってよいか。同じ効き目は重ならないので、効いている間は断って無駄にしない。 */
 export function checkUse(
   data: RaidItemsData,
@@ -251,61 +346,105 @@ export function checkUse(
   n: number,
   item: RaidItemId,
   slot: FreeRaidSlotId | null,
-  dateKey: string,
+  at: number,
 ): RaidItemError | null {
   const mine = data[uid] || emptyRaidItems();
   if (mine.nextUse !== n) return 'stale';
   if (itemCount(mine, item) <= 0) return 'none';
-  if (item === 'protein' && slot && proteinOn(data, uid, slot, dateKey)) return 'active';
-  if (item === 'snack' && snackOn(data, dateKey)) return 'active';
-  return null;
+  const today = getDailyDateKeyJST(new Date(at));
+  const raidEnd = getDailyBoundariesJST(FREE_RAID_END_DATE_KEY).end.getTime();
+  switch (item) {
+    case 'protein':
+      return slot && proteinOn(data, uid, slot, at) ? 'active' : null;
+    case 'snack':
+      return snackOn(data, at) ? 'active' : null;
+    case 'sleep': {
+      if (today >= FREE_RAID_END_DATE_KEY) return 'late';
+      const { start, end } = getDailyBoundariesJST(today);
+      if (at < start.getTime() + RAID_SLEEP_HOUR * HOUR_MS) return 'night';
+      return activeUse(data, uid, 'sleep', end.getTime()) ? 'active' : null;
+    }
+    case 'cheatday':
+      // 2倍の時間が終わりまでに収まるときだけ使える
+      if (effectSpan({ item, at }).until > raidEnd) return 'late';
+      return cheatAt(data, uid, at) ? 'active' : null;
+    case 'massage':
+      return null;
+    default:
+      return activeUse(data, uid, item, at) ? 'active' : null;
+  }
 }
 
-const usedOn = (u: RaidUse, dateKey: string, until: number) =>
-  u.at <= until && getDailyDateKeyJST(new Date(u.at)) === dateKey;
-
-/** その日のうち、until より前にプロテインを使ったか。 */
+/** その種目のプロテインが効いているか。 */
 export function proteinOn(
   data: RaidItemsData,
   uid: string,
   slot: FreeRaidSlotId,
-  dateKey: string,
-  until = Infinity,
+  at: number,
 ): boolean {
-  return !!data[uid]?.uses.some(
-    (u) => u.item === 'protein' && u.slot === slot && usedOn(u, dateKey, until),
-  );
+  return !!data[uid]?.uses.some((u) => u.item === 'protein' && u.slot === slot && isOn(u, at));
 }
 
-/** その日のうち、until より前に差し入れを使った人（いなければ null）。 */
-export function snackOn(
-  data: RaidItemsData,
-  dateKey: string,
-  until = Infinity,
-): string | null {
+/** 差し入れが効いているとき、最初に使った人（いなければ null）。 */
+export function snackOn(data: RaidItemsData, at: number): string | null {
   const hits = Object.entries(data).flatMap(([uid, m]) =>
-    m.uses
-      .filter((u) => u.item === 'snack' && usedOn(u, dateKey, until))
-      .map((u) => ({ uid, at: u.at })),
+    m.uses.filter((u) => u.item === 'snack' && isOn(u, at)).map((u) => ({ uid, at: u.at })),
   );
   return hits.sort((a, b) => a.at - b.at)[0]?.uid || null;
 }
 
-/** その攻撃に付く、アイテムの倍率。 */
+/** 早寝が効く日か。効くのはその日の最初の攻撃だけなので、最初かどうかは呼ぶ側が確かめる。 */
+export function sleepOn(data: RaidItemsData, uid: string, at: number): boolean {
+  return !!activeUse(data, uid, 'sleep', at);
+}
+
+export interface RaidCheat {
+  /** rest は0pt、boost は2倍の時間 */
+  phase: 'rest' | 'boost';
+  /** その時間が終わる時刻 */
+  until: number;
+}
+
+/** at の時点の、その人のチートデイ（効いていなければ null）。 */
+export function cheatAt(data: RaidItemsData, uid: string, at: number): RaidCheat | null {
+  const u = activeUse(data, uid, 'cheatday', at);
+  if (!u) return null;
+  const restEnd = u.at + RAID_CHEAT_REST_HOURS * HOUR_MS;
+  return at < restEnd
+    ? { phase: 'rest', until: restEnd }
+    : { phase: 'boost', until: effectSpan(u).until };
+}
+
+/** その攻撃に付く、アイテムの倍率。早寝だけは、最初の攻撃かどうかで決まるので入れない。 */
 export function itemBonus(
   data: RaidItemsData,
   uid: string,
   slot: FreeRaidSlotId,
-  dateKey: string,
-  until = Infinity,
+  at: number,
 ): number {
+  const cheat = cheatAt(data, uid, at);
+  if (cheat?.phase === 'rest') return 0;
   return (
-    (proteinOn(data, uid, slot, dateKey, until) ? RAID_PROTEIN_BONUS : 1) *
-    (snackOn(data, dateKey, until) ? RAID_SNACK_BONUS : 1)
+    (proteinOn(data, uid, slot, at) ? RAID_PROTEIN_BONUS : 1) *
+    (snackOn(data, at) ? RAID_SNACK_BONUS : 1) *
+    (activeUse(data, uid, 'water', at) ? RAID_WATER_BONUS : 1) *
+    (activeUse(data, uid, 'creatine', at) ? RAID_CREATINE_BONUS : 1) *
+    (cheat ? RAID_CHEAT_BONUS : 1)
   );
 }
 
-/** from より後、until までに、その種目へマッサージを使ったか。 */
+/** いま効いている自分のアイテムと、効き終わる時刻（プロテインは種目ごと、早寝は使った夜から）。 */
+export function activeItems(
+  data: RaidItemsData,
+  uid: string,
+  at: number,
+): { item: RaidItemId; slot: FreeRaidSlotId | null; from: number; until: number }[] {
+  return (data[uid]?.uses || [])
+    .map((u) => ({ item: u.item, slot: u.slot, at: u.at, ...effectSpan(u) }))
+    .filter((u) => u.at <= at && at < u.until);
+}
+
+/** from より後、until までに、その種目へストレッチを使ったか。 */
 export function massagedBetween(
   data: RaidItemsData,
   uid: string,

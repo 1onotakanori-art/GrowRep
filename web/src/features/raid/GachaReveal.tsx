@@ -11,6 +11,8 @@ import {
   type RaidRank,
 } from '../../lib/raid-items';
 import BossArt from './BossArt';
+import CoinArt from './CoinArt';
+import MalletScene from './MalletScene';
 import ShakerArt from './ShakerArt';
 import { gachaPictures } from './gacha-pictures';
 import styles from './GachaReveal.module.css';
@@ -25,6 +27,9 @@ export interface GachaShow {
   picture?: string;
 }
 
+/** 絵の名前が id と違う景品 */
+const PICTURE_NAME: Record<string, string> = { massage: 'stretch' };
+
 /** 引いた景品を、演出に出す形にする。 */
 export function showOf(prize: RaidPrize): GachaShow {
   const rank = prizeRank(prize);
@@ -36,7 +41,7 @@ export function showOf(prize: RaidPrize): GachaShow {
       name: item.label,
       effect: item.effect,
       icon: item.icon,
-      picture: gachaPictures[`gacha_item_${item.id}`],
+      picture: gachaPictures[`gacha_item_${PICTURE_NAME[item.id] || item.id}`],
     };
   }
   const id = titleIdOf(prize) || '';
@@ -52,30 +57,40 @@ export function showOf(prize: RaidPrize): GachaShow {
 }
 
 interface Step {
-  scene: 'shake' | 'dark' | 'boss';
+  /** coin: コインが入る / open: ふたが開く / mallet・hush: 餅にひび、そして一瞬の静けさ */
+  scene: 'coin' | 'shake' | 'open' | 'mallet' | 'hush' | 'boss';
   /** 光の色 */
   tone: RaidRank;
   ms: number;
 }
-const shake = (tone: RaidRank, ms: number): Step => ({ scene: 'shake', tone, ms });
+const step = (scene: Step['scene'], tone: RaidRank, ms: number): Step => ({ scene, tone, ms });
+const COIN = step('coin', 'N', 450);
 
 /** ランクごとの演出。低いランクの光から始まり、色が変わるほど上のランク。 */
 const STEPS: Record<RaidRank, Step[]> = {
-  N: [shake('N', 1200)],
-  R: [shake('N', 700), shake('R', 900)],
-  SR: [shake('N', 600), shake('R', 700), shake('SR', 1100)],
+  N: [COIN, step('shake', 'N', 800), step('open', 'N', 350)],
+  R: [COIN, step('shake', 'N', 600), step('shake', 'R', 750), step('open', 'R', 400)],
+  SR: [
+    COIN,
+    step('shake', 'N', 500),
+    step('shake', 'R', 600),
+    step('shake', 'SR', 900),
+    step('open', 'SR', 450),
+  ],
+  // SR までと同じに見せてから、木槌が落ちる
   SSR: [
-    shake('N', 550),
-    shake('R', 600),
-    shake('SR', 650),
-    shake('SSR', 500),
-    { scene: 'dark', tone: 'SSR', ms: 300 },
-    { scene: 'boss', tone: 'SSR', ms: 1300 },
+    COIN,
+    step('shake', 'N', 450),
+    step('shake', 'R', 500),
+    step('shake', 'SR', 650),
+    step('mallet', 'SR', 800),
+    step('hush', 'SR', 260),
+    step('boss', 'SSR', 1400),
   ],
 };
 
 const CONFETTI: Record<RaidRank, number> = { N: 0, R: 0, SR: 22, SSR: 40 };
-const CONFETTI_COLORS = ['#ffd43b', '#f59f00', '#fff3bf', '#ff8787', '#74c0fc', '#b197fc'];
+const CONFETTI_COLORS = ['#ffd43b', '#f59f00', '#fff3bf', '#e8443a', '#ffffff'];
 
 export function RankBadge({ rank }: { rank: RaidRank }) {
   return <span className={`${styles.badge} ${styles[`badge${rank}`]}`}>{rank}</span>;
@@ -91,8 +106,8 @@ function Confetti({ rank }: { rank: RaidRank }) {
           style={
             {
               left: `${(i * 37) % 100}%`,
-              // SR は金だけ、SSR は色とりどり
-              background: CONFETTI_COLORS[i % (rank === 'SSR' ? 6 : 3)],
+              // SR は金だけ、SSR は紅白も混ぜる
+              background: CONFETTI_COLORS[i % (rank === 'SSR' ? 5 : 3)],
               animationDelay: `${((i * 53) % 90) / 100}s`,
               animationDuration: `${1.9 + ((i * 29) % 12) / 10}s`,
               '--turn': `${180 + ((i * 71) % 540)}deg`,
@@ -136,13 +151,13 @@ export default function GachaReveal({
   const [at, setAt] = useState(() =>
     window.matchMedia('(prefers-reduced-motion: reduce)').matches ? steps.length : 0,
   );
-  const step = steps[at];
+  const now = steps[at];
 
   useEffect(() => {
-    if (!step) return;
-    const id = window.setTimeout(() => setAt(at + 1), step.ms);
+    if (!now) return;
+    const id = window.setTimeout(() => setAt(at + 1), now.ms);
     return () => window.clearTimeout(id);
-  }, [step, at]);
+  }, [now, at]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
@@ -153,18 +168,40 @@ export default function GachaReveal({
     };
   }, [onClose]);
 
-  const tone = step ? step.tone : rank;
+  const tone = now ? now.tone : rank;
   const level = RAID_RANKS.indexOf(tone);
   return createPortal(
     <div
       className={`${styles.overlay} ${styles[`tone${tone}`]}`}
       // 途中で押したら、すぐ中身を見せる。続けて押しても中身を見ずに閉じないよう、閉じるのはボタンだけ
-      onClick={() => step && setAt(steps.length)}
+      onClick={() => now && setAt(steps.length)}
     >
-      {step?.scene === 'shake' && (
+      {now?.scene === 'coin' && (
+        <div className={styles.shaking}>
+          {gachaPictures.gacha_coin_insert ? (
+            <img src={gachaPictures.gacha_coin_insert} className={styles.coinPicture} alt="" />
+          ) : (
+            <>
+              <CoinArt className={styles.coinIn} />
+              <ShakerArt className={styles.shaker} />
+            </>
+          )}
+        </div>
+      )}
+      {(now?.scene === 'mallet' || now?.scene === 'hush') && (
+        <MalletScene hush={now.scene === 'hush'} />
+      )}
+      {now?.scene === 'open' && (
+        <div className={styles.shaking}>
+          <span className={styles.aura} />
+          <span className={styles.burst} />
+          <ShakerArt className={styles.shaker} gold={level >= 2} open />
+        </div>
+      )}
+      {now?.scene === 'shake' && (
         <div className={styles.shaking} role="status" aria-label="シェイカーを振っています">
           {/* 色が変わるたびに、光と稲妻を出し直す */}
-          <span key={`flash${at}`} className={at > 0 ? styles.flash : undefined} />
+          <span key={`flash${at}`} className={at > 1 ? styles.flash : undefined} />
           <span className={styles.aura} />
           {level > 0 && <Bolts key={`bolt${at}`} count={level} />}
           <div className={styles.shakerBox} style={{ '--amp': 1 + level * 0.25 } as CSSProperties}>
@@ -173,15 +210,16 @@ export default function GachaReveal({
           <p>押すと飛ばせます</p>
         </div>
       )}
-      {step?.scene === 'boss' && (
+      {now?.scene === 'boss' && (
         <div className={styles.cutin}>
           <span className={styles.flash} />
           <span className={styles.rays} />
+          <span className={styles.halo} />
           <BossPicture />
           <strong className={styles.slam}>SSR</strong>
         </div>
       )}
-      {!step && (
+      {!now && (
         <>
           <Confetti rank={rank} />
           <div
@@ -192,6 +230,7 @@ export default function GachaReveal({
           >
             <div className={styles.stage}>
               {level > 0 && <span className={styles.rays} />}
+              {rank === 'SSR' && <span className={styles.halo} />}
               {show.picture ? (
                 <img src={show.picture} className={styles.picture} alt="" />
               ) : (

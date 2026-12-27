@@ -9,11 +9,14 @@ import styles from './FreeRaid.module.css';
 export default function AttackPad({
   pointsOf,
   busy,
+  resting,
   onAttack,
 }: {
   /** 合計の回数から、入るポイントを出す */
   pointsOf: (reps: number) => number;
   busy: boolean;
+  /** チートデイの0ptの間か */
+  resting: boolean;
   /** 投稿する回数（セット順）。true を返したら空に戻す */
   onAttack: (values: number[]) => Promise<boolean>;
 }) {
@@ -30,7 +33,11 @@ export default function AttackPad({
   return (
     <>
       <div className={styles.charge}>
-        <span>筋力を溜める</span>
+        {resting ? (
+          <span className={styles.restNote}>チートデイ中。いまは0ptです</span>
+        ) : (
+          <span>筋力を溜める</span>
+        )}
         <span>
           {formatDailyCount(reps)}回 ＝<strong>{points}pt</strong>
         </span>
@@ -46,7 +53,7 @@ export default function AttackPad({
           <i className="fa-solid fa-circle-notch spin" />
         ) : (
           <>
-            <i className="fa-solid fa-hand-fist" /> {error ? '攻撃' : `${points}pt で攻撃！`}
+            <i className="fa-solid fa-hand-fist" /> {error ? '攻撃' : resting ? '0pt のまま記録する' : `${points}pt で攻撃！`}
           </>
         )}
       </button>
