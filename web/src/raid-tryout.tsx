@@ -6,6 +6,7 @@
 // ?day=5 で、仲間と何日か戦った途中から始める（数字は架空。ステータスのタブの見本用）。
 // ?m=腕立て,ディップス,懸垂,膝コロ,スクワット で自分の個人倍率を渡せる。
 import { StrictMode, useCallback, useState } from 'react';
+import GachaReveal, { showOf, type GachaShow } from './features/raid/GachaReveal';
 import { createRoot } from 'react-dom/client';
 import './styles/global.css';
 import { ThemeProvider } from './context/ThemeContext';
@@ -249,6 +250,55 @@ function Tryout() {
   );
 }
 
+// 新しい景品の案（まだ決まっていない。演出を見るためだけ）
+const MALLET: GachaShow = {
+  rank: 'SSR',
+  kind: 'アイテム（案）',
+  name: '鏡開きの木槌',
+  effect: 'ボスに150ptの一撃',
+  icon: 'fa-hammer',
+};
+const SHOWS: [string, GachaShow][] = [
+  ['N', showOf('protein')],
+  ['R', showOf('massage')],
+  ['SR', showOf('snack')],
+  ['SSR 称号', showOf('title:hinode')],
+  ['SSR 木槌', MALLET],
+];
+
+/** ?gacha=1 で、ランクごとの演出を1つずつ見る */
+function GachaTryout() {
+  const [show, setShow] = useState<GachaShow | null>(null);
+  const close = useCallback(() => setShow(null), []);
+  return (
+    <div style={{ padding: '24px 16px', display: 'grid', gap: 10 }}>
+      <h2 style={{ fontSize: 20 }}>ガチャの演出の見本</h2>
+      <p style={{ fontSize: 13, color: 'var(--text-2)' }}>
+        押すと、そのランクの演出が出ます。飾りの絵は仮です。コインは減りません。
+      </p>
+      {SHOWS.map(([label, s]) => (
+        <button
+          key={label}
+          type="button"
+          onClick={() => setShow(s)}
+          style={{
+            minHeight: 52,
+            borderRadius: 14,
+            border: '1.5px solid var(--border-strong)',
+            background: 'var(--surface)',
+            color: 'var(--text)',
+            fontSize: 15,
+            fontWeight: 800,
+          }}
+        >
+          {label}
+        </button>
+      ))}
+      {show && <GachaReveal show={show} left={3} onClose={close} />}
+    </div>
+  );
+}
+
 /** スマホの大きさの枠。中はこのページ自身 */
 function Frames({ sizes }: { sizes: string }) {
   const url = new URL(window.location.href);
@@ -288,6 +338,10 @@ createRoot(document.getElementById('root')!).render(
       <ToastProvider>
         {frame ? (
           <Frames sizes={frame} />
+        ) : query.get('gacha') ? (
+          <div className="app-shell">
+            <GachaTryout />
+          </div>
         ) : query.get('daily') ? (
           <div className="app-shell" style={{ padding: 16 }}>
             <DailyInputTryout />
