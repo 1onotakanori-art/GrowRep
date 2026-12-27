@@ -47,7 +47,8 @@ const HOUR_MS = 60 * 60 * 1000;
 const jstDay = (at: number) => getDailyDateKeyJST(new Date(at));
 
 /** 終わる時刻。日の変わり目は「24:00」、今日でなければ日付も付ける（12/30の24:00）。 */
-function untilLabel(until: number, now: number): string {
+function untilLabel(at: number, now: number): string {
+  const until = Math.floor(at / 60000) * 60000;
   // 24:00 ちょうどは、その前の日の終わりとして出す
   const day = jstDay(until - 1);
   const jst = new Date(until + 9 * HOUR_MS);
