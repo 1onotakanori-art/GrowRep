@@ -12,6 +12,7 @@ import {
 import { formatDailyDateLabel } from '../../lib/daily-mission';
 import BossArt, { hasDefeatedPicture, hasPose, type BossPose } from './BossArt';
 import ChainMeter from './ChainMeter';
+import CoinDrop, { COIN_DROP_MS, freshCoins } from './CoinDrop';
 import styles from './FreeRaid.module.css';
 
 /** 投稿した直後の一撃。id が変わるたびに演出をやり直す。 */
@@ -27,6 +28,8 @@ const RECOVERY_MS = 2600;
 /** 反撃の演出の長さと、自分の一撃の演出が終わるまでの間 */
 const COUNTER_MS = 2000;
 const COUNTER_DELAY_MS = 1500;
+/** 演出の順番: 一撃 → コイン → 反撃。コインは一撃の数字が消えるころに飛び出す */
+const COIN_DELAY_MS = 1100;
 /** 反撃の演出を最後に見た反撃の時刻。だれの攻撃で起きても、1台で1回だけ見せる */
 const COUNTER_SEEN_KEY = 'growrep_raid_counter_seen';
 
@@ -64,14 +67,18 @@ export default function BossStage({
   }, [healing, now]);
   const { counter } = state;
   const counterAt = counter?.at ?? null;
+  const coming = freshCoins(state).length > 0;
   const [striking, setStriking] = useState(false);
   useEffect(() => {
     if (counterAt === null || localStorage.getItem(COUNTER_SEEN_KEY) === String(counterAt)) return;
+    // 同じ攻撃でコインももらったら、コインの演出が終わるのを待つ
+    const wait = coming ? COIN_DELAY_MS + COIN_DROP_MS : COUNTER_DELAY_MS;
     const start = window.setTimeout(() => {
       localStorage.setItem(COUNTER_SEEN_KEY, String(counterAt));
       setStriking(true);
-    }, COUNTER_DELAY_MS);
+    }, wait);
     return () => window.clearTimeout(start);
+    // coming は反撃が起きた時点のものだけを使う（コインを見せ終えて変わっても、待ち直さない）
   }, [counterAt]);
   useEffect(() => {
     if (!striking) return;
@@ -139,6 +146,7 @@ export default function BossStage({
             </small>
           </span>
         )}
+        <CoinDrop state={state} delay={COIN_DELAY_MS} />
         {chain && <ChainMeter chain={chain} now={now} minutes={state.chainMinutes} />}
         {chain?.on && (
           <span className={styles.chainBadge}>
