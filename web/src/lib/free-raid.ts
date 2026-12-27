@@ -91,8 +91,15 @@ export const FREE_RAID_RECAST_FROM = '2026-12-26T09:30:00+09:00';
 export const FREE_RAID_COIN_LOGIN = 1;
 export const FREE_RAID_COIN_DAY = 1;
 export const FREE_RAID_COIN_KINDS = 1;
+/** ガチャの解禁記念。この日のログインボーナスだけ、上乗せで配る */
+export const FREE_RAID_COIN_GIFT = { dateKey: '2026-12-28', coins: 10 };
 /** もう1枚もらえる、1日の種目数。画面の文もこの数に合わせて変わる */
 export const FREE_RAID_COIN_KINDS_GOAL = 3;
+
+/** その日のログインボーナスの枚数（記念のぶんも含む）。 */
+export const loginCoins = (dateKey: string): number =>
+  FREE_RAID_COIN_LOGIN +
+  (dateKey === FREE_RAID_COIN_GIFT.dateKey ? FREE_RAID_COIN_GIFT.coins : 0);
 
 /** 設定の置き場所（settings_free/）。analytics/set-free-raid.js と同じ名前にする */
 export const FREE_RAID_CONFIG_DOC = 'free_raid';
@@ -968,7 +975,7 @@ export function buildFreeRaidState({
     (kinds) => kinds.size >= FREE_RAID_COIN_KINDS_GOAL,
   ).length;
   const earned =
-    loginDays.length * FREE_RAID_COIN_LOGIN +
+    loginDays.reduce((sum, k) => sum + loginCoins(k), 0) +
     members[userId].dayKeys.size * FREE_RAID_COIN_DAY +
     kindsDays * FREE_RAID_COIN_KINDS;
   const myItems = items[userId] || emptyRaidItems();

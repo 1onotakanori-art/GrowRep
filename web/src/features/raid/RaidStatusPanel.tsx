@@ -4,8 +4,8 @@ import {
   FREE_RAID_COIN_DAY,
   FREE_RAID_COIN_KINDS,
   FREE_RAID_COIN_KINDS_GOAL,
-  FREE_RAID_COIN_LOGIN,
   FREE_RAID_SLOTS,
+  loginCoins,
   type FreeRaidState,
 } from '../../lib/free-raid';
 import { ViewHeader } from '../../components/ui';
@@ -94,7 +94,7 @@ function CoinCard({ state }: { state: FreeRaidState }) {
   const { coins } = state;
   const left = FREE_RAID_COIN_KINDS_GOAL - coins.todayKinds;
   const rows = [
-    { label: '今日のログイン', coin: FREE_RAID_COIN_LOGIN, done: coins.loginDone },
+    { label: '今日のログイン', coin: loginCoins(state.dateKey), done: coins.loginDone },
     { label: '今日の記録', coin: FREE_RAID_COIN_DAY, done: coins.todayDone },
     {
       label: `1日${FREE_RAID_COIN_KINDS_GOAL}種目以上${left > 0 ? `（あと${left}種目）` : ''}`,

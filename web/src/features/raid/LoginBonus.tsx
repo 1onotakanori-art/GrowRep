@@ -3,10 +3,11 @@ import { createPortal } from 'react-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import {
-  FREE_RAID_COIN_LOGIN,
+  FREE_RAID_COIN_GIFT,
   FREE_RAID_LABEL,
   freeRaidDateKeys,
   isFreeRaidOpen,
+  loginCoins,
 } from '../../lib/free-raid';
 import { formatDailyDateLabel, getDailyDateKeyJST } from '../../lib/daily-mission';
 import CoinArt, { SpinningCoin } from './CoinArt';
@@ -83,7 +84,10 @@ export default function LoginBonus({ hold }: { hold: boolean }) {
           <span className={styles.rays} />
           <SpinningCoin className={styles.coin} />
         </div>
-        <p className={styles.gain}>コイン +{FREE_RAID_COIN_LOGIN}枚</p>
+        {wonDay === FREE_RAID_COIN_GIFT.dateKey && (
+          <p className={styles.gift}>ガチャ解禁記念 +{FREE_RAID_COIN_GIFT.coins}枚</p>
+        )}
+        <p className={styles.gain}>コイン +{loginCoins(wonDay)}枚</p>
         <p className={styles.total}>
           いま <strong>{state.coins.total}</strong>枚
         </p>
