@@ -3,50 +3,38 @@ import {
   BOSS_FORM_LABEL,
   FREE_RAID_BOSS_NAME,
   FREE_RAID_LABEL,
-  FREE_RAID_RALLY_BONUS,
-  FREE_RAID_RALLY_MEMBERS,
-  FREE_RAID_WEAK_BONUS,
   bossForm,
   formatPoints,
+  freeRaidChainAt,
   freeRaidHpAt,
-  regenPerHourAt,
   type FreeRaidState,
 } from '../../lib/free-raid';
 import { formatDailyDateLabel } from '../../lib/daily-mission';
 import BossArt, { hasDefeatedPicture, hasPose, type BossPose } from './BossArt';
+import ChainMeter from './ChainMeter';
 import styles from './FreeRaid.module.css';
 
 /** 投稿した直後の一撃。id が変わるたびに演出をやり直す。 */
 export interface Hit {
   id: number;
   points: number;
+  /** 連鎖攻撃になったか */
+  chain?: boolean;
 }
 
 const DAMAGE_MS = 900;
 const RECOVERY_MS = 2600;
 
-/** ボスの舞台: 名前、体力、絵、今日のルール。 */
+/** ボスの舞台: 名前、体力、絵。連鎖の判定と残り時間は絵の左下、発動中の印は右下に重ねる（縦の場所を取らない）。 */
 export default function BossStage({
   state,
+  now,
   hit,
 }: {
   state: FreeRaidState;
+  now: number;
   hit: Hit | null;
 }) {
-  // 開いたままでも超回復が進むように、1分ごとに描き直す。
-  // 下見は中の時計が実際とずれているので、読み込んだ時刻（asOf）からの経過で数える
-  const [now, setNow] = useState(state.asOf);
-  useEffect(() => {
-    const loadedAt = Date.now();
-    setNow(state.asOf);
-    if (state.cleared || state.waiting) return;
-    const id = window.setInterval(
-      () => setNow(state.asOf + (Date.now() - loadedAt)),
-      60000,
-    );
-    return () => window.clearInterval(id);
-  }, [state]);
-
   const hp = freeRaidHpAt(state, now);
   const form = bossForm(hp, state.goal);
 
@@ -70,7 +58,7 @@ export default function BossStage({
     return () => window.clearTimeout(id);
   }, [healing, now]);
   const width = `${(hp / state.goal) * 100}%`;
-  const { today } = state;
+  const chain = freeRaidChainAt(state, now);
 
   return (
     <div>
@@ -89,15 +77,7 @@ export default function BossStage({
         <span className={styles.hpFill} style={{ width }} />
       </div>
       <div className={styles.hpText}>
-        <span>
-          {state.cleared
-            ? state.finisher
-              ? `とどめ: ${state.finisher}`
-              : ''
-            : hp < state.goal
-              ? `超回復中 +${regenPerHourAt(state.regen, now)}pt/時`
-              : '満タン'}
-        </span>
+        <span>{state.finisher && `とどめ: ${state.finisher}`}</span>
         <span>
           {formatPoints(Math.ceil(hp))} / {formatPoints(state.goal)}pt
         </span>
@@ -118,30 +98,16 @@ export default function BossStage({
         </div>
         {hit && (
           <span key={`d${hit.id}`} className={styles.damage}>
-            -{formatPoints(hit.points)}
+            {hit.chain && <small>連鎖攻撃</small>}-{formatPoints(hit.points)}
           </span>
         )}
-        {/* ボスの左右の空きに重ねる（縦の場所を取らない） */}
-        {!state.cleared && (
-          <>
-            <span className={`${styles.rule} ${styles.ruleOn} ${styles.ruleLeft}`}>
-              今日の弱点
-              <strong>
-                {today.weak.command} ×{FREE_RAID_WEAK_BONUS}
-              </strong>
-            </span>
-            <span
-              className={`${styles.rule} ${styles.ruleRight} ${today.rally ? styles.ruleOn : styles.ruleOff}`}
-            >
-              総攻撃 ×{FREE_RAID_RALLY_BONUS}
-              <strong>
-                {today.rally ? '発動中' : `あと${FREE_RAID_RALLY_MEMBERS - today.raiders}人`}
-              </strong>
-            </span>
-          </>
+        {chain && <ChainMeter chain={chain} now={now} minutes={state.chainMinutes} />}
+        {chain?.on && (
+          <span className={styles.chainBadge}>
+            <i className="fa-solid fa-bolt" /> 連鎖攻撃
+          </span>
         )}
       </div>
-
     </div>
   );
 }

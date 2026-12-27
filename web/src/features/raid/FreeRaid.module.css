@@ -32,8 +32,9 @@
   --raid-on: #dcd4ff;
   --raid-on-border: #6c5ce7;
   --raid-track: #d6cff0;
-  --raid-off: #fff;
   --raid-damage: #d9480f;
+  --raid-buff: #c7372f;
+  --raid-aura: rgba(232, 74, 47, 0.3);
   --accent: #6c5ce7;
   --accent-soft: #dcd4ff;
   --surface: #fff;
@@ -61,8 +62,9 @@
   --raid-on: #4a3d8f;
   --raid-on-border: #fac775;
   --raid-track: #3a3263;
-  --raid-off: #3a3263;
   --raid-damage: #fac775;
+  --raid-buff: #ff8f7a;
+  --raid-aura: rgba(255, 110, 80, 0.42);
   --accent: #fac775;
   --accent-soft: rgba(250, 199, 117, 0.2);
   --surface: #1d1838;
@@ -93,7 +95,26 @@
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 5px;
-  margin-top: 8px;
+  margin-top: 3px;
+}
+/* 弱点の印だけの行。コマンドと同じ5列にして、弱点の種目の真上に置く */
+.badges {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+  height: 17px;
+  margin-top: 4px;
+  text-align: center;
+}
+.badge {
+  display: inline-block;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  background: #fac775;
+  color: #412402;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 17px;
 }
 .command {
   position: relative;
@@ -111,6 +132,28 @@
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
+/* 連鎖攻撃の発動中: ボタンのふちが赤く脈打ち、下から力がわき上がる */
+.commandsBuff .command:not(:disabled) {
+  isolation: isolate;
+  animation: aura 1.8s ease-in-out infinite;
+}
+/* 選んでいる種目のふちは、ふだんの色のまま */
+.commandsBuff .command:not(:disabled):not(.commandOn) {
+  border-color: var(--raid-buff);
+}
+.commandsBuff .command:not(:disabled)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 8px;
+  background: linear-gradient(0deg, var(--raid-aura), transparent 75%);
+  background-size: 100% 200%;
+  animation: rise 1.8s ease-in-out infinite;
+}
+.commandsBuff .command:not(:disabled) .commandRate {
+  color: var(--raid-buff);
+}
 .command:disabled {
   opacity: 0.4;
   cursor: default;
@@ -124,13 +167,6 @@
   font-size: 10px;
   font-weight: 700;
   color: var(--raid-label);
-}
-.commandWeak .commandPart {
-  padding: 0 6px;
-  border-radius: var(--radius-pill);
-  background: #fac775;
-  color: #412402;
-  font-weight: 800;
 }
 .commandName {
   font-size: 11.5px;
@@ -323,6 +359,73 @@
   font-variant-numeric: tabular-nums;
   color: var(--raid-sub);
 }
+/* 連鎖攻撃の判定。丸が3つ灯ると発動する */
+.chain {
+  position: absolute;
+  bottom: 2px;
+  left: 0;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--raid-sub);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  /* 絵に少し重なっても読めるように、背景の色でふちどる */
+  text-shadow: 0 0 3px var(--raid-bg), 0 0 3px var(--raid-bg), 0 0 5px var(--raid-bg);
+}
+.chainRow {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  line-height: 18px;
+}
+/* 幅のせまい画面ではボスの腕に重なるので、丸だけで見せる */
+@media (max-width: 359px) {
+  .chainNeed {
+    display: none;
+  }
+}
+/* 右下の印と同じ高さにして、行をそろえる */
+.chainTime {
+  display: block;
+  line-height: 24px;
+}
+.chainOn {
+  color: var(--raid-buff);
+  font-weight: 900;
+}
+.chainDots {
+  display: flex;
+  gap: 3px;
+}
+.chainDots i {
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid var(--raid-label);
+  border-radius: 50%;
+}
+.chainDots .dotOn {
+  border-color: var(--raid-buff);
+  background: var(--raid-buff);
+}
+/* 自分が攻撃すれば灯って発動する、最後の1つ */
+.chainDots .dotNext {
+  border-color: var(--raid-buff);
+  animation: blink 1.2s ease-in-out infinite;
+}
+/* 発動中だけ、ボスの横に重ねる（縦の場所を取らない） */
+.chainBadge {
+  position: absolute;
+  right: 0;
+  bottom: 2px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  background: #c7372f;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 24px;
+  animation: pop 0.35s ease-out;
+}
 .bossWrap {
   position: relative;
 }
@@ -330,8 +433,9 @@
   display: block;
   width: 100%;
   /* 画面の高さから、ボス以外（ヘッダー・コマンド・溜める・攻撃・下のナビ）を引いた残り */
-  height: clamp(96px, calc(100vh - 494px - var(--pad-extra, 0px)), 270px);
-  height: clamp(96px, calc(100svh - 494px - var(--pad-extra, 0px)), 270px);
+  --safe: calc(env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px));
+  height: clamp(80px, calc(100vh - 510px - var(--safe) - var(--pad-extra, 0px)), 270px);
+  height: clamp(80px, calc(100svh - 510px - var(--safe) - var(--pad-extra, 0px)), 270px);
   object-fit: contain;
 }
 .bossIdle {
@@ -377,36 +481,10 @@
   pointer-events: none;
   animation: damage 1.4s ease-out;
 }
-.rule {
-  position: absolute;
-  bottom: 4px;
-  padding: 3px 8px;
-  border-radius: 8px;
-  font-size: 9.5px;
-  font-weight: 700;
-  line-height: 1.4;
-  text-align: center;
-}
-.rule strong {
+.damage small {
   display: block;
-  font-size: 11.5px;
-  font-weight: 900;
+  font-size: 17px;
 }
-.ruleLeft {
-  left: 0;
-}
-.ruleRight {
-  right: 0;
-}
-.ruleOn {
-  background: #fac775;
-  color: #412402;
-}
-.ruleOff {
-  background: var(--raid-off);
-  color: var(--raid-sub);
-}
-
 .log {
   display: grid;
   /* 名前・種目・回数・弱点の印・ポイント。列の幅を全部の行でそろえ、余りは印の列に置く */
@@ -450,6 +528,20 @@
   font-size: 10px;
   font-weight: 800;
 }
+.logMarks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.logChain {
+  white-space: nowrap;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 10px;
+  font-weight: 800;
+}
 .logPts {
   font-weight: 800;
   font-variant-numeric: tabular-nums;
@@ -457,6 +549,40 @@
   text-align: right;
 }
 
+@keyframes aura {
+  0%,
+  100% {
+    box-shadow: 0 0 3px 0 var(--raid-aura);
+  }
+  50% {
+    box-shadow: 0 0 9px 2px var(--raid-buff);
+  }
+}
+@keyframes rise {
+  0%,
+  100% {
+    opacity: 0.45;
+    background-position: 0 100%;
+  }
+  50% {
+    opacity: 1;
+    background-position: 0 40%;
+  }
+}
+@keyframes blink {
+  50% {
+    background: var(--raid-buff);
+  }
+}
+@keyframes pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  70% {
+    transform: scale(1.15);
+  }
+}
 @keyframes flex {
   50% {
     transform: scale(1.025, 0.975);
@@ -492,7 +618,14 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .bossIdle,
-  .bossHit {
+  .bossHit,
+  .chainBadge,
+  .chainDots .dotNext,
+  .commandsBuff .command:not(:disabled),
+  .commandsBuff .command:not(:disabled)::before {
     animation: none;
+  }
+  .commandsBuff .command:not(:disabled) {
+    box-shadow: 0 0 6px 1px var(--raid-aura);
   }
 }
