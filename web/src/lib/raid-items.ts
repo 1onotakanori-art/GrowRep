@@ -23,8 +23,9 @@ const HOUR_MS = 60 * 60 * 1000;
 export const RAID_ITEMS_DOC = 'free_raid_items';
 /** ガチャ1回のコイン */
 export const RAID_GACHA_COST = 2;
-/** ガチャを引けるようになる時刻。景品を入れ替えている間は、だれも引けない */
+/** ガチャを引けるようになる時刻と、その表示 */
 export const RAID_GACHA_OPEN_AT = 0; // お試しでは、いつでも引ける
+export const RAID_GACHA_OPEN_LABEL = '12/28 朝7:00';
 /** 倍率と、効く長さ */
 export const RAID_PROTEIN_BONUS = 1.1;
 export const RAID_SNACK_BONUS = 1.1;
@@ -273,7 +274,7 @@ export function drawPrize(owned: string[], random: () => number): RaidPrize {
 }
 
 export const RAID_ITEM_ERRORS = {
-  early: 'ガチャはいま準備中です',
+  early: `ガチャは${RAID_GACHA_OPEN_LABEL}に解禁します`,
   stale: 'ほかの画面で先に操作されていました。最新の状態を読み直しました',
   coins: 'コインが足りません',
   none: 'そのアイテムを持っていません',

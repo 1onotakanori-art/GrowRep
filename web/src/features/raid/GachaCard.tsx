@@ -6,6 +6,7 @@ import type { FreeRaidState } from '../../lib/free-raid';
 import {
   RAID_GACHA_COST,
   RAID_GACHA_OPEN_AT,
+  RAID_GACHA_OPEN_LABEL,
   RAID_GOLD_TITLE_CHANCE,
   RAID_ITEMS,
   RAID_RANKS,
@@ -103,9 +104,6 @@ export default function GachaCard({ state }: { state: FreeRaidState }) {
       <div className={styles.machine}>
         <ShakerArt className={styles.shaker} />
         <div className={styles.side}>
-          <p className={styles.lead}>
-            {open ? 'はずれなし。何が出るかお楽しみ。' : '景品を入れ替えています。もう少しお待ちください。'}
-          </p>
           <button
             type="button"
             className={styles.pull}
@@ -121,7 +119,7 @@ export default function GachaCard({ state }: { state: FreeRaidState }) {
                 '朝7:00から引けます'
               ) : (
                 <>
-                  <i className="fa-solid fa-lock" /> 準備中
+                  <i className="fa-solid fa-lock" /> {RAID_GACHA_OPEN_LABEL}に解禁
                 </>
               )
             ) : short > 0 ? (

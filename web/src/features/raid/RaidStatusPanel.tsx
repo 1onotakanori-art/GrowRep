@@ -5,8 +5,6 @@ import {
   FREE_RAID_COIN_KINDS,
   FREE_RAID_COIN_KINDS_GOAL,
   FREE_RAID_COIN_LOGIN,
-  FREE_RAID_RECAST_DROP,
-  FREE_RAID_RECAST_HOURS,
   FREE_RAID_SLOTS,
   type FreeRaidState,
 } from '../../lib/free-raid';
@@ -43,9 +41,6 @@ export default function RaidStatusPanel() {
 }
 
 function PowerCard({ state }: { state: FreeRaidState }) {
-  const flat = state.members.every((m) =>
-    FREE_RAID_SLOTS.every((s) => m.power[s.id] === 1 && m.recast[s.id] === 1 && m.boost[s.id] === 1),
-  );
   return (
     <div className={score.card}>
       <div className={score.cardHead}>
@@ -91,12 +86,6 @@ function PowerCard({ state }: { state: FreeRaidState }) {
           ))}
         </tbody>
       </table>
-      <p className={score.note}>
-        {flat && 'いまは全員、どの種目も1.0倍です。'}
-        {state.recastOn &&
-          `やった種目は倍率が下がり、${FREE_RAID_RECAST_HOURS}時間で${FREE_RAID_RECAST_DROP}ずつ戻ります。棒は戻り具合です。`}
-        並ぶのは今日ログインした人と、期間中に記録した人です。
-      </p>
     </div>
   );
 }

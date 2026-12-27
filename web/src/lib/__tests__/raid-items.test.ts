@@ -117,10 +117,11 @@ describe('コインと番号', () => {
     expect(checkPull(one, 2, RAID_GACHA_COST * 2 - 1, OPEN)).toBe('coins');
     expect(checkPull(one, 2, RAID_GACHA_COST * 2, OPEN)).toBe(null);
   });
-  it('準備中の間は、いつになっても引けない', () => {
+  it('解禁の時刻（12/28 朝7:00）より前は引けない', () => {
     const none = emptyRaidItems();
-    expect(checkPull(none, 1, 99, jst('2026-12-28T07:00:00').getTime())).toBe('early');
-    expect(checkPull(none, 1, 99, jst('2027-01-03T23:59:59').getTime())).toBe('early');
+    expect(OPEN).toBe(jst('2026-12-28T07:00:00').getTime());
+    expect(checkPull(none, 1, 99, OPEN - 1)).toBe('early');
+    expect(checkPull(none, 1, 99, OPEN)).toBe(null);
   });
   it('残りの枚数は、もらった枚数から引いた回数ぶんを引く。中身の読めない記録も1回と数える', () => {
     const three = ['squat', 'pushup', 'dips'].map((s) => post('me', s, 10, `${D}T10:00:00`));
