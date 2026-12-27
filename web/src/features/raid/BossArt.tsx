@@ -5,32 +5,36 @@ import { FREE_RAID_BOSS_NAME, type FreeRaidBossForm } from '../../lib/free-raid'
 export type BossPose = 'stand' | 'damage' | 'recovery';
 
 // boss/ に置いた絵。1〜5 の立ち姿がそろっていれば、下の絵の代わりに使う
-const files = import.meta.glob<string>('./boss/boss_*.png', {
+const files = import.meta.glob<string>('./boss/boss_*.{png,webp}', {
   eager: true,
   query: '?url',
   import: 'default',
 });
+/** 絵の名前（拡張子なし）から URL を引く。png と webp が混ざっていてよい */
+const pictures: Record<string, string | undefined> = Object.fromEntries(
+  Object.entries(files).map(([path, url]) => [path.replace(/^.*\/|\.\w+$/g, ''), url]),
+);
 const PREFIX: Record<BossPose, string> = {
   stand: 'boss_',
   damage: 'boss_damage_',
   recovery: 'boss_recovery_',
 };
-const DEFEATED = './boss/boss_defeated.png';
-const hasPictures = [1, 2, 3, 4, 5].every((n) => files[`./boss/boss_${n}.png`]);
+const DEFEATED = 'boss_defeated';
+const hasPictures = [1, 2, 3, 4, 5].every((n) => pictures[`boss_${n}`]);
 
 /**
  * 攻撃・超回復の絵はボスが立ち姿より大きめに描かれているので、
  * 切り替わった瞬間に大きさが跳ねないよう縮めて出す（足元が基準）。
  */
 const POSE_SCALE: Record<Exclude<BossPose, 'stand'>, number[]> = {
-  damage: [0.8, 0.88, 0.88, 0.95, 0.9],
-  recovery: [0.8, 0.88, 0.92, 0.92, 0.88],
+  damage: [0.8, 0.82, 0.8, 0.85, 0.9],
+  recovery: [0.74, 0.89, 0.86, 0.82, 1],
 };
 
 function pictureOf(form: FreeRaidBossForm, pose: BossPose): string | undefined {
   // 倒した姿の絵が無ければ、最終形態を暗くして傾ける（BossStage 側の見た目）
-  if (form === 0) return files[DEFEATED] || files['./boss/boss_5.png'];
-  return files[`./boss/${PREFIX[pose]}${form}.png`];
+  if (form === 0) return pictures[DEFEATED] || pictures.boss_5;
+  return pictures[`${PREFIX[pose]}${form}`];
 }
 
 /** その姿の攻撃・超回復の絵があるか。無いときは立ち姿のまま動きだけ付ける。 */
@@ -39,7 +43,7 @@ export function hasPose(form: FreeRaidBossForm, pose: BossPose): boolean {
 }
 
 /** 倒した姿の専用の絵があるか。あれば暗くも傾けもせず、そのまま見せる。 */
-export const hasDefeatedPicture = hasPictures && !!files[DEFEATED];
+export const hasDefeatedPicture = hasPictures && !!pictures[DEFEATED];
 
 const DEFEATED_SCALE = 0.82;
 
@@ -111,7 +115,7 @@ export default function BossArt({
   // 攻撃した瞬間に絵が間に合うよう、今の姿の演出を先に読み込んでおく
   useEffect(() => {
     if (!hasPictures || form === 0) return;
-    if (form === 5 && hasDefeatedPicture) new Image().src = files[DEFEATED];
+    if (form === 5 && pictures[DEFEATED]) new Image().src = pictures[DEFEATED];
     for (const p of ['damage', 'recovery'] as const) {
       const src = pictureOf(form, p);
       if (src) new Image().src = src;

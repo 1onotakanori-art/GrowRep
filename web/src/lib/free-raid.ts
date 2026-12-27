@@ -4,11 +4,13 @@
 // 夏のレイド（raid-mode.ts）は「1日1種目・回数の単純合計」だったが、
 // こちらは期間中ずっと5種目から好きなものを選べる。1回あたりのポイントは
 //   種目倍率 × 個人倍率
-// で決まり、期間ぶんの全員の合計で1体のボスを削る。バトルのルールは4つ。
+// で決まり、期間ぶんの全員の合計で1体のボスを削る。バトルのルールは6つ。
 //   弱点   … 日替わりの1種目だけ、その日は 1.2 倍
 //   連鎖攻撃 … 決まった時間のうちに3人以上が攻撃したら、その攻撃のダメージが 1.1 倍
 //              （切り替える時刻までは前のルール「総攻撃」＝その日に3人以上なら全員 1.1 倍）
-//   超回復 … ボスの体力は時間とともに少しずつ戻る（最大体力まで。倒したら止まる）
+//   超回復 … ボスの体力は時間とともに少しずつ戻る（最大体力まで。倒したら止まる）。姿が進むほど速い
+//   反撃   … ボスの姿が変わるたびに1回だけ、その日の終わりまで全員のダメージが下がる。差し入れで防げる
+//   アイテム … コインのガチャで出る。使った時刻より後の攻撃だけに効く（raid-items.ts）
 //   リキャスト … 同じ種目をやるほど、その人のその種目の倍率が下がり、時間で戻る
 // 体力は保存しない。投稿の時刻と現在時刻から毎回計算するので、どの端末でも同じになる。
 //
@@ -22,6 +24,15 @@ import {
   getDailyDateKeyJST,
   isDailyActiveUser,
 } from './daily-mission';
+import {
+  RAID_GACHA_COST,
+  emptyRaidItems,
+  itemBonus,
+  massagedBetween,
+  snackOn,
+  type RaidItemsData,
+  type RaidMemberItems,
+} from './raid-items';
 import type { FreeExerciseMap } from './types';
 
 export const FREE_RAID_LABEL = '年末年始レイド';
@@ -50,6 +61,16 @@ export const FREE_RAID_RALLY_BONUS = 1.1;
 /** 超回復で1時間に戻る体力。free_raid.regen があれば、その時刻からそちらに替わる */
 export const FREE_RAID_REGEN_PER_HOUR = 5;
 const REGEN_MAX = 1000;
+/**
+ * ボスの姿（1〜5）ごとの、超回復の速さの倍率。1時間 5pt が基準なら 5→6→7→8→9pt。
+ * 早く削るほど少し強く戻る。上げすぎるとやる気が落ちるので、1段ずつにしておく。
+ * 全体を強め・弱めたいときは free_raid.regen の基準を変える（どの姿でも同じ割合で変わる）。
+ */
+export const FREE_RAID_STAGE_REGEN = [1, 1.2, 1.4, 1.6, 1.8];
+/** 反撃を受けている間の、全員のダメージの倍率 */
+export const FREE_RAID_COUNTER_RATE = 0.9;
+/** この時刻（JST）から、姿ごとの超回復と反撃。それより前の体力と点は変えない */
+export const FREE_RAID_STAGE_FROM = '2026-12-27T15:50:00+09:00';
 const HOUR_MS = 60 * 60 * 1000;
 /**
  * リキャスト。種目倍率を掛けた 100pt ぶん（スクワット100回、腕立て50回など）で 0.1 下がり、
@@ -153,6 +174,8 @@ export interface FreeRaidConfig {
   /** 連鎖攻撃に替わる時刻（ミリ秒）と、つながる時間（分） */
   chainFrom: number;
   chainMinutes: number;
+  /** 姿ごとの超回復と反撃が始まる時刻（ミリ秒） */
+  stageFrom: number;
 }
 
 export function defaultFreeRaidConfig(): FreeRaidConfig {
@@ -164,6 +187,7 @@ export function defaultFreeRaidConfig(): FreeRaidConfig {
     recastFrom: Date.parse(FREE_RAID_RECAST_FROM),
     chainFrom: Date.parse(FREE_RAID_CHAIN_FROM),
     chainMinutes: FREE_RAID_CHAIN_MINUTES,
+    stageFrom: Date.parse(FREE_RAID_STAGE_FROM),
   };
 }
 
@@ -228,7 +252,7 @@ export function isFreeRaidOpen(at: Date): boolean {
   return at >= freeRaidStartAt() && isFreeRaidDay(getDailyDateKeyJST(at));
 }
 
-/** その時刻の超回復の速さ（1時間あたり）。 */
+/** その時刻の超回復の基準の速さ（1時間あたり。姿ごとの倍率は掛けない）。 */
 export function regenPerHourAt(steps: FreeRaidRegenStep[], at: number): number {
   return steps.reduce(
     (rate, s) => (s.from <= at ? s.perHour : rate),
@@ -236,22 +260,20 @@ export function regenPerHourAt(steps: FreeRaidRegenStep[], at: number): number {
   );
 }
 
-/**
- * from から to までに戻る体力。途中で速さが替わるときは、替わる前と後を分けて足す
- * （後半だけ速くしても、それより前の体力の計算は変わらない）。
- */
-export function regenBetween(
-  steps: FreeRaidRegenStep[],
-  from: number,
-  to: number,
-): number {
-  if (to <= from) return 0;
-  const cuts = [from, ...steps.map((s) => s.from).filter((t) => t > from && t < to), to];
-  let sum = 0;
-  for (let i = 1; i < cuts.length; i++) {
-    sum += ((cuts[i] - cuts[i - 1]) / HOUR_MS) * regenPerHourAt(steps, cuts[i - 1]);
-  }
-  return sum;
+/** 姿が替わる体力の割合。これ以下になると 2・3・4・5 番目の姿になる */
+const FORM_EDGES = [0.8, 0.6, 0.4, 0.2];
+
+interface RegenRule {
+  steps: FreeRaidRegenStep[];
+  goal: number;
+  stageFrom: number;
+}
+
+/** 体力 hp から上に戻っていくときの速さ。ちょうど境目にいるときは、戻った先の姿の速さにする。 */
+function regenRate({ steps, goal, stageFrom }: RegenRule, at: number, hp: number): number {
+  const base = regenPerHourAt(steps, at);
+  if (at < stageFrom) return base;
+  return base * FREE_RAID_STAGE_REGEN[FORM_EDGES.filter((r) => hp < goal * r).length];
 }
 
 /** 開催期間の日付キー（昇順）。 */
@@ -420,6 +442,10 @@ export interface FreeRaidMember {
   power: Record<FreeRaidSlotId, number>;
   /** 種目ごとのリキャストの倍率（1 が元どおり。asOf 時点） */
   recast: Record<FreeRaidSlotId, number>;
+  /** 種目ごとの、いま効いているアイテムの倍率 */
+  boost: Record<FreeRaidSlotId, number>;
+  /** 付けている称号（raid-items.ts の RAID_TITLES の id） */
+  title: string | null;
 }
 
 /** 体力の折れ線の頂点。同じ時刻の2点は攻撃、時刻の違う2点は超回復を表す。 */
@@ -439,7 +465,9 @@ export interface FreeRaidHpDay {
 }
 
 export interface FreeRaidCoins {
+  /** いま持っている枚数（もらった枚数 − ガチャに使った枚数） */
   total: number;
+  earned: number;
   /** ログインボーナスを受け取った日（期間中のぶんだけ、重複なし） */
   loginDays: string[];
   loginDone: boolean;
@@ -457,11 +485,13 @@ export interface FreeRaidSlotState {
   personal: number;
   /** 今日の弱点か */
   weak: boolean;
-  /** 自分の1回あたりのポイント（今日の弱点・総攻撃・リキャスト込み。連鎖攻撃は入れない） */
+  /** 自分の1回あたりのポイント（今日の弱点・総攻撃・リキャスト・アイテム込み。連鎖攻撃は入れない） */
   rate: number;
   /** リキャストの倍率（1 が元どおり）と、元どおりになる時刻 */
   recast: number;
   recastDoneAt: number | null;
+  /** いま効いているアイテムの倍率 */
+  boost: number;
   /** 自分の通算回数・全員の通算ポイント */
   myReps: number;
   teamPoints: number;
@@ -476,6 +506,8 @@ export interface FreeRaidDay {
   rally: boolean;
   /** 連鎖した攻撃の数（まとめて投稿したセットは1回） */
   chained: number;
+  /** ボスが反撃した回数 */
+  counters: number;
   weak: FreeRaidSlot;
 }
 
@@ -499,6 +531,14 @@ export interface FreeRaidRecentHit {
   at: number;
   points: number;
   chain: boolean;
+}
+
+/** ボスの反撃。姿が変わった瞬間に起き、その日の終わりまで続く。 */
+export interface FreeRaidCounter {
+  at: number;
+  dateKey: string;
+  /** 変わったあとの姿 */
+  form: FreeRaidBossForm;
 }
 
 /** その時刻の連鎖の様子。 */
@@ -545,6 +585,9 @@ export interface FreeRaidState {
   hpLog: FreeRaidHpPoint[];
   hpDays: FreeRaidHpDay[];
   coins: FreeRaidCoins;
+  /** 全員のガチャとアイテムの記録と、自分のぶん */
+  items: RaidItemsData;
+  myItems: RaidMemberItems;
   /** 開始前の下見か（投稿はこの端末の中の練習になる） */
   preview: boolean;
   /** リキャストのルールが効いているか */
@@ -554,6 +597,11 @@ export interface FreeRaidState {
   chainFrom: number;
   chainMinutes: number;
   recentHits: FreeRaidRecentHit[];
+  /** 姿ごとの超回復と反撃のルールが効いているか */
+  stageOn: boolean;
+  stageFrom: number;
+  /** 今日の反撃（無ければ null）。blocked は、差し入れで防いでいる間 true */
+  counter: (FreeRaidCounter & { blocked: boolean }) | null;
   /** 初日の開始時刻より前か（0:00〜7:00。案内だけで投稿できない） */
   waiting: boolean;
 }
@@ -563,17 +611,18 @@ function emptyReps(): Record<FreeRaidSlotId, number> {
 }
 
 /**
- * 超回復の折れ線。速さが替わる時刻・日付の変わり目・満タンになった時刻で折る
- * （日付で折るのは、増減を日ごとに分けるため）。
+ * 超回復の折れ線。速さが替わる時刻・姿が戻る体力・日付の変わり目・満タンになった時刻で折る
+ * （日付で折るのは、増減を日ごとに分けるため）。最後の点が to の時点の体力。
  */
 function regenPath(
-  steps: FreeRaidRegenStep[],
-  goal: number,
+  rule: RegenRule,
   start: FreeRaidHpPoint,
   to: number,
 ): FreeRaidHpPoint[] {
+  const { steps, goal, stageFrom } = rule;
   const cuts = [
     ...steps.map((s) => s.from),
+    stageFrom,
     ...freeRaidDateKeys().map((k) => getDailyBoundariesJST(k).end.getTime()),
   ]
     .filter((t) => t > start.at && t < to)
@@ -581,12 +630,21 @@ function regenPath(
   const out: FreeRaidHpPoint[] = [];
   let { at, hp } = start;
   [...cuts, to].forEach((next) => {
-    const rate = regenPerHourAt(steps, at);
-    const full = rate > 0 ? at + ((goal - hp) / rate) * HOUR_MS : Infinity;
-    if (full > at && full < next) out.push({ at: full, hp: goal });
-    hp = Math.min(goal, hp + ((next - at) / HOUR_MS) * rate);
-    at = next;
-    out.push({ at, hp });
+    // 次に速さが替わる体力（姿の境目か満タン）までと、次の時刻までの、早いほうへ進む
+    while (at < next) {
+      const rate = regenRate(rule, at, hp);
+      const edges = at < stageFrom ? [] : FORM_EDGES.map((r) => goal * r);
+      const edge = Math.min(goal, ...edges.filter((e) => e > hp));
+      const reach = rate > 0 && hp < goal ? at + ((edge - hp) / rate) * HOUR_MS : Infinity;
+      if (reach < next) {
+        at = reach;
+        hp = edge;
+      } else {
+        hp = Math.min(goal, hp + ((next - at) / HOUR_MS) * rate);
+        at = next;
+      }
+      out.push({ at, hp });
+    }
   });
   return out;
 }
@@ -634,29 +692,39 @@ export interface BuildFreeRaidInput {
       freeRaidLogins?: string[];
     }
   >;
+  /** ガチャとアイテムの記録 */
+  items?: RaidItemsData;
   preview?: boolean;
   /** 体力を計算する時刻 */
   now?: Date;
 }
 
 /**
- * 連鎖した攻撃の印。どこかから始まる chainMinutes の間に3人以上がいれば、その間の攻撃は
- * 先の人のぶんも含めてすべて連鎖になる。hits は時刻順。
+ * 攻撃ごとの、連鎖になった時刻（連鎖しなければ null）。どこかから始まる chainMinutes の間に
+ * 3人以上がいれば、その間の攻撃は先の人のぶんも含めてすべて連鎖になる。hits は時刻順。
+ * 先の人の攻撃は、3人目がそろった時刻に連鎖になる。
  */
-export function markChains(
+export function chainTimes(
   hits: { userId: string; at: number }[],
   minutes: number,
-): boolean[] {
+): (number | null)[] {
   const span = minutes * 60 * 1000;
-  const out = hits.map(() => false);
+  const out: (number | null)[] = hits.map(() => null);
   hits.forEach((first, i) => {
     const users = new Set<string>();
+    let done: number | null = null;
     let end = i;
     while (end < hits.length && hits[end].at <= first.at + span) {
       users.add(hits[end].userId);
+      if (done === null && users.size >= FREE_RAID_CHAIN_MEMBERS) done = hits[end].at;
       end += 1;
     }
-    if (users.size >= FREE_RAID_CHAIN_MEMBERS) out.fill(true, i, end);
+    if (done === null) return;
+    for (let k = i; k < end; k++) {
+      const at = Math.max(done, hits[k].at);
+      const before = out[k];
+      out[k] = before === null ? at : Math.min(before, at);
+    }
   });
   return out;
 }
@@ -672,6 +740,7 @@ export function buildFreeRaidState({
   exercises,
   posts,
   usersMap,
+  items = {},
   preview = false,
   now = new Date(),
 }: BuildFreeRaidInput): FreeRaidState {
@@ -700,6 +769,10 @@ export function buildFreeRaidState({
           FREE_RAID_SLOTS.map((s) => [s.id, personalMultiplier(config, uid, s.id)]),
         ) as Record<FreeRaidSlotId, number>,
         recast: { pushup: 1, dips: 1, pullup: 1, kneeroll: 1, squat: 1 },
+        boost: Object.fromEntries(
+          FREE_RAID_SLOTS.map((s) => [s.id, itemBonus(items, uid, s.id, dateKey)]),
+        ) as Record<FreeRaidSlotId, number>,
+        title: items[uid]?.title || null,
         dayKeys: new Set(),
       };
     }
@@ -732,16 +805,17 @@ export function buildFreeRaidState({
   const isRally = (key: string) =>
     (rallyByDay[key]?.size || 0) >= FREE_RAID_RALLY_MEMBERS;
   const chainHits = hits.filter((h) => isChainRule(h.date));
-  const chainMarks = markChains(
+  const chainedAt = chainTimes(
     chainHits.map((h) => ({ userId: h.userId, at: h.date.getTime() })),
     config.chainMinutes,
   );
-  const chained = new Set(chainHits.filter((_, i) => chainMarks[i]));
+  const chained = new Map(chainHits.map((h, i) => [h, chainedAt[i]]));
   /** その日・その種目に掛かるボーナス（連鎖攻撃は別に掛ける） */
   const bonusOf = (key: string, slot: FreeRaidSlot, at: Date) =>
     (weakSlotOf(key).id === slot.id ? FREE_RAID_WEAK_BONUS : 1) *
     (!isChainRule(at) && isRally(key) ? FREE_RAID_RALLY_BONUS : 1);
 
+  const regenRule = { steps: config.regen, goal: config.goal, stageFrom: config.stageFrom };
   let hp = config.goal;
   let last = freeRaidStartAt().getTime();
   let clearedAt: Date | null = null;
@@ -749,16 +823,30 @@ export function buildFreeRaidState({
   const hpLog: FreeRaidHpPoint[] = [{ at: last, hp }];
   const regenUntil = (at: number) => {
     if (clearedAt || at <= last) return;
-    hpLog.push(...regenPath(config.regen, config.goal, { at: last, hp }, at));
-    hp = Math.min(config.goal, hp + regenBetween(config.regen, last, at));
+    const path = regenPath(regenRule, { at: last, hp }, at);
+    hpLog.push(...path);
+    hp = path[path.length - 1].hp;
     last = at;
   };
+
+  // 反撃は、その姿に初めてなったときの1回だけ（超回復で前の姿に戻っても、くり返さない）
+  const counters: FreeRaidCounter[] = [];
+  let worst: FreeRaidBossForm = 1;
+  const counterOn = (key: string, until = Infinity) =>
+    counters.some((c) => c.dateKey === key && c.at < until) &&
+    !snackOn(items, key, until);
+  /**
+   * 先の攻撃が連鎖で増えたぶん。体力は、3人目がそろった時刻に減らす。
+   * さかのぼって減らすと、姿が変わった時刻がずれて、ほかの人の付いた点まで動いてしまう。
+   */
+  let pending: { at: number; points: number }[] = [];
 
   // 人と種目ごとの、リキャストで下がった量と、その時刻
   const { recastFrom } = config;
   const cooling: Record<string, { uid: string; slot: FreeRaidSlot; down: number; at: number }> = {};
-  const downAt = (uid: string, slot: FreeRaidSlot, at: number) => {
+  const downAt = (uid: string, slot: FreeRaidSlot, at: number, massagedUntil = at) => {
     const c = cooling[`${uid}_${slot.id}`];
+    if (c && massagedBetween(items, uid, slot.id, c.at, massagedUntil)) return 0;
     return c ? recoverRecast(c.down, (at - c.at) / HOUR_MS) : 0;
   };
 
@@ -771,28 +859,44 @@ export function buildFreeRaidState({
   const recentFrom = now.getTime() - config.chainMinutes * 60 * 1000;
   hits.forEach((h) => {
     const { userId: uid, value, slot, date, key } = h;
-    const chain = chained.has(h);
-    let pts =
+    const chainAt = chained.get(h) ?? null;
+    const chain = chainAt !== null;
+    let plain =
       value *
       pointsPerRep(config, uid, slot) *
       bonusOf(key, slot, date) *
-      (chain ? FREE_RAID_CHAIN_BONUS : 1);
+      itemBonus(items, uid, slot.id, key, date.getTime()) *
+      (counterOn(key, date.getTime()) ? FREE_RAID_COUNTER_RATE : 1);
     if (recastFrom !== null && date.getTime() >= recastFrom) {
       const at = date.getTime();
       const { factor, down } = applyRecast(downAt(uid, slot, at), value * slot.multiplier);
-      pts *= factor;
+      plain *= factor;
       cooling[`${uid}_${slot.id}`] = { uid, slot, down, at };
     }
+    const pts = plain * (chain ? FREE_RAID_CHAIN_BONUS : 1);
     if (isChainRule(date) && date.getTime() >= recentFrom) {
       recentHits.push({ userId: uid, at: date.getTime(), points: pts, chain });
     }
     regenUntil(date.getTime());
-    hp -= pts;
+    const at = date.getTime();
+    if (chainAt !== null && chainAt > at) {
+      pending.push({ at: chainAt, points: pts - plain });
+      hp -= plain;
+    } else {
+      hp -= pts;
+    }
+    hp -= pending.filter((p) => p.at <= at).reduce((sum, p) => sum + p.points, 0);
+    pending = pending.filter((p) => p.at > at);
     if (!clearedAt) hpLog.push({ at: last, hp: Math.max(0, hp) });
     // 表示が 0 になる端数（攻撃の合間に戻ったごくわずかな体力）も、倒したことにする
     if (!clearedAt && roundPoints(hp) <= 0) {
       clearedAt = date;
       finisher = memberOf(uid).userName;
+    }
+    const form = bossForm(hp, config.goal);
+    if (!clearedAt && form > worst) {
+      worst = form;
+      if (at >= config.stageFrom) counters.push({ at, dateKey: key, form });
     }
     const m = memberOf(uid);
     m.points += pts;
@@ -846,11 +950,15 @@ export function buildFreeRaidState({
   const kindsDays = Object.values(myKinds).filter(
     (kinds) => kinds.size >= FREE_RAID_COIN_KINDS_GOAL,
   ).length;
+  const earned =
+    loginDays.length * FREE_RAID_COIN_LOGIN +
+    members[userId].dayKeys.size * FREE_RAID_COIN_DAY +
+    kindsDays * FREE_RAID_COIN_KINDS;
+  const myItems = items[userId] || emptyRaidItems();
   const coins: FreeRaidCoins = {
-    total:
-      loginDays.length * FREE_RAID_COIN_LOGIN +
-      members[userId].dayKeys.size * FREE_RAID_COIN_DAY +
-      kindsDays * FREE_RAID_COIN_KINDS,
+    // 引いたあとに投稿を消すと足りなくなる。そのぶんは、もらい直すまで 0 枚と見せる
+    total: Math.max(0, earned - myItems.pulled * RAID_GACHA_COST),
+    earned,
     loginDays,
     loginDone: loginDays.includes(dateKey),
     todayDone: members[userId].dayKeys.has(dateKey),
@@ -859,7 +967,8 @@ export function buildFreeRaidState({
   };
 
   Object.values(cooling).forEach(({ uid, slot }) => {
-    memberOf(uid).recast[slot.id] = 1 - downAt(uid, slot, now.getTime());
+    // 使った時刻はサーバーの時計なので、端末の時計が遅れていても、使ったものは効いている
+    memberOf(uid).recast[slot.id] = 1 - downAt(uid, slot, now.getTime(), Infinity);
   });
 
   const list = Object.values(members);
@@ -878,6 +987,9 @@ export function buildFreeRaidState({
       a.userId.localeCompare(b.userId),
   );
 
+  const todayCounter = clearedAt
+    ? undefined
+    : counters.filter((c) => c.dateKey === dateKey).pop();
   const dateKeys = freeRaidDateKeys();
   const dayOf = (k: string): FreeRaidDay => ({
     dateKey: k,
@@ -886,6 +998,7 @@ export function buildFreeRaidState({
     raiders: raidersOf(k),
     rally: isRally(k),
     chained: attacks.filter((a) => a.chain && getDailyDateKeyJST(a.at) === k).length,
+    counters: counters.filter((c) => c.dateKey === k).length,
     weak: weakSlotOf(k),
   });
   return {
@@ -909,7 +1022,10 @@ export function buildFreeRaidState({
       personal: personalMultiplier(config, userId, slot.id),
       weak: weakSlotOf(dateKey).id === slot.id,
       rate: roundPoints(
-        pointsPerRep(config, userId, slot) * bonusOf(dateKey, slot, now) * me.recast[slot.id],
+        pointsPerRep(config, userId, slot) * bonusOf(dateKey, slot, now) *
+          me.boost[slot.id] *
+          (counterOn(dateKey) ? FREE_RAID_COUNTER_RATE : 1) *
+          me.recast[slot.id],
       ),
       recast: me.recast[slot.id],
       recastDoneAt:
@@ -919,6 +1035,7 @@ export function buildFreeRaidState({
               FREE_RAID_RECAST_HOURS *
               HOUR_MS
           : null,
+      boost: me.boost[slot.id],
       myReps: me.reps[slot.id],
       teamPoints: roundPoints(slotPoints[slot.id]),
     })),
@@ -934,12 +1051,19 @@ export function buildFreeRaidState({
       dateKeys.filter((k) => k <= dateKey),
     ),
     coins,
+    items,
+    myItems,
     preview,
     recastOn: recastFrom !== null && now.getTime() >= recastFrom,
     chainOn: isChainRule(now),
     chainFrom: config.chainFrom,
     chainMinutes: config.chainMinutes,
     recentHits,
+    stageOn: now.getTime() >= config.stageFrom,
+    stageFrom: config.stageFrom,
+    counter: todayCounter
+      ? { ...todayCounter, blocked: !counterOn(dateKey) }
+      : null,
     waiting: now < freeRaidStartAt(),
   };
 }
@@ -1001,6 +1125,8 @@ function pointsAtFull(state: FreeRaidState, s: FreeRaidSlotState): number {
   return (
     roundPoints(s.slot.multiplier * s.personal) *
     (s.weak ? FREE_RAID_WEAK_BONUS : 1) *
+    s.boost *
+    (state.counter && !state.counter.blocked ? FREE_RAID_COUNTER_RATE : 1) *
     (!state.chainOn && state.today.rally ? FREE_RAID_RALLY_BONUS : 1)
   );
 }
@@ -1008,10 +1134,33 @@ function pointsAtFull(state: FreeRaidState, s: FreeRaidSlotState): number {
 /** 画面を開いたままでも超回復が進んで見えるように、now 時点の残り体力を出す。 */
 export function freeRaidHpAt(state: FreeRaidState, now: number): number {
   if (state.cleared || state.waiting) return state.remaining;
-  return Math.min(
-    state.goal,
-    state.remaining + regenBetween(state.regen, state.asOf, now),
-  );
+  if (now <= state.asOf) return state.remaining;
+  const path = regenPath(regenRuleOf(state), { at: state.asOf, hp: state.remaining }, now);
+  return path[path.length - 1].hp;
+}
+
+const regenRuleOf = (state: FreeRaidState): RegenRule => ({
+  steps: state.regen,
+  goal: state.goal,
+  stageFrom: state.stageFrom,
+});
+
+/** now 時点の超回復の速さ（1時間あたり）。 */
+export function freeRaidRegenAt(state: FreeRaidState, now: number): number {
+  return roundPoints(regenRate(regenRuleOf(state), now, freeRaidHpAt(state, now)));
+}
+
+/** 次に姿が変わる体力と、変わったあとの超回復の速さ。最後の姿なら null。 */
+export function nextStage(
+  state: FreeRaidState,
+  now: number,
+): { hp: number; perHour: number } | null {
+  const form = bossForm(freeRaidHpAt(state, now), state.goal);
+  if (form === 0 || form === 5) return null;
+  return {
+    hp: state.goal * FORM_EDGES[form - 1],
+    perHour: roundPoints(regenPerHourAt(state.regen, now) * FREE_RAID_STAGE_REGEN[form]),
+  };
 }
 
 /** ボスの姿。1 が最初で、体力が減るほど傷つきながら強くなり 5 が最終形態。0 は討伐後。 */

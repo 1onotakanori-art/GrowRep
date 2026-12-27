@@ -13,6 +13,7 @@ import {
 import { ViewHeader } from '../../components/ui';
 import CoinArt from './CoinArt';
 import HpChart from './HpChart';
+import { ItemCard } from './RaidItems';
 import RecastBar from './RecastBar';
 import SlotDot from './SlotDot';
 import score from '../../views/RaidScoreView.module.css';
@@ -36,14 +37,14 @@ export default function RaidStatusPanel() {
       <HpChart state={state} />
       <PowerCard state={state} />
       <CoinCard state={state} />
-      <ItemCard />
+      <ItemCard state={state} />
     </div>
   );
 }
 
 function PowerCard({ state }: { state: FreeRaidState }) {
   const flat = state.members.every((m) =>
-    FREE_RAID_SLOTS.every((s) => m.power[s.id] === 1 && m.recast[s.id] === 1),
+    FREE_RAID_SLOTS.every((s) => m.power[s.id] === 1 && m.recast[s.id] === 1 && m.boost[s.id] === 1),
   );
   return (
     <div className={score.card}>
@@ -74,13 +75,13 @@ function PowerCard({ state }: { state: FreeRaidState }) {
               {FREE_RAID_SLOTS.map((s) => {
                 // リキャスト中は、いま実際に掛かる倍率を出す
                 const cooling = m.recast[s.id] < 1;
-                const p = m.power[s.id] * m.recast[s.id];
+                const p = m.power[s.id] * m.recast[s.id] * m.boost[s.id];
                 return (
                   <td key={s.id}>
                     <span
                       className={p > 1 ? styles.high : p < 1 ? styles.low : styles.even}
                     >
-                      {cooling ? p.toFixed(2) : p.toFixed(1)}
+                      {cooling || m.boost[s.id] > 1 ? p.toFixed(2) : p.toFixed(1)}
                       {cooling && <RecastBar value={m.recast[s.id]} />}
                     </span>
                   </td>
@@ -135,21 +136,6 @@ function CoinCard({ state }: { state: FreeRaidState }) {
           ))}
         </ul>
       </div>
-    </div>
-  );
-}
-
-/** 交換が使えるようになったら、持っている数を並べる */
-function ItemCard() {
-  return (
-    <div className={score.card}>
-      <div className={score.cardHead}>
-        <span>
-          <i className="fa-solid fa-box-open" /> 持っているアイテム
-        </span>
-        <span className={score.count}>準備中</span>
-      </div>
-      <p className={score.empty}>使えるようになったら、ここに並びます。</p>
     </div>
   );
 }

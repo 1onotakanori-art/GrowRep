@@ -429,6 +429,38 @@
 .bossWrap {
   position: relative;
 }
+/* 反撃を受けている間の印。体力の数字と同じ行の左に出す（縦の場所を取らない） */
+.counterMark {
+  color: var(--raid-buff);
+  font-weight: 900;
+}
+/* 反撃した瞬間 */
+.bossStrike {
+  transform-origin: 50% 90%;
+  animation: strike 0.9s ease-in-out;
+}
+.counterText {
+  position: absolute;
+  inset: 0 -12px;
+  z-index: 1;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  background: radial-gradient(ellipse at center, var(--raid-aura), transparent 75%);
+  font-size: 32px;
+  font-weight: 900;
+  line-height: 1.2;
+  color: var(--raid-buff);
+  text-shadow: 0 0 4px var(--raid-bg), 0 0 4px var(--raid-bg), 0 0 8px var(--raid-bg);
+  pointer-events: none;
+  animation: counter 2s ease-out both;
+}
+.counterText small {
+  display: block;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text);
+}
 .boss {
   display: block;
   width: 100%;
@@ -549,6 +581,28 @@
   text-align: right;
 }
 
+@keyframes strike {
+  30% {
+    transform: scale(0.92);
+  }
+  50% {
+    transform: scale(1.22) translateY(4%);
+  }
+}
+@keyframes counter {
+  0% {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+  15%,
+  80% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
 @keyframes aura {
   0%,
   100% {

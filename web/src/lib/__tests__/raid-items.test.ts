@@ -1,0 +1,206 @@
+import { describe, it, expect } from 'vitest';
+import {
+  FREE_RAID_SLOTS,
+  attackPoints,
+  buildFreeRaidState,
+  defaultFreeRaidConfig,
+  resolveFreeRaidExercises,
+  type FreeRaidConfig,
+  type FreeRaidPost,
+} from '../free-raid';
+import {
+  RAID_GACHA_COST,
+  RAID_ITEMS,
+  RAID_TITLES,
+  RAID_TITLE_CHANCE,
+  checkPull,
+  checkUse,
+  drawPrize,
+  emptyRaidItems,
+  itemCount,
+  ownedTitles,
+  sanitizeRaidItems,
+  type RaidItemsData,
+} from '../raid-items';
+import type { FreeExerciseMap } from '../types';
+
+const SLOT_IDS = FREE_RAID_SLOTS.map((s) => s.id);
+const jst = (s: string) => new Date(`${s}+09:00`);
+const ms = (s: string) => jst(s).getTime();
+const D = '2026-12-28';
+const EXERCISES = Object.fromEntries(
+  FREE_RAID_SLOTS.map((s) => [
+    s.id,
+    { name: s.exerciseNames[0], rule: '', icon: '', tags: [], barbarian: false },
+  ]),
+) as FreeExerciseMap;
+const BASE: FreeRaidConfig = { ...defaultFreeRaidConfig(), stageFrom: Infinity };
+const CONFIG: FreeRaidConfig = { ...BASE, recastFrom: null };
+const post = (userId: string, slot: string, value: number, at: string): FreeRaidPost => ({
+  userId,
+  exerciseType: slot,
+  value,
+  date: jst(at),
+});
+/** 保存する形で書いて、読み込みと同じ道を通す */
+const items = (members: Record<string, unknown>) => sanitizeRaidItems({ members }, SLOT_IDS);
+const use = (item: string, slot: string | null, at: string) => ({ item, slot, at: ms(at) });
+const pulls = (...prizes: string[]) =>
+  Object.fromEntries(prizes.map((prize, i) => [i + 1, { prize, at: ms(`${D}T07:00:00`) }]));
+const build = (
+  posts: FreeRaidPost[],
+  data: RaidItemsData,
+  { now = `${D}T23:00:00`, config = CONFIG, dateKey = D } = {},
+) =>
+  buildFreeRaidState({
+    dateKey,
+    now: jst(now),
+    userId: 'me',
+    config,
+    exercises: resolveFreeRaidExercises(EXERCISES, config),
+    posts,
+    usersMap: { me: { userName: '自分', freeRaidLogins: [D] } },
+    items: data,
+  });
+
+describe('ガチャの確率', () => {
+  it('足すと100%で、出るものは必ずある', () => {
+    expect(RAID_ITEMS.reduce((s, i) => s + i.chance, 0) + RAID_TITLE_CHANCE).toBe(100);
+    expect(RAID_TITLE_CHANCE).toBeGreaterThan(0);
+    const seen: Record<string, number> = {};
+    const N = 10000;
+    for (let i = 0; i < N; i++) {
+      const p = drawPrize([], () => (i + 0.5) / N);
+      seen[p.startsWith('title:') ? 'title' : p] = (seen[p.startsWith('title:') ? 'title' : p] || 0) + 1;
+    }
+    RAID_ITEMS.forEach((i) => expect(seen[i.id]).toBe((N * i.chance) / 100));
+    expect(seen.title).toBe((N * RAID_TITLE_CHANCE) / 100);
+  });
+  it('称号は持っていないものから出て、全部そろったらプロテインになる', () => {
+    const all = Object.keys(RAID_TITLES);
+    const last = () => 0.999999;
+    expect(drawPrize(all.slice(1), last)).toBe(`title:${all[0]}`);
+    expect(drawPrize(all, last)).toBe('protein');
+    const got: string[] = [];
+    all.forEach(() => got.push(drawPrize(got, last).slice(6)));
+    expect([...got].sort()).toEqual([...all].sort());
+  });
+});
+
+describe('コインと番号', () => {
+  it('足りる分だけ引け、同じ番号では2度引けない', () => {
+    const none = emptyRaidItems();
+    expect(checkPull(none, 1, RAID_GACHA_COST)).toBe(null);
+    expect(checkPull(none, 1, RAID_GACHA_COST - 1)).toBe('coins');
+    const one = items({ me: { pulls: pulls('protein') } }).me;
+    // 2度押し・別の端末: 先に1回目が記録されていたら、同じ1回目は断る
+    expect(checkPull(one, 1, 99)).toBe('stale');
+    expect(checkPull(one, 2, RAID_GACHA_COST * 2 - 1)).toBe('coins');
+    expect(checkPull(one, 2, RAID_GACHA_COST * 2)).toBe(null);
+  });
+  it('残りの枚数は、もらった枚数から引いた回数ぶんを引く。中身の読めない記録も1回と数える', () => {
+    const three = ['squat', 'pushup', 'dips'].map((s) => post('me', s, 10, `${D}T10:00:00`));
+    expect(build(three, {}).coins).toMatchObject({ total: 3, earned: 3 });
+    const data = items({ me: { pulls: pulls('???') } });
+    expect(build(three, data).coins).toMatchObject({ total: 3 - RAID_GACHA_COST, earned: 3 });
+    expect(data.me.prizes).toEqual([]);
+    // 引いたあとに投稿を消しても、マイナスにはならず、もらい直すまで引けない
+    const gone = build([], data);
+    expect(gone.coins).toMatchObject({ total: 0, earned: 1 });
+    expect(checkPull(gone.myItems, 2, gone.coins.earned)).toBe('coins');
+  });
+  it('使った分だけ減り、持っていないもの・同じ番号・効いている間は断る', () => {
+    const data = items({
+      me: {
+        pulls: pulls('protein', 'protein', 'snack', 'title:mochi'),
+        uses: { 1: use('protein', 'squat', `${D}T09:00:00`) },
+        title: 'mochi',
+      },
+      other: { pulls: pulls('snack'), title: 'mochi' },
+    });
+    expect(itemCount(data.me, 'protein')).toBe(1);
+    expect(ownedTitles(data.me)).toEqual(['mochi']);
+    expect([data.me.title, data.other.title]).toEqual(['mochi', null]);
+    expect(checkUse(data, 'me', 1, 'protein', 'dips', D)).toBe('stale');
+    expect(checkUse(data, 'me', 2, 'massage', 'dips', D)).toBe('none');
+    expect(checkUse(data, 'me', 2, 'protein', 'squat', D)).toBe('active');
+    expect(checkUse(data, 'me', 2, 'protein', 'squat', '2026-12-29')).toBe(null);
+    expect(checkUse(data, 'me', 2, 'protein', 'dips', D)).toBe(null);
+    // だれかの差し入れが効いている間は、もう1つ使わせない
+    data.other.uses.push({ item: 'snack', slot: null, at: ms(`${D}T08:00:00`) });
+    expect(checkUse(data, 'me', 2, 'snack', null, D)).toBe('active');
+  });
+  it('おかしな記録があっても止まらない', () => {
+    expect(sanitizeRaidItems(null, SLOT_IDS)).toEqual({});
+    expect(sanitizeRaidItems({ members: { me: 3 } }, SLOT_IDS).me).toEqual(emptyRaidItems());
+    const odd = items({ me: { uses: { 1: { item: 'protein', slot: 'x', at: 1 }, a: 1 } } }).me;
+    expect([odd.uses.length, odd.nextUse]).toEqual([0, 2]);
+  });
+});
+
+describe('アイテムの効き目', () => {
+  // 12/28 の弱点は懸垂。弱点と連鎖が混ざらない種目と人数で確かめる
+  const posts = [
+    post('me', 'squat', 100, `${D}T09:00:00`),
+    post('me', 'squat', 100, `${D}T11:00:00`),
+    post('me', 'dips', 40, `${D}T11:00:00`),
+    post('other', 'squat', 100, `${D}T12:00:00`),
+    post('me', 'squat', 100, '2026-12-29T09:00:00'),
+  ];
+  const late = { now: '2026-12-29T10:00:00', dateKey: '2026-12-29' };
+  it('プロテインは、使った後の自分のその種目だけ、その日の終わりまで', () => {
+    const data = items({ me: { uses: { 1: use('protein', 'squat', `${D}T10:00:00`) } } });
+    const before = build(posts, {}, late);
+    const after = build(posts, data, late);
+    expect(before.points).toBe(500);
+    expect(after.points).toBe(510);
+    expect(after.me.slotPoints).toMatchObject({ squat: 310, dips: 100 });
+    // 使う前の点は、使っても動かない
+    expect(build(posts.slice(0, 1), data).points).toBe(100);
+  });
+  it('差し入れは全員に効き、重ねても倍率は増えない', () => {
+    const data = items({
+      other: { uses: { 1: use('snack', null, `${D}T10:00:00`) } },
+      me: { uses: { 1: use('snack', null, `${D}T10:30:00`), 2: use('protein', 'squat', `${D}T10:40:00`) } },
+    });
+    const s = build(posts, data, late);
+    // 100 + 100×1.21 + 100×1.1 + 100×1.1 + 翌日100
+    expect(s.points).toBe(541);
+  });
+  it('ボタンの点と、実際に入る点が同じになる', () => {
+    const data = items({
+      other: { uses: { 1: use('snack', null, `${D}T10:00:00`) } },
+      me: { uses: { 1: use('protein', 'squat', `${D}T10:00:00`) } },
+    });
+    const config = BASE;
+    const now = `${D}T11:00:00`;
+    const before = build(posts.slice(0, 1), data, { now, config });
+    const squat = before.slots.find((s) => s.slot.id === 'squat')!;
+    expect(squat.boost).toBeCloseTo(1.21);
+    const shown = attackPoints(before, squat, 50);
+    const after = build([...posts.slice(0, 1), post('me', 'squat', 50, now)], data, { now, config });
+    expect(after.points - before.points).toBeCloseTo(shown, 1);
+  });
+  it('マッサージは、その種目のリキャストだけを元どおりにし、前の点は変えない', () => {
+    const config = BASE;
+    const now = `${D}T09:30:00`;
+    const done = [post('me', 'squat', 200, `${D}T09:00:00`), post('me', 'dips', 80, `${D}T09:00:00`)];
+    const data = items({ me: { uses: { 1: use('massage', 'squat', `${D}T09:20:00`) } } });
+    const before = build(done, {}, { now, config });
+    const after = build(done, data, { now, config });
+    expect(after.points).toBe(before.points);
+    expect(before.me.recast.squat).toBeLessThan(1);
+    expect(after.me.recast.squat).toBe(1);
+    expect(after.me.recast.dips).toBe(before.me.recast.dips);
+    // 使った後の攻撃は満額から始まり、そのあとはまた下がる
+    const next = build([...done, post('me', 'squat', 100, now)], data, { now, config });
+    expect(next.points - after.points).toBeCloseTo(95, 1);
+    expect(next.me.recast.squat).toBeCloseTo(0.9);
+  });
+  it('アイテムの記録が無ければ、これまでの点と体力は1つも変わらない', () => {
+    const config = BASE;
+    const now = build(posts, {}, { ...late, config });
+    const only = build(posts, items({ me: { pulls: pulls('protein', 'title:mochi') } }), { ...late, config });
+    expect([only.points, only.remaining, only.hpLog]).toEqual([now.points, now.remaining, now.hpLog]);
+  });
+});
