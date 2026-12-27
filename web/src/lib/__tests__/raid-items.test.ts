@@ -21,6 +21,7 @@ import {
   ownedTitles,
   sanitizeRaidItems,
   type RaidItemsData,
+  RAID_GACHA_OPEN_AT as OPEN,
 } from '../raid-items';
 import type { FreeExerciseMap } from '../types';
 
@@ -90,13 +91,19 @@ describe('ガチャの確率', () => {
 describe('コインと番号', () => {
   it('足りる分だけ引け、同じ番号では2度引けない', () => {
     const none = emptyRaidItems();
-    expect(checkPull(none, 1, RAID_GACHA_COST)).toBe(null);
-    expect(checkPull(none, 1, RAID_GACHA_COST - 1)).toBe('coins');
+    expect(checkPull(none, 1, RAID_GACHA_COST, OPEN)).toBe(null);
+    expect(checkPull(none, 1, RAID_GACHA_COST - 1, OPEN)).toBe('coins');
     const one = items({ me: { pulls: pulls('protein') } }).me;
     // 2度押し・別の端末: 先に1回目が記録されていたら、同じ1回目は断る
-    expect(checkPull(one, 1, 99)).toBe('stale');
-    expect(checkPull(one, 2, RAID_GACHA_COST * 2 - 1)).toBe('coins');
-    expect(checkPull(one, 2, RAID_GACHA_COST * 2)).toBe(null);
+    expect(checkPull(one, 1, 99, OPEN)).toBe('stale');
+    expect(checkPull(one, 2, RAID_GACHA_COST * 2 - 1, OPEN)).toBe('coins');
+    expect(checkPull(one, 2, RAID_GACHA_COST * 2, OPEN)).toBe(null);
+  });
+  it('解禁の時刻（12/28 朝7:00）より前は引けない', () => {
+    const none = emptyRaidItems();
+    expect(OPEN).toBe(jst('2026-12-28T07:00:00').getTime());
+    expect(checkPull(none, 1, 99, OPEN - 1)).toBe('early');
+    expect(checkPull(none, 1, 99, OPEN)).toBe(null);
   });
   it('残りの枚数は、もらった枚数から引いた回数ぶんを引く。中身の読めない記録も1回と数える', () => {
     const three = ['squat', 'pushup', 'dips'].map((s) => post('me', s, 10, `${D}T10:00:00`));
@@ -107,7 +114,7 @@ describe('コインと番号', () => {
     // 引いたあとに投稿を消しても、マイナスにはならず、もらい直すまで引けない
     const gone = build([], data);
     expect(gone.coins).toMatchObject({ total: 0, earned: 1 });
-    expect(checkPull(gone.myItems, 2, gone.coins.earned)).toBe('coins');
+    expect(checkPull(gone.myItems, 2, gone.coins.earned, OPEN)).toBe('coins');
   });
   it('使った分だけ減り、持っていないもの・同じ番号・効いている間は断る', () => {
     const data = items({
