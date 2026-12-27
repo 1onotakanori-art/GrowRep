@@ -68,7 +68,7 @@ export default function GachaCard({ state }: { state: FreeRaidState }) {
       <div className={styles.machine}>
         <ShakerArt className={styles.shaker} />
         <div className={styles.side}>
-          <p className={styles.lead}>はずれなし。振って、何が出るかお楽しみ。</p>
+          <p className={styles.lead}>はずれなし。何が出るかお楽しみ。</p>
           <button
             type="button"
             className={styles.pull}
