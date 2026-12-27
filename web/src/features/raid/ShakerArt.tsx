@@ -12,7 +12,18 @@ export default function ShakerArt({
   open?: boolean;
 }) {
   const picture = gachaPictures[`gacha_shaker${gold ? '_gold' : ''}${open ? '_open' : ''}`];
-  if (picture) return <img src={picture} className={className} alt="" />;
+  if (picture) {
+    // 絵のまわりの余白のぶん大きく出して、仮の絵と同じ大きさに見せる
+    return (
+      <span className={className} style={{ display: 'block', aspectRatio: '100 / 130' }}>
+        <img
+          src={picture}
+          alt=""
+          style={{ width: '100%', height: '100%', objectFit: 'contain', transform: 'scale(1.2)' }}
+        />
+      </span>
+    );
+  }
   const [lid, lidDark, body, drink, mark] = gold
     ? ['#fcc419', '#e08e0b', '#fff3bf', '#f5a623', '#b35c00']
     : ['#f76707', '#d9480f', '#e7e5f5', '#c99a6b', '#6c5ce7'];
