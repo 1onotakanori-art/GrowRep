@@ -429,6 +429,35 @@
 .bossWrap {
   position: relative;
 }
+/* チートデイの残り時間。絵の右上のすみに重ねる（縦の場所を取らない） */
+.cheat {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  padding: 4px 8px;
+  border-radius: 10px;
+  background: rgba(40, 34, 70, 0.86);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.cheat strong {
+  display: block;
+  font-size: 12px;
+  font-weight: 900;
+}
+.cheatOn {
+  background: linear-gradient(100deg, #ffe066, #f0a818);
+  color: #3d2a00;
+}
+/* 0ptの間の知らせ。「筋力を溜める」の場所に出す */
+.charge .restNote {
+  color: var(--raid-buff);
+  font-weight: 900;
+}
 /* 反撃を受けている間の印。体力の数字と同じ行の左に出す（縦の場所を取らない） */
 .counterMark {
   color: var(--raid-buff);

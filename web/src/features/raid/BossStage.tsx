@@ -9,9 +9,10 @@ import {
   freeRaidHpAt,
   type FreeRaidState,
 } from '../../lib/free-raid';
+import { RAID_CHEAT_BONUS, cheatAt, itemClock } from '../../lib/raid-items';
 import { formatDailyDateLabel } from '../../lib/daily-mission';
 import BossArt, { hasDefeatedPicture, hasPose, type BossPose } from './BossArt';
-import ChainMeter from './ChainMeter';
+import ChainMeter, { formatSpan } from './ChainMeter';
 import CoinDrop, { COIN_DROP_MS, freshCoins } from './CoinDrop';
 import styles from './FreeRaid.module.css';
 
@@ -87,6 +88,8 @@ export default function BossStage({
   }, [striking]);
   const width = `${(hp / state.goal) * 100}%`;
   const chain = freeRaidChainAt(state, now);
+  const clock = itemClock(state.items, now);
+  const cheat = state.cleared ? null : cheatAt(state.items, state.me.userId, clock);
 
   return (
     <div>
@@ -131,6 +134,15 @@ export default function BossStage({
             }`}
           />
         </div>
+        {cheat && (
+          <span className={`${styles.cheat} ${cheat.phase === 'boost' ? styles.cheatOn : ''}`}>
+            <strong>
+              <i className="fa-solid fa-burger" aria-hidden="true" /> チートデイ{' '}
+              {cheat.phase === 'rest' ? '0pt' : `${RAID_CHEAT_BONUS}倍`}
+            </strong>
+            残り{formatSpan(Math.max(1, Math.ceil((cheat.until - clock) / 60000)))}
+          </span>
+        )}
         {hit && (
           <span key={`d${hit.id}`} className={styles.damage}>
             {hit.chain && <small>連鎖攻撃</small>}-{formatPoints(hit.points)}

@@ -4,22 +4,28 @@ import {
   attackPoints,
   buildFreeRaidState,
   defaultFreeRaidConfig,
+  rateAt,
   resolveFreeRaidExercises,
   type FreeRaidConfig,
   type FreeRaidPost,
 } from '../free-raid';
 import {
   RAID_GACHA_COST,
+  RAID_GOLD_TITLE_CHANCE,
   RAID_ITEMS,
+  RAID_RANKS,
   RAID_TITLES,
   RAID_TITLE_CHANCE,
   checkPull,
   checkUse,
   drawPrize,
   emptyRaidItems,
+  isGoldTitle,
   itemCount,
   ownedTitles,
+  prizeRank,
   sanitizeRaidItems,
+  titleIdOf,
   type RaidItemsData,
   RAID_GACHA_OPEN_AT as OPEN,
 } from '../raid-items';
@@ -65,26 +71,38 @@ const build = (
   });
 
 describe('ガチャの確率', () => {
-  it('足すと100%で、出るものは必ずある', () => {
-    expect(RAID_ITEMS.reduce((s, i) => s + i.chance, 0) + RAID_TITLE_CHANCE).toBe(100);
-    expect(RAID_TITLE_CHANCE).toBeGreaterThan(0);
+  const N = 10000;
+  const evenly = () => Array.from({ length: N }, (_, i) => drawPrize([], () => (i + 0.5) / N));
+  it('足すと100%で、書いてある確率どおりに出る', () => {
+    const items = RAID_ITEMS.reduce((s, i) => s + i.chance, 0);
+    expect(items + RAID_TITLE_CHANCE + RAID_GOLD_TITLE_CHANCE).toBe(100);
     const seen: Record<string, number> = {};
-    const N = 10000;
-    for (let i = 0; i < N; i++) {
-      const p = drawPrize([], () => (i + 0.5) / N);
-      seen[p.startsWith('title:') ? 'title' : p] = (seen[p.startsWith('title:') ? 'title' : p] || 0) + 1;
-    }
+    evenly().forEach((p) => {
+      const t = titleIdOf(p);
+      const key = !t ? p : isGoldTitle(t) ? 'gold' : 'title';
+      seen[key] = (seen[key] || 0) + 1;
+    });
     RAID_ITEMS.forEach((i) => expect(seen[i.id]).toBe((N * i.chance) / 100));
     expect(seen.title).toBe((N * RAID_TITLE_CHANCE) / 100);
+    expect(seen.gold).toBe((N * RAID_GOLD_TITLE_CHANCE) / 100);
   });
-  it('称号は持っていないものから出て、全部そろったらプロテインになる', () => {
+  it('ランクは、上ほど出にくい', () => {
+    const seen = RAID_RANKS.map((r) => evenly().filter((p) => prizeRank(p) === r).length);
+    expect(seen).toEqual([4800, 3500, 1200, 500]);
+  });
+  it('称号は持っていないものから出て、そろったらアイテムになる', () => {
     const all = Object.keys(RAID_TITLES);
-    const last = () => 0.999999;
-    expect(drawPrize(all.slice(1), last)).toBe(`title:${all[0]}`);
-    expect(drawPrize(all, last)).toBe('protein');
+    const gold = all.filter(isGoldTitle);
+    const plain = all.filter((t) => !isGoldTitle(t));
+    const last = () => 0.999999; // 金の称号
+    const mid = () => 0.97; // ふつうの称号
+    expect(drawPrize(gold.slice(1), last)).toBe(`title:${gold[0]}`);
+    expect(drawPrize(gold, last)).toBe('snack');
+    expect(drawPrize(plain.slice(1), mid)).toBe(`title:${plain[0]}`);
+    expect(drawPrize(plain, mid)).toBe('protein');
     const got: string[] = [];
-    all.forEach(() => got.push(drawPrize(got, last).slice(6)));
-    expect([...got].sort()).toEqual([...all].sort());
+    gold.forEach(() => got.push(drawPrize(got, last).slice(6)));
+    expect([...got].sort()).toEqual([...gold].sort());
   });
 });
 
@@ -99,10 +117,11 @@ describe('コインと番号', () => {
     expect(checkPull(one, 2, RAID_GACHA_COST * 2 - 1, OPEN)).toBe('coins');
     expect(checkPull(one, 2, RAID_GACHA_COST * 2, OPEN)).toBe(null);
   });
-  it('準備中の間は、いつになっても引けない', () => {
+  it('解禁の時刻（12/28 朝7:00）より前は引けない', () => {
     const none = emptyRaidItems();
-    expect(checkPull(none, 1, 99, jst('2026-12-28T07:00:00').getTime())).toBe('early');
-    expect(checkPull(none, 1, 99, jst('2027-01-03T23:59:59').getTime())).toBe('early');
+    expect(OPEN).toBe(jst('2026-12-28T07:00:00').getTime());
+    expect(checkPull(none, 1, 99, OPEN - 1)).toBe('early');
+    expect(checkPull(none, 1, 99, OPEN)).toBe(null);
   });
   it('残りの枚数は、もらった枚数から引いた回数ぶんを引く。中身の読めない記録も1回と数える', () => {
     const three = ['squat', 'pushup', 'dips'].map((s) => post('me', s, 10, `${D}T10:00:00`));
@@ -124,17 +143,18 @@ describe('コインと番号', () => {
       },
       other: { pulls: pulls('snack'), title: 'mochi' },
     });
+    const T = ms(`${D}T10:00:00`);
     expect(itemCount(data.me, 'protein')).toBe(1);
     expect(ownedTitles(data.me)).toEqual(['mochi']);
     expect([data.me.title, data.other.title]).toEqual(['mochi', null]);
-    expect(checkUse(data, 'me', 1, 'protein', 'dips', D)).toBe('stale');
-    expect(checkUse(data, 'me', 2, 'massage', 'dips', D)).toBe('none');
-    expect(checkUse(data, 'me', 2, 'protein', 'squat', D)).toBe('active');
-    expect(checkUse(data, 'me', 2, 'protein', 'squat', '2026-12-29')).toBe(null);
-    expect(checkUse(data, 'me', 2, 'protein', 'dips', D)).toBe(null);
+    expect(checkUse(data, 'me', 1, 'protein', 'dips', T)).toBe('stale');
+    expect(checkUse(data, 'me', 2, 'massage', 'dips', T)).toBe('none');
+    expect(checkUse(data, 'me', 2, 'protein', 'squat', T)).toBe('active');
+    expect(checkUse(data, 'me', 2, 'protein', 'squat', ms('2026-12-29T00:00:00'))).toBe(null);
+    expect(checkUse(data, 'me', 2, 'protein', 'dips', T)).toBe(null);
     // だれかの差し入れが効いている間は、もう1つ使わせない
     data.other.uses.push({ item: 'snack', slot: null, at: ms(`${D}T08:00:00`) });
-    expect(checkUse(data, 'me', 2, 'snack', null, D)).toBe('active');
+    expect(checkUse(data, 'me', 2, 'snack', null, T)).toBe('active');
   });
   it('おかしな記録があっても止まらない', () => {
     expect(sanitizeRaidItems(null, SLOT_IDS)).toEqual({});
@@ -202,6 +222,112 @@ describe('アイテムの効き目', () => {
     const next = build([...done, post('me', 'squat', 100, now)], data, { now, config });
     expect(next.points - after.points).toBeCloseTo(95, 1);
     expect(next.me.recast.squat).toBeCloseTo(0.9);
+  });
+  /** その時刻の攻撃に掛かる、アイテムの倍率（%） */
+  const at = (when: string, uses: Record<string, unknown>) => {
+    const points = (data: RaidItemsData) =>
+      build([post('me', 'squat', 100, when)], data, {
+        now: '2027-01-03T23:59:00',
+        dateKey: '2027-01-03',
+      }).points;
+    return Math.round((points(items({ me: { uses } })) / points({})) * 100);
+  };
+  it('水分補給は3時間、クレアチンは使った日から3日間', () => {
+    const water = { 1: use('water', null, `${D}T09:00:00`) };
+    expect(at(`${D}T08:59:00`, water)).toBe(100);
+    expect(at(`${D}T11:59:00`, water)).toBe(105);
+    expect(at(`${D}T12:00:00`, water)).toBe(100);
+    const creatine = { 1: use('creatine', null, '2026-12-30T21:00:00') };
+    expect(at('2026-12-30T20:00:00', creatine)).toBe(100);
+    expect(at('2027-01-01T23:59:00', creatine)).toBe(105);
+    expect(at('2027-01-02T00:00:00', creatine)).toBe(100);
+  });
+  it('早寝は、次の日の最初の攻撃だけ。まとめて投稿したセットは1回の攻撃とみなす', () => {
+    const data = items({ me: { uses: { 1: use('sleep', null, `${D}T22:00:00`) } } });
+    const s = build(
+      [
+        post('me', 'squat', 100, `${D}T23:00:00`),
+        post('me', 'squat', 50, '2026-12-29T08:00:00'),
+        post('me', 'squat', 50, '2026-12-29T08:00:00'),
+        post('me', 'squat', 100, '2026-12-29T09:00:00'),
+        post('other', 'squat', 100, '2026-12-29T09:00:00'),
+      ],
+      data,
+      { now: '2026-12-29T10:00:00', dateKey: '2026-12-29' },
+    );
+    expect(s.points).toBe(100 + 120 + 100 + 100);
+    expect(s.me.slept).toBe(false);
+    const morning = build([], data, { now: '2026-12-29T07:30:00', dateKey: '2026-12-29' });
+    expect(morning.me.slept).toBe(true);
+    expect(attackPoints(morning, morning.slots[4], 100)).toBe(120);
+  });
+  it('チートデイは8時間0pt、そのあと3時間2倍。0ptの間も回数とコインは付く', () => {
+    const cheat = { 1: use('cheatday', null, `${D}T09:00:00`) };
+    expect(at(`${D}T16:59:00`, cheat)).toBe(0);
+    expect(at(`${D}T17:00:00`, cheat)).toBe(200);
+    expect(at(`${D}T19:59:00`, cheat)).toBe(200);
+    expect(at(`${D}T20:00:00`, cheat)).toBe(100);
+    const s = build(
+      ['squat', 'pushup', 'dips'].map((x) => post('me', x, 10, `${D}T10:00:00`)),
+      items({ me: { uses: cheat } }),
+      { now: `${D}T11:00:00`, config: BASE },
+    );
+    expect([s.points, s.remaining, s.coins.earned]).toEqual([0, s.goal, 3]);
+    expect(s.me.reps.squat).toBe(10);
+    // 0ptの間は、リキャストは減らない
+    expect(s.me.recast.squat).toBe(1);
+    expect(s.attacks[0].cheat).toBe('rest');
+    // 開いたままでも、時間が来たら2倍の表示に替わる
+    expect(attackPoints(s, s.slots[4], 10)).toBe(0);
+    expect(rateAt(s, s.slots[4], ms(`${D}T17:00:00`))).toBe(2);
+  });
+  it('チートデイで0ptの人も、連鎖攻撃の人数には数える', () => {
+    const config = { ...CONFIG, chainFrom: ms(`${D}T00:00:00`), chainMinutes: 180 };
+    const team = ['me', 'a', 'b'].map((u) => post(u, 'squat', 100, `${D}T10:00:00`));
+    const data = items({ me: { uses: { 1: use('cheatday', null, `${D}T09:00:00`) } } });
+    expect(build(team, data, { config }).points).toBe(220);
+  });
+  it('0ptの間の攻撃では、早寝を使ってしまわない', () => {
+    const data = items({
+      me: {
+        uses: {
+          1: use('sleep', null, `${D}T23:00:00`),
+          2: use('cheatday', null, `${D}T23:30:00`),
+        },
+      },
+    });
+    const s = build(
+      [
+        post('me', 'squat', 100, '2026-12-29T07:10:00'),
+        post('me', 'squat', 100, '2026-12-29T08:00:00'),
+      ],
+      data,
+      { now: '2026-12-29T09:00:00', dateKey: '2026-12-29' },
+    );
+    expect(s.points).toBe(240);
+  });
+  it('使える時刻と、レイドの終わりに間に合うかを確かめる', () => {
+    const data = items({
+      me: { pulls: pulls('sleep', 'sleep', 'cheatday', 'cheatday', 'water', 'water') },
+    });
+    const can = (item: 'sleep' | 'cheatday' | 'water', when: string) =>
+      checkUse(data, 'me', data.me.nextUse, item, null, ms(when));
+    expect(can('sleep', `${D}T19:59:00`)).toBe('night');
+    expect(can('sleep', `${D}T20:00:00`)).toBe(null);
+    expect(can('sleep', '2027-01-03T21:00:00')).toBe('late');
+    expect(can('cheatday', '2027-01-03T13:00:00')).toBe(null);
+    expect(can('cheatday', '2027-01-03T13:00:01')).toBe('late');
+    data.me.uses.push(
+      { item: 'sleep', slot: null, at: ms(`${D}T20:30:00`) },
+      { item: 'cheatday', slot: null, at: ms(`${D}T20:30:00`) },
+      { item: 'water', slot: null, at: ms(`${D}T20:30:00`) },
+    );
+    expect(can('sleep', `${D}T23:00:00`)).toBe('active');
+    expect(can('sleep', '2026-12-29T20:00:00')).toBe(null);
+    expect(can('cheatday', '2026-12-29T07:29:00')).toBe('active');
+    expect(can('cheatday', '2026-12-29T07:30:00')).toBe(null);
+    expect(can('water', `${D}T23:29:00`)).toBe('active');
+    expect(can('water', `${D}T23:30:00`)).toBe(null);
   });
   it('アイテムの記録が無ければ、これまでの点と体力は1つも変わらない', () => {
     const config = BASE;

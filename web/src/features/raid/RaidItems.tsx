@@ -9,28 +9,62 @@ import {
   type FreeRaidState,
 } from '../../lib/free-raid';
 import {
+  RAID_CHEAT_BONUS,
+  RAID_CHEAT_BOOST_HOURS,
+  RAID_CHEAT_REST_HOURS,
+  RAID_CREATINE_BONUS,
   RAID_ITEMS,
   RAID_PROTEIN_BONUS,
+  RAID_SLEEP_BONUS,
+  RAID_SLEEP_HOUR,
   RAID_SNACK_BONUS,
   RAID_TITLES,
+  RAID_WATER_BONUS,
+  activeItems,
+  cheatAt,
+  checkUse,
+  effectSpan,
+  isGoldTitle,
+  itemClock,
   itemCount,
   ownedTitles,
   proteinOn,
+  raidItemOf,
   snackOn,
   type RaidItem,
+  type RaidItemError,
   type RaidItemId,
 } from '../../lib/raid-items';
 import { RaidItemRefused } from '../../lib/raid-items-engine';
-import { getDailyBoundariesJST } from '../../lib/daily-mission';
+import { getDailyDateKeyJST } from '../../lib/daily-mission';
+import { formatSpan } from './ChainMeter';
+import { prizePicture } from './gacha-pictures';
+import { useRaidNow } from './useRaidNow';
 import score from '../../views/RaidScoreView.module.css';
 import styles from './Gacha.module.css';
 
-/** 今日の終わりまで、あと何時間か（1時間を切ったら分）。 */
-function untilMidnight(state: FreeRaidState): string {
-  const left = getDailyBoundariesJST(state.dateKey).end.getTime() - state.asOf;
-  const minutes = Math.max(1, Math.round(left / 60000));
-  return minutes >= 60 ? `${Math.floor(minutes / 60)}時間` : `${minutes}分`;
+const HOUR_MS = 60 * 60 * 1000;
+const jstDay = (at: number) => getDailyDateKeyJST(new Date(at));
+
+/** 終わる時刻。日の変わり目は「24:00」、今日でなければ日付も付ける（12/30の24:00）。 */
+function untilLabel(at: number, now: number): string {
+  const until = Math.floor(at / 60000) * 60000;
+  // 24:00 ちょうどは、その前の日の終わりとして出す
+  const day = jstDay(until - 1);
+  const jst = new Date(until + 9 * HOUR_MS);
+  const [h, m] = [jst.getUTCHours(), jst.getUTCMinutes()];
+  const time = h || m ? `${h}:${String(m).padStart(2, '0')}` : '24:00';
+  if (day === jstDay(now)) return `今日の${time}`;
+  if (day === jstDay(now + 24 * HOUR_MS)) return `明日の${time}`;
+  return `${Number(day.slice(5, 7))}/${Number(day.slice(8))}の${time}`;
 }
+
+/** 使えないときに、「使う」の代わりに出す言葉 */
+const LOCKED: Partial<Record<RaidItemError, string>> = {
+  active: '効果中',
+  night: `夜${RAID_SLEEP_HOUR}時から`,
+  late: '終了',
+};
 
 /** 持っているアイテムと、いま効いているもの。 */
 export function ItemCard({ state }: { state: FreeRaidState }) {
@@ -40,29 +74,72 @@ export function ItemCard({ state }: { state: FreeRaidState }) {
   const [open, setOpen] = useState<RaidItemId | null>(null);
   const [slot, setSlot] = useState<FreeRaidSlotId | null>(null);
   const [busy, setBusy] = useState(false);
-  const { myItems, items, dateKey } = state;
+  const { myItems, items } = state;
   const me = state.me.userId;
+  const now = itemClock(items, useRaidNow(state));
   const owned = RAID_ITEMS.map((item) => ({ item, count: itemCount(myItems, item.id) })).filter(
     (r) => r.count > 0,
   );
 
-  const snackBy = snackOn(items, dateKey);
+  const snackBy = snackOn(items, now);
   const countered = !!state.counter && !state.counter.blocked;
-  const active = [
-    ...(snackBy
+  const cheat = cheatAt(items, me, now);
+  const active: { text: string; until: number; note?: string }[] = [
+    ...(cheat
       ? [
-          `${snackBy === me ? 'あなた' : `${state.members.find((m) => m.userId === snackBy)?.userName || '仲間'}さん`}の差し入れで、全員 ${RAID_SNACK_BONUS}倍`,
+          cheat.phase === 'rest'
+            ? {
+                text: 'チートデイで、いまは0pt',
+                until: cheat.until,
+                note: `。そのあと${RAID_CHEAT_BOOST_HOURS}時間は${RAID_CHEAT_BONUS}倍`,
+              }
+            : { text: `チートデイで、あなたの全種目 ${RAID_CHEAT_BONUS}倍`, until: cheat.until },
         ]
       : []),
-    ...FREE_RAID_SLOTS.filter((s) => proteinOn(items, me, s.id, dateKey)).map(
-      (s) => `プロテインで、あなたの${s.label} ${RAID_PROTEIN_BONUS}倍`,
-    ),
+    ...(snackBy
+      ? [
+          {
+            text: `${snackBy === me ? 'あなた' : `${state.members.find((m) => m.userId === snackBy)?.userName || '仲間'}さん`}の差し入れで、全員 ${RAID_SNACK_BONUS}倍`,
+            until: effectSpan({ item: 'snack', at: now }).until,
+          },
+        ]
+      : []),
+    ...activeItems(items, me, now).flatMap(({ item, slot: on, from, until }) => {
+      const label = raidItemOf(item)?.label;
+      if (item === 'protein') {
+        const name = FREE_RAID_SLOTS.find((s) => s.id === on)?.label;
+        return [{ text: `プロテインで、あなたの${name} ${RAID_PROTEIN_BONUS}倍`, until }];
+      }
+      if (item === 'water') {
+        return [{ text: `${label}で、あなたの全種目 ${RAID_WATER_BONUS}倍`, until }];
+      }
+      if (item === 'creatine') {
+        return [{ text: `${label}で、あなたの全種目 ${RAID_CREATINE_BONUS}倍`, until }];
+      }
+      if (item === 'sleep' && (from > now || state.me.slept)) {
+        const day = from > now ? '明日' : '今日';
+        return [{ text: `${label}で、${day}の最初の攻撃 ${RAID_SLEEP_BONUS}倍`, until }];
+      }
+      return [];
+    }),
   ];
 
   /** その種目に使えない理由（使えるなら null） */
   function blocked(item: RaidItem, id: FreeRaidSlotId): string | null {
-    if (item.id === 'protein') return proteinOn(items, me, id, dateKey) ? '効果中' : null;
+    if (item.id === 'protein') return proteinOn(items, me, id, now) ? '効果中' : null;
     return state.me.recast[id] >= 1 ? '元どおり' : null;
+  }
+
+  /** 使う前に知らせること */
+  function hint(item: RaidItem): string | null {
+    const { until } = effectSpan({ item: item.id, at: now });
+    if (item.id === 'massage') return null;
+    if (item.id === 'cheatday') {
+      const rest = untilLabel(now + RAID_CHEAT_REST_HOURS * HOUR_MS, now);
+      return `${rest}までは、攻撃しても0ptです（回数とコインは付きます）。そこから${untilLabel(until, now)}までが${RAID_CHEAT_BONUS}倍。途中でやめることはできません。`;
+    }
+    if (item.id === 'sleep') return '明日の最初の攻撃に効きます。何時に攻撃しても大丈夫です。';
+    return `使った後の攻撃に、${untilLabel(until, now)}まで効きます。`;
   }
 
   function toggle(id: RaidItemId) {
@@ -99,10 +176,15 @@ export function ItemCard({ state }: { state: FreeRaidState }) {
       </div>
       {active.length > 0 && (
         <ul className={styles.active} aria-label="いま効いているもの">
-          {active.map((text) => (
+          {active.map(({ text, until, note }) => (
             <li key={text}>
               <i className="fa-solid fa-bolt" aria-hidden="true" /> {text}
-              <span>今日の24:00まで</span>
+              <span>
+                {untilLabel(until, now)}まで
+                {until - now < 12 * HOUR_MS &&
+                  `（残り${formatSpan(Math.max(1, Math.ceil((until - now) / 60000)))}）`}
+                {note}
+              </span>
             </li>
           ))}
         </ul>
@@ -120,11 +202,13 @@ export function ItemCard({ state }: { state: FreeRaidState }) {
         <ul className={styles.items}>
           {owned.map(({ item, count }) => {
             const on = open === item.id;
-            const taken = item.id === 'snack' && snackBy;
+            // 種目を選ぶものは、選ぶところで種目ごとに確かめる
+            const why = checkUse(items, me, myItems.nextUse, item.id, null, now);
+            const locked = why && LOCKED[why];
             return (
               <li key={item.id}>
                 <div className={styles.item}>
-                  <i className={`fa-solid ${item.icon}`} aria-hidden="true" />
+                  <img src={prizePicture(item.id)} className={styles.picture} alt="" />
                   <span className={styles.itemText}>
                     <strong>
                       {item.label}
@@ -136,13 +220,13 @@ export function ItemCard({ state }: { state: FreeRaidState }) {
                     type="button"
                     className={styles.use}
                     aria-expanded={on}
-                    disabled={!!taken || state.waiting || isGuest}
+                    disabled={!!locked || state.waiting || isGuest}
                     onClick={() => toggle(item.id)}
                   >
-                    {taken ? '効果中' : on ? '閉じる' : '使う'}
+                    {locked ? locked : on ? '閉じる' : '使う'}
                   </button>
                 </div>
-                {on && (
+                {on && !locked && (
                   <div className={styles.useBox}>
                     {item.needsSlot && (
                       <div className={styles.slots} role="radiogroup" aria-label="使う種目">
@@ -164,11 +248,7 @@ export function ItemCard({ state }: { state: FreeRaidState }) {
                         })}
                       </div>
                     )}
-                    {item.id !== 'massage' && (
-                      <p>
-                        使った後の攻撃に効きます。今日の24:00まで、あと{untilMidnight(state)}です。
-                      </p>
-                    )}
+                    {hint(item) && <p>{hint(item)}</p>}
                     <button
                       type="button"
                       className={styles.confirm}
@@ -177,8 +257,10 @@ export function ItemCard({ state }: { state: FreeRaidState }) {
                     >
                       {busy ? (
                         <i className="fa-solid fa-circle-notch spin" />
-                      ) : !item.needsSlot ? (
+                      ) : item.id === 'snack' ? (
                         'みんなに差し入れる'
+                      ) : !item.needsSlot ? (
+                        `${item.label}を使う`
                       ) : slot ? (
                         `${FREE_RAID_SLOTS.find((s) => s.id === slot)?.label}に使う`
                       ) : (
@@ -232,6 +314,7 @@ export function TitleCard({ state }: { state: FreeRaidState }) {
             <button
               key={id}
               type="button"
+              className={isGoldTitle(id) ? styles.gold : undefined}
               aria-pressed={state.myItems.title === id}
               disabled={busy}
               onClick={() => choose(id)}

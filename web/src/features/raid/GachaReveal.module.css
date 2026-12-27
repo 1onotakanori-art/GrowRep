@@ -1,0 +1,422 @@
+/* ガチャを引いたときの演出。tone はランクの光の色で、振っている間に変わっていく */
+.overlay {
+  --glow: 235, 235, 255;
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  overflow: hidden;
+  background: rgba(13, 10, 30, 0.86);
+  animation: fade 0.2s ease-out;
+}
+.toneR {
+  --glow: 77, 150, 255;
+}
+.toneSR {
+  --glow: 255, 196, 40;
+}
+.toneSSR {
+  --glow: 255, 214, 92;
+}
+
+.shaking {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 320px;
+  height: 320px;
+  max-width: 100%;
+}
+.shaking p {
+  position: absolute;
+  bottom: -34px;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.75);
+}
+.shakerBox {
+  position: relative;
+  animation: shake 0.22s ease-in-out infinite alternate;
+}
+.shaker {
+  display: block;
+  width: 150px;
+  filter: drop-shadow(0 0 14px rgba(var(--glow), 0.75));
+}
+.aura {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(var(--glow), 0.6), rgba(var(--glow), 0) 66%);
+}
+.flash {
+  position: fixed;
+  inset: 0;
+  background: rgb(var(--glow));
+  opacity: 0;
+  pointer-events: none;
+  animation: flash 0.4s ease-out;
+}
+.bolts {
+  position: absolute;
+  inset: 0;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  overflow: visible;
+  filter: drop-shadow(0 0 7px rgb(var(--glow)));
+  opacity: 0;
+  animation: bolt 0.55s steps(1);
+}
+
+/* コインを入れる */
+.coinPicture {
+  width: 210px;
+  height: 210px;
+  object-fit: contain;
+  animation: coin-in 0.3s ease-out;
+}
+/* 絵のまわりの余白のぶん、大きく出す */
+.shakerArt {
+  display: block;
+  aspect-ratio: 100 / 130;
+}
+.shakerArt img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transform: scale(1.2);
+}
+/* ふたが開く */
+.burst {
+  position: absolute;
+  top: -92px;
+  width: 260px;
+  height: 200px;
+  background: conic-gradient(
+    from -50deg at 50% 100%,
+    transparent,
+    rgba(var(--glow), 0.9) 25deg,
+    #fff 50deg,
+    rgba(var(--glow), 0.9) 75deg,
+    transparent 100deg
+  );
+  -webkit-mask: radial-gradient(circle at 50% 100%, #000 10%, transparent 72%);
+  mask: radial-gradient(circle at 50% 100%, #000 10%, transparent 72%);
+  transform-origin: 50% 100%;
+  animation: burst 0.3s ease-out;
+}
+
+/* 虹のときは、後ろの光も虹にする */
+.toneSSR .shaking .aura {
+  background: conic-gradient(#ff8787, #ffd43b, #8ce99a, #74c0fc, #da9bff, #ff8787);
+  opacity: 0.8;
+  -webkit-mask: radial-gradient(circle, #000, transparent 66%);
+  mask: radial-gradient(circle, #000, transparent 66%);
+}
+.toneSSR .shaker {
+  filter: drop-shadow(0 0 12px rgba(255, 255, 255, 0.85));
+}
+/* 虹色のシェイカーは、色が流れるように動かす */
+.toneSSR .shakerArt img {
+  animation: hue 1.2s linear infinite;
+}
+/* 虹の前の、一瞬の静けさ。金のシェイカーが暗い中で止まる */
+.overlay:has(.hush) {
+  background: #05030d;
+}
+.hush .shaker {
+  filter: brightness(0.45);
+}
+
+/* SSR の光の輪。虹は、輪とシェイカーと結果の縁だけに使う */
+.halo {
+  position: absolute;
+  width: 152px;
+  height: 152px;
+  border-radius: 50%;
+  background: conic-gradient(#ff8787, #ffd43b, #8ce99a, #74c0fc, #da9bff, #ff8787);
+  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 9px), #000 calc(100% - 8px));
+  mask: radial-gradient(closest-side, transparent calc(100% - 9px), #000 calc(100% - 8px));
+  animation: spin 3s linear infinite;
+}
+.shaking .halo {
+  width: 272px;
+  height: 272px;
+}
+/* 稲妻が落ちたときだけ、輪が広がりから縮んで出る */
+.shaking[role] .halo {
+  animation: spin 3s linear infinite, zoom 0.3s ease-out;
+}
+.cutin .halo {
+  width: min(400px, 96vw);
+  height: min(400px, 96vw);
+}
+
+/* SSR のボス */
+.cutin {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  max-width: 420px;
+}
+.cutin .rays {
+  width: 560px;
+  height: 560px;
+}
+.boss {
+  position: relative;
+  /* 絵のまわりの余白のぶん、大きく出す */
+  width: 124%;
+  max-width: none;
+  margin: -6% -12%;
+  height: auto;
+  filter: drop-shadow(0 0 18px rgba(255, 224, 130, 0.8));
+  animation: zoom 0.5s cubic-bezier(0.2, 1.3, 0.4, 1);
+}
+.slam {
+  position: relative;
+  margin-top: -34px;
+  padding: 0 12px;
+  font-size: 84px;
+  font-style: italic;
+  font-weight: 900;
+  line-height: 1;
+  background: linear-gradient(180deg, #fff6d1 20%, #ffcf3a 55%, #e88f00);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 0 #8a4b00) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.6));
+  animation: slam 0.35s 0.25s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+
+.confetti {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.confetti i {
+  position: absolute;
+  top: -20px;
+  width: 9px;
+  height: 14px;
+  border-radius: 2px;
+  opacity: 0;
+  animation: fall 2.4s ease-in both;
+}
+
+/* 中身 */
+.sheet {
+  position: relative;
+  width: 100%;
+  max-width: 320px;
+  padding: 18px;
+  border: 3px solid transparent;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  text-align: center;
+  box-shadow: var(--shadow-lg);
+  animation: pop 0.35s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+.sheetR {
+  border-color: #4d96ff;
+}
+.sheetSR {
+  border-color: #f5b301;
+  box-shadow: 0 0 34px rgba(255, 196, 40, 0.6);
+}
+.sheetSSR {
+  background:
+    linear-gradient(var(--surface), var(--surface)) padding-box,
+    linear-gradient(120deg, #ff8787, #ffd43b, #8ce99a, #74c0fc, #da9bff) border-box;
+  box-shadow: 0 0 44px rgba(255, 170, 230, 0.75);
+}
+.stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 160px;
+  overflow: hidden;
+}
+.rays {
+  position: absolute;
+  width: 240px;
+  height: 240px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(
+    rgba(var(--glow), 0.5) 0 15deg,
+    transparent 15deg 30deg
+  );
+  -webkit-mask: radial-gradient(circle, #000 20%, transparent 66%);
+  mask: radial-gradient(circle, #000 20%, transparent 66%);
+}
+.picture {
+  position: relative;
+  width: 130px;
+  height: 130px;
+  object-fit: contain;
+}
+.kind {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-2);
+}
+.name {
+  margin: 4px 0;
+  font-size: 22px;
+  font-weight: 900;
+}
+.effect {
+  margin-bottom: 14px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.take {
+  width: 100%;
+  min-height: 48px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-grad);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 800;
+}
+.left {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 42px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #5b6270;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1.4;
+}
+.badgeR {
+  background: #2456d6;
+}
+.badgeSR {
+  background: linear-gradient(100deg, #ffe066, #f0a818);
+  color: #3d2a00;
+}
+.badgeSSR {
+  padding: 0 6px;
+  border: 2px solid transparent;
+  background:
+    linear-gradient(#2b1a45, #2b1a45) padding-box,
+    linear-gradient(120deg, #ff8787, #ffd43b, #8ce99a, #74c0fc, #da9bff) border-box;
+  color: #ffe58a;
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+}
+@keyframes hue {
+  to {
+    filter: hue-rotate(360deg);
+  }
+}
+@keyframes zoom {
+  from {
+    opacity: 0;
+    transform: scale(1.7);
+  }
+}
+@keyframes slam {
+  from {
+    opacity: 0;
+    transform: scale(2.6) rotate(-10deg);
+  }
+}
+@keyframes flash {
+  from {
+    opacity: 0.6;
+  }
+}
+@keyframes bolt {
+  0%,
+  40% {
+    opacity: 1;
+  }
+  20%,
+  70% {
+    opacity: 0;
+  }
+}
+@keyframes fall {
+  0% {
+    opacity: 1;
+    transform: none;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(105vh) rotate(var(--turn));
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes coin-in {
+  from {
+    opacity: 0;
+    transform: translateY(-40px);
+  }
+}
+@keyframes burst {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+}
+@keyframes shake {
+  from {
+    transform: translateY(calc(-14px * var(--amp))) rotate(calc(-11deg * var(--amp)));
+  }
+  to {
+    transform: translateY(calc(14px * var(--amp))) rotate(calc(9deg * var(--amp)));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .overlay,
+  .sheet,
+  .halo,
+  .toneSSR .shakerArt img {
+    animation: none;
+  }
+  .confetti {
+    display: none;
+  }
+}

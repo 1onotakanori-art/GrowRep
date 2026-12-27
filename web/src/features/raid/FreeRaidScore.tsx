@@ -55,6 +55,9 @@ export default function FreeRaidScore({ state }: { state: FreeRaidState }) {
                 <span className={raid.logMarks}>
                   {a.weak && <span className={raid.logWeak}>弱点</span>}
                   {a.chain && <span className={raid.logChain}>連鎖</span>}
+                  {a.cheat && (
+                    <span className={raid.logChain}>{a.cheat === 'rest' ? '休み' : '2倍'}</span>
+                  )}
                 </span>
                 <span className={raid.logPts}>{formatPoints(a.points)}pt</span>
               </li>

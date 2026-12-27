@@ -26,10 +26,15 @@ import {
 } from './daily-mission';
 import {
   RAID_GACHA_COST,
+  RAID_SLEEP_BONUS,
+  cheatAt,
   emptyRaidItems,
   itemBonus,
+  itemClock,
   massagedBetween,
+  sleepOn,
   snackOn,
+  type RaidCheat,
   type RaidItemsData,
   type RaidMemberItems,
 } from './raid-items';
@@ -444,6 +449,8 @@ export interface FreeRaidMember {
   recast: Record<FreeRaidSlotId, number>;
   /** 種目ごとの、いま効いているアイテムの倍率 */
   boost: Record<FreeRaidSlotId, number>;
+  /** 早寝が効いて、今日の最初の攻撃を待っているか */
+  slept: boolean;
   /** 付けている称号（raid-items.ts の RAID_TITLES の id） */
   title: string | null;
 }
@@ -522,6 +529,8 @@ export interface FreeRaidAttack {
   points: number;
   weak: boolean;
   chain: boolean;
+  /** チートデイの間の攻撃か（rest は0pt、boost は2倍） */
+  cheat: RaidCheat['phase'] | null;
   at: Date;
 }
 
@@ -769,9 +778,8 @@ export function buildFreeRaidState({
           FREE_RAID_SLOTS.map((s) => [s.id, personalMultiplier(config, uid, s.id)]),
         ) as Record<FreeRaidSlotId, number>,
         recast: { pushup: 1, dips: 1, pullup: 1, kneeroll: 1, squat: 1 },
-        boost: Object.fromEntries(
-          FREE_RAID_SLOTS.map((s) => [s.id, itemBonus(items, uid, s.id, dateKey)]),
-        ) as Record<FreeRaidSlotId, number>,
+        boost: { pushup: 1, dips: 1, pullup: 1, kneeroll: 1, squat: 1 },
+        slept: false,
         title: items[uid]?.title || null,
         dayKeys: new Set(),
       };
@@ -832,9 +840,10 @@ export function buildFreeRaidState({
   // 反撃は、その姿に初めてなったときの1回だけ（超回復で前の姿に戻っても、くり返さない）
   const counters: FreeRaidCounter[] = [];
   let worst: FreeRaidBossForm = 1;
-  const counterOn = (key: string, until = Infinity) =>
-    counters.some((c) => c.dateKey === key && c.at < until) &&
-    !snackOn(items, key, until);
+  /** いまの時刻（使ったばかりのアイテムも効いているものとして見る） */
+  const clock = itemClock(items, now.getTime());
+  const counterOn = (key: string, at: number, until = at) =>
+    counters.some((c) => c.dateKey === key && c.at < until) && !snackOn(items, at);
   /**
    * 先の攻撃が連鎖で増えたぶん。体力は、3人目がそろった時刻に減らす。
    * さかのぼって減らすと、姿が変わった時刻がずれて、ほかの人の付いた点まで動いてしまう。
@@ -853,6 +862,8 @@ export function buildFreeRaidState({
   const attacks: FreeRaidAttack[] = [];
   const byDay: Record<string, number> = {};
   const slotPoints = emptyReps();
+  /** 人と日ごとの、点が付く最初の攻撃の時刻（早寝はこれだけに効く） */
+  const firstAt: Record<string, number> = {};
   /** 自分がその日にやった種目 */
   const myKinds: Record<string, Set<FreeRaidSlotId>> = {};
   const recentHits: FreeRaidRecentHit[] = [];
@@ -861,24 +872,29 @@ export function buildFreeRaidState({
     const { userId: uid, value, slot, date, key } = h;
     const chainAt = chained.get(h) ?? null;
     const chain = chainAt !== null;
+    const at = date.getTime();
+    const cheat = cheatAt(items, uid, at);
+    const resting = cheat?.phase === 'rest';
+    // チートデイの0ptの間の攻撃では、早寝もリキャストも使わない
+    if (!resting) firstAt[`${uid}_${key}`] ??= at;
+    const slept = firstAt[`${uid}_${key}`] === at && sleepOn(items, uid, at);
     let plain =
       value *
       pointsPerRep(config, uid, slot) *
       bonusOf(key, slot, date) *
-      itemBonus(items, uid, slot.id, key, date.getTime()) *
-      (counterOn(key, date.getTime()) ? FREE_RAID_COUNTER_RATE : 1);
-    if (recastFrom !== null && date.getTime() >= recastFrom) {
-      const at = date.getTime();
+      itemBonus(items, uid, slot.id, at) *
+      (slept ? RAID_SLEEP_BONUS : 1) *
+      (counterOn(key, at) ? FREE_RAID_COUNTER_RATE : 1);
+    if (recastFrom !== null && at >= recastFrom && !resting) {
       const { factor, down } = applyRecast(downAt(uid, slot, at), value * slot.multiplier);
       plain *= factor;
       cooling[`${uid}_${slot.id}`] = { uid, slot, down, at };
     }
     const pts = plain * (chain ? FREE_RAID_CHAIN_BONUS : 1);
-    if (isChainRule(date) && date.getTime() >= recentFrom) {
-      recentHits.push({ userId: uid, at: date.getTime(), points: pts, chain });
+    if (isChainRule(date) && at >= recentFrom) {
+      recentHits.push({ userId: uid, at, points: pts, chain });
     }
-    regenUntil(date.getTime());
-    const at = date.getTime();
+    regenUntil(at);
     if (chainAt !== null && chainAt > at) {
       pending.push({ at: chainAt, points: pts - plain });
       hp -= plain;
@@ -925,6 +941,7 @@ export function buildFreeRaidState({
         points: pts,
         weak: weakSlotOf(key).id === slot.id,
         chain,
+        cheat: cheat?.phase ?? null,
         at: date,
       });
     }
@@ -974,6 +991,10 @@ export function buildFreeRaidState({
   const list = Object.values(members);
   const total = roundPoints(list.reduce((s, m) => s + m.points, 0));
   list.forEach((m) => {
+    m.slept = firstAt[`${m.userId}_${dateKey}`] === undefined && sleepOn(items, m.userId, clock);
+    FREE_RAID_SLOTS.forEach(({ id }) => {
+      m.boost[id] = itemBonus(items, m.userId, id, clock) * (m.slept ? RAID_SLEEP_BONUS : 1);
+    });
     m.points = roundPoints(m.points);
     m.todayPoints = roundPoints(m.todayPoints);
     m.slotPoints = splitPoints(m.slotPoints, m.points);
@@ -1024,7 +1045,7 @@ export function buildFreeRaidState({
       rate: roundPoints(
         pointsPerRep(config, userId, slot) * bonusOf(dateKey, slot, now) *
           me.boost[slot.id] *
-          (counterOn(dateKey) ? FREE_RAID_COUNTER_RATE : 1) *
+          (counterOn(dateKey, clock, Infinity) ? FREE_RAID_COUNTER_RATE : 1) *
           me.recast[slot.id],
       ),
       recast: me.recast[slot.id],
@@ -1062,7 +1083,7 @@ export function buildFreeRaidState({
     stageOn: now.getTime() >= config.stageFrom,
     stageFrom: config.stageFrom,
     counter: todayCounter
-      ? { ...todayCounter, blocked: !counterOn(dateKey) }
+      ? { ...todayCounter, blocked: !counterOn(dateKey, clock, Infinity) }
       : null,
     waiting: now < freeRaidStartAt(),
   };
@@ -1106,6 +1127,21 @@ export function chainBonusAt(state: FreeRaidState, now: number): number {
   return freeRaidChainAt(state, now)?.mine ? FREE_RAID_CHAIN_BONUS : 1;
 }
 
+/** 自分のその種目に、いま掛かるアイテムの倍率。開いたままでも、時間で切れるものが切れるように出す。 */
+export function boostAt(state: FreeRaidState, slotId: FreeRaidSlotId, now: number): number {
+  const { items, me } = state;
+  const at = itemClock(items, now);
+  return (
+    itemBonus(items, me.userId, slotId, at) *
+    (me.slept && sleepOn(items, me.userId, at) ? RAID_SLEEP_BONUS : 1)
+  );
+}
+
+/** 自分がいまその種目をやったときの、1回あたりのポイント。 */
+export function rateAt(state: FreeRaidState, s: FreeRaidSlotState, now: number): number {
+  return roundPoints(pointsAtFull(state, s, now) * s.recast * chainBonusAt(state, now));
+}
+
 /** 自分がその種目を reps 回やったときのポイント。リキャストで下がっていくぶんも入れる。 */
 export function attackPoints(
   state: FreeRaidState,
@@ -1113,7 +1149,7 @@ export function attackPoints(
   reps: number,
   now = state.asOf,
 ): number {
-  const full = pointsAtFull(state, s) * chainBonusAt(state, now);
+  const full = pointsAtFull(state, s, now) * chainBonusAt(state, now);
   if (!state.recastOn) return roundPoints(reps * full);
   return roundPoints(
     reps * full * applyRecast(1 - s.recast, reps * s.slot.multiplier).factor,
@@ -1121,11 +1157,11 @@ export function attackPoints(
 }
 
 /** リキャストが元どおりのときの、1回あたりのポイント。 */
-function pointsAtFull(state: FreeRaidState, s: FreeRaidSlotState): number {
+function pointsAtFull(state: FreeRaidState, s: FreeRaidSlotState, now: number): number {
   return (
     roundPoints(s.slot.multiplier * s.personal) *
     (s.weak ? FREE_RAID_WEAK_BONUS : 1) *
-    s.boost *
+    boostAt(state, s.slot.id, now) *
     (state.counter && !state.counter.blocked ? FREE_RAID_COUNTER_RATE : 1) *
     (!state.chainOn && state.today.rally ? FREE_RAID_RALLY_BONUS : 1)
   );
