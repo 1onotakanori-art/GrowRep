@@ -43,7 +43,7 @@ export const FREE_RAID_CHAIN_MINUTES = 180;
 export const FREE_RAID_CHAIN_MEMBERS = 3;
 export const FREE_RAID_CHAIN_BONUS = 1.1;
 /** この時刻（JST）の攻撃から連鎖攻撃。それより前の攻撃は総攻撃のままで、付いた点を変えない */
-export const FREE_RAID_CHAIN_FROM = '2026-12-28T00:00:00+09:00';
+export const FREE_RAID_CHAIN_FROM = '2026-12-27T09:15:00+09:00';
 /** 前のルールの総攻撃になる人数と、その日の全員のダメージに掛ける倍率 */
 export const FREE_RAID_RALLY_MEMBERS = 3;
 export const FREE_RAID_RALLY_BONUS = 1.1;
