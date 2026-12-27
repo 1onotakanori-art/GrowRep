@@ -53,22 +53,22 @@ const build = (posts: FreeRaidPost[], now: string, { config = START, items = {} 
   });
 
 describe('姿ごとの超回復', () => {
-  it('8,000・6,000・4,000・2,000を切るごとに 5→8→10→12→15pt になる', () => {
+  it('8,000・6,000・4,000・2,000を切るごとに 5→6→7→8→9pt になる', () => {
     const rates = [1000, 2001, 4001, 6001, 8001].map((n) => {
       const s = build([post('me', n, `${D}T09:00:00`)], `${D}T09:00:00`);
       return [freeRaidRegenAt(s, s.asOf), nextStage(s, s.asOf)];
     });
     expect(rates).toEqual([
-      [5, { hp: 8000, perHour: 8 }],
-      [8, { hp: 6000, perHour: 10 }],
-      [10, { hp: 4000, perHour: 12 }],
-      [12, { hp: 2000, perHour: 15 }],
-      [15, null],
+      [5, { hp: 8000, perHour: 6 }],
+      [6, { hp: 6000, perHour: 7 }],
+      [7, { hp: 4000, perHour: 8 }],
+      [8, { hp: 2000, perHour: 9 }],
+      [9, null],
     ]);
   });
   it('回復して前の姿に戻ったら、そこからは前の速さになる。画面の体力も同じ', () => {
-    // 7,984 から 8pt×2時間で 8,000、そこから 5pt×2時間
-    const posts = [post('me', 2016, `${D}T09:00:00`)];
+    // 7,988 から 6pt×2時間で 8,000、そこから 5pt×2時間
+    const posts = [post('me', 2012, `${D}T09:00:00`)];
     const s = build(posts, `${D}T09:00:00`);
     expect(build(posts, `${D}T13:00:00`).remaining).toBe(8010);
     expect(freeRaidHpAt(s, jst(`${D}T13:00:00`).getTime())).toBe(8010);
@@ -76,13 +76,13 @@ describe('姿ごとの超回復', () => {
   it('基準の速さを下げると、どの姿でも同じ割合で弱くなる', () => {
     const config = { ...START, regen: [{ from: 0, perHour: 2.5 }] };
     const s = build([post('me', 4001, `${D}T09:00:00`)], `${D}T09:00:00`, { config });
-    expect(freeRaidRegenAt(s, s.asOf)).toBe(5);
+    expect(freeRaidRegenAt(s, s.asOf)).toBe(3.5);
   });
   it('始まる時刻より前の体力は変えない', () => {
     const posts = [post('me', 5000, `${D}T09:00:00`)];
     const s = build(posts, `${D}T14:00:00`, { config: from(`${D}T12:00:00`) });
-    // 3時間は5pt、2時間は10pt
-    expect(s.remaining).toBe(5000 + 15 + 20);
+    // 3時間は5pt、2時間は7pt
+    expect(s.remaining).toBe(5000 + 15 + 14);
   });
 });
 
