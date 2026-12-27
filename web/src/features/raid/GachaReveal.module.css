@@ -112,6 +112,16 @@
   animation: burst 0.3s ease-out;
 }
 
+/* 虹のときは、後ろの光も虹にする */
+.toneSSR .shaking .aura {
+  background: conic-gradient(#ff8787, #ffd43b, #8ce99a, #74c0fc, #da9bff, #ff8787);
+  opacity: 0.8;
+  -webkit-mask: radial-gradient(circle, #000, transparent 66%);
+  mask: radial-gradient(circle, #000, transparent 66%);
+}
+.toneSSR .shaker {
+  filter: drop-shadow(0 0 12px rgba(255, 255, 255, 0.85));
+}
 /* 虹色のシェイカーは、色が流れるように動かす */
 .toneSSR .shakerArt img {
   animation: hue 1.2s linear infinite;
@@ -138,6 +148,9 @@
 .shaking .halo {
   width: 272px;
   height: 272px;
+}
+/* 稲妻が落ちたときだけ、輪が広がりから縮んで出る */
+.shaking[role] .halo {
   animation: spin 3s linear infinite, zoom 0.3s ease-out;
 }
 .cutin .halo {
