@@ -24,7 +24,7 @@ export const RAID_ITEMS_DOC = 'free_raid_items';
 /** ガチャ1回のコイン */
 export const RAID_GACHA_COST = 2;
 /** ガチャを引けるようになる時刻。景品を入れ替えている間は、だれも引けない */
-export const RAID_GACHA_OPEN_AT = Infinity;
+export const RAID_GACHA_OPEN_AT = 0; // お試しでは、いつでも引ける
 /** 倍率と、効く長さ */
 export const RAID_PROTEIN_BONUS = 1.1;
 export const RAID_SNACK_BONUS = 1.1;

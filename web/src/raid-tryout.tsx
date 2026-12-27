@@ -5,7 +5,7 @@
 // ?frame=390x664 を付けると、その大きさのスマホの枠に入れて見せる（撮影用）。
 // ?day=5 で、仲間と何日か戦った途中から始める（数字は架空。ステータスのタブの見本用）。
 // ?m=腕立て,ディップス,懸垂,膝コロ,スクワット で自分の個人倍率を渡せる。
-import { StrictMode, useCallback, useState } from 'react';
+import { StrictMode, useCallback, useEffect, useState } from 'react';
 import GachaReveal, { showOf, type GachaShow } from './features/raid/GachaReveal';
 import { createRoot } from 'react-dom/client';
 import './styles/global.css';
@@ -35,6 +35,7 @@ import {
   runPreviewAction,
 } from './lib/free-raid-preview';
 import {
+  RAID_ITEMS,
   RAID_ITEM_ERRORS,
   checkPull,
   checkUse,
@@ -100,7 +101,7 @@ const EXTRA_COINS = params.has('coins') ? Number(params.get('coins')) || 0 : 12;
 const ITEMS: RaidItemsData = {
   [ME]: {
     ...emptyRaidItems(),
-    prizes: params.get('empty') === '1' ? [] : ['protein', 'massage', 'snack', 'title:mochi'],
+    prizes: params.get('empty') === '1' ? [] : [...RAID_ITEMS.map((i) => i.id), 'title:mochi'],
   },
   preview_a: { ...emptyRaidItems(), prizes: ['title:sanganichi'], title: 'sanganichi' },
 };
@@ -198,7 +199,7 @@ function Tryout() {
     },
     spend: async (item: RaidItemId, slot: FreeRaidSlotId | null) => {
       const mine = ITEMS[ME];
-      const refused = checkUse(ITEMS, ME, state.myItems.nextUse, item, slot, state.dateKey);
+      const refused = checkUse(ITEMS, ME, state.myItems.nextUse, item, slot, previewNow().getTime());
       if (refused) throw new Error(RAID_ITEM_ERRORS[refused]);
       ITEMS[ME] = {
         ...mine,
@@ -250,31 +251,31 @@ function Tryout() {
   );
 }
 
-// 新しい景品の案（まだ決まっていない。演出を見るためだけ）
-const MALLET: GachaShow = {
-  rank: 'SSR',
-  kind: 'アイテム（案）',
-  name: '鏡開きの木槌',
-  effect: 'ボスに150ptの一撃',
-  icon: 'fa-hammer',
-};
 const SHOWS: [string, GachaShow][] = [
-  ['N', showOf('protein')],
-  ['R', showOf('massage')],
-  ['SR', showOf('snack')],
-  ['SSR 称号', showOf('title:hinode')],
-  ['SSR 木槌', MALLET],
+  ['N プロテイン', showOf('protein')],
+  ['N 水分補給', showOf('water')],
+  ['R ストレッチ', showOf('massage')],
+  ['R 早寝', showOf('sleep')],
+  ['R 称号', showOf('title:mochi')],
+  ['SR クレアチン', showOf('creatine')],
+  ['SR 差し入れ', showOf('snack')],
+  ['SSR チートデイ', showOf('cheatday')],
+  ['SSR 金の称号', showOf('title:hinode')],
 ];
 
 /** ?gacha=1 で、ランクごとの演出を1つずつ見る */
 function GachaTryout() {
   const [show, setShow] = useState<GachaShow | null>(null);
   const close = useCallback(() => setShow(null), []);
+  // ?prize=cheatday なら、開いてすぐその演出を出す（撮影用）
+  useEffect(() => {
+    if (forced) setShow(showOf(forced));
+  }, []);
   return (
     <div style={{ padding: '24px 16px', display: 'grid', gap: 10 }}>
       <h2 style={{ fontSize: 20 }}>ガチャの演出の見本</h2>
       <p style={{ fontSize: 13, color: 'var(--text-2)' }}>
-        押すと、そのランクの演出が出ます。飾りの絵は仮です。コインは減りません。
+        押すと、その景品が出たときの演出が見られます。コインは減りません。絵の無い景品は、仮の印です。
       </p>
       {SHOWS.map(([label, s]) => (
         <button
@@ -282,7 +283,7 @@ function GachaTryout() {
           type="button"
           onClick={() => setShow(s)}
           style={{
-            minHeight: 52,
+            minHeight: 46,
             borderRadius: 14,
             border: '1.5px solid var(--border-strong)',
             background: 'var(--surface)',
