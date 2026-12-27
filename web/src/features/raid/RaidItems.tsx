@@ -49,11 +49,11 @@ export function ItemCard({ state }: { state: FreeRaidState }) {
   const active = [
     ...(snackBy
       ? [
-          `${state.members.find((m) => m.userId === snackBy)?.userName || '仲間'}さんの差し入れで、全員 ×${RAID_SNACK_BONUS}`,
+          `${snackBy === me ? 'あなた' : `${state.members.find((m) => m.userId === snackBy)?.userName || '仲間'}さん`}の差し入れで、全員 ${RAID_SNACK_BONUS}倍`,
         ]
       : []),
     ...FREE_RAID_SLOTS.filter((s) => proteinOn(items, me, s.id, dateKey)).map(
-      (s) => `プロテインで、あなたの${s.label} ×${RAID_PROTEIN_BONUS}`,
+      (s) => `プロテインで、あなたの${s.label} ${RAID_PROTEIN_BONUS}倍`,
     ),
   ];
 
