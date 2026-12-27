@@ -52,7 +52,7 @@
   margin-bottom: -3px;
   font-size: 10px;
   font-weight: 700;
-  color: var(--accent);
+  color: var(--text-2);
 }
 .me .row {
   color: var(--text);
