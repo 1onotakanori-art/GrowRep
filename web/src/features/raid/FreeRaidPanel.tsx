@@ -40,6 +40,7 @@ import {
   regenPerHourAt,
   freeRaidRegenAt,
   rateAt,
+  slotMultiplier,
   type FreeRaidSlotId,
   type FreeRaidState,
 } from '../../lib/free-raid';
@@ -253,7 +254,7 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
                 {s.slot.label}
                 <span className={styles.rateSub}>
                   {s.exerciseKey
-                    ? `種目 ×${formatRate(s.slot.multiplier)} ・ あなた ×${s.personal.toFixed(1)}` +
+                    ? `種目 ×${formatRate(slotMultiplier(s.slot, now))} ・ あなた ×${s.personal.toFixed(1)}` +
                       (s.weak ? ` ・ 弱点 ×${FREE_RAID_WEAK_BONUS}` : '') +
                       (boostAt(state, s.slot.id, now) !== 1
                         ? ` ・ アイテム ×${formatRate(boostAt(state, s.slot.id, now))}`
@@ -307,7 +308,7 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
           <p className={base.distNote}>
             リキャスト: 同じ種目をやるほど、その種目の倍率がゆるく下がります。
             {FREE_RAID_SLOTS.map(
-              (s) => `${s.label}${Math.round(FREE_RAID_RECAST_POINTS / s.multiplier)}回`,
+              (s) => `${s.label}${Math.round(FREE_RAID_RECAST_POINTS / slotMultiplier(s, now))}回`,
             ).join('、')}
             でそれぞれ{FREE_RAID_RECAST_DROP}下がり、×{FREE_RAID_RECAST_FLOOR}
             より下にはなりません。{FREE_RAID_RECAST_HOURS}時間で{FREE_RAID_RECAST_DROP}
