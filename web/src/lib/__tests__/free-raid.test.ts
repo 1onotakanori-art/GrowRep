@@ -609,6 +609,22 @@ describe('ステータスの画面', () => {
       loginDays: ['2026-12-26', '2026-12-27'],
     });
   });
+  it('ガチャ解禁記念の10枚は、12/28に開いた人だけに1回', () => {
+    const earned = (dateKey: string, freeRaidLogins: string[]) =>
+      buildFreeRaidState({
+        dateKey,
+        now: jst(`${dateKey}T12:00:00`),
+        userId: 'me',
+        config: CONFIG,
+        exercises: KEYS,
+        posts: [],
+        usersMap: { me: { freeRaidLogins } },
+      }).coins.earned;
+    expect(earned('2026-12-28', [])).toBe(0);
+    expect(earned('2026-12-28', ['2026-12-28', '2026-12-28'])).toBe(11);
+    expect(earned('2026-12-29', ['2026-12-28', '2026-12-29'])).toBe(12);
+    expect(earned('2026-12-29', ['2026-12-27', '2026-12-29'])).toBe(2);
+  });
   it('みんなのパワーは個人倍率。設定が無い人は1.0', () => {
     const s = build([]);
     const power = (id: string) => s.members.find((m) => m.userId === id)?.power;
