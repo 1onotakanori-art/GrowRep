@@ -1,10 +1,5 @@
 import { useEffect } from 'react';
-import {
-  FREE_RAID_BOSS_NAME,
-  FREE_RAID_SLOTS,
-  type FreeRaidBossForm,
-  type FreeRaidSlotId,
-} from '../../lib/free-raid';
+import { FREE_RAID_BOSS_NAME, type FreeRaidBossForm } from '../../lib/free-raid';
 
 /** 立ち姿、攻撃を受けた瞬間、超回復でプロテインを飲むところ。 */
 export type BossPose = 'stand' | 'damage' | 'recovery';
@@ -47,21 +42,6 @@ export function hasPose(form: FreeRaidBossForm, pose: BossPose): boolean {
 export const hasDefeatedPicture = hasPictures && !!files[DEFEATED];
 
 const DEFEATED_SCALE = 0.82;
-
-/** ボスが種目をやっている絵（boss_train_種目.png）。届いている種目だけを使う。姿によらず同じ絵 */
-const trainingOf = (slot: FreeRaidSlotId) => files[`./boss/boss_train_${slot}.png`];
-const TRAINING = FREE_RAID_SLOTS.map((s) => s.id).filter((id) => trainingOf(id));
-
-/** 種目の絵をランダムに1つ選ぶ。続けて同じ絵は出さない。絵が1枚も無ければ null。 */
-export function pickTraining(last: FreeRaidSlotId | null): FreeRaidSlotId | null {
-  const pool = TRAINING.length > 1 ? TRAINING.filter((id) => id !== last) : TRAINING;
-  return pool[Math.floor(Math.random() * pool.length)] ?? null;
-}
-
-/** 種目の絵を先に読み込んでおく（出る瞬間に間に合わせる）。 */
-export function preloadTraining() {
-  for (const id of TRAINING) new Image().src = trainingOf(id);
-}
 
 const LINE = '#b9ae95';
 const INK = '#3a2f2a';
@@ -122,13 +102,10 @@ const ARM_SCALE: Record<FreeRaidBossForm, number> = {
 export default function BossArt({
   form,
   pose,
-  training = null,
   className,
 }: {
   form: FreeRaidBossForm;
   pose: BossPose;
-  /** 反撃中にやっている種目。あれば立ち姿の代わりに見せる */
-  training?: FreeRaidSlotId | null;
   className?: string;
 }) {
   // 攻撃した瞬間に絵が間に合うよう、今の姿の演出を先に読み込んでおく
@@ -144,15 +121,10 @@ export default function BossArt({
   if (hasPictures) {
     let scale = 1;
     if (form === 0) scale = hasDefeatedPicture ? DEFEATED_SCALE : 1;
-    else if (training) scale = 1;
     else if (pose !== 'stand') scale = POSE_SCALE[pose][form - 1];
     return (
       <img
-        src={
-          (form !== 0 && training && trainingOf(training)) ||
-          pictureOf(form, pose) ||
-          pictureOf(form, 'stand')
-        }
+        src={pictureOf(form, pose) || pictureOf(form, 'stand')}
         style={{ scale: String(scale) }}
         width={800}
         height={600}
