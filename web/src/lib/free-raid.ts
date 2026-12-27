@@ -70,7 +70,7 @@ export const FREE_RAID_STAGE_REGEN = [1, 1.2, 1.4, 1.6, 1.8];
 /** 反撃を受けている間の、全員のダメージの倍率 */
 export const FREE_RAID_COUNTER_RATE = 0.9;
 /** この時刻（JST）から、姿ごとの超回復と反撃。それより前の体力と点は変えない */
-export const FREE_RAID_STAGE_FROM = '2026-12-28T00:00:00+09:00';
+export const FREE_RAID_STAGE_FROM = '2026-12-27T15:50:00+09:00';
 const HOUR_MS = 60 * 60 * 1000;
 /**
  * リキャスト。種目倍率を掛けた 100pt ぶん（スクワット100回、腕立て50回など）で 0.1 下がり、
