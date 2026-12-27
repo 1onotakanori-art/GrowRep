@@ -29,6 +29,10 @@ export const RAID_SNACK_BONUS = 1.1;
 
 export type RaidItemId = 'protein' | 'massage' | 'snack';
 
+/** 景品のランク。後ろほど出にくく、引いたときの演出が豪華になる */
+export type RaidRank = 'N' | 'R' | 'SR' | 'SSR';
+export const RAID_RANKS: RaidRank[] = ['N', 'R', 'SR', 'SSR'];
+
 export interface RaidItem {
   id: RaidItemId;
   label: string;
@@ -37,6 +41,7 @@ export interface RaidItem {
   effect: string;
   /** 使うときに種目を1つ選ぶか */
   needsSlot: boolean;
+  rank: RaidRank;
   /** 出る確率（%） */
   chance: number;
 }
@@ -48,6 +53,7 @@ export const RAID_ITEMS: RaidItem[] = [
     icon: 'fa-bottle-water',
     effect: `自分の1種目が、使った日の間 ${RAID_PROTEIN_BONUS}倍`,
     needsSlot: true,
+    rank: 'N',
     chance: 45,
   },
   {
@@ -56,6 +62,7 @@ export const RAID_ITEMS: RaidItem[] = [
     icon: 'fa-hands',
     effect: '自分の1種目のリキャストを、すぐ元どおりに',
     needsSlot: true,
+    rank: 'R',
     chance: 20,
   },
   {
@@ -64,23 +71,26 @@ export const RAID_ITEMS: RaidItem[] = [
     icon: 'fa-gift',
     effect: `全員のダメージが、使った日の間 ${RAID_SNACK_BONUS}倍`,
     needsSlot: false,
+    rank: 'SR',
     chance: 10,
   },
 ];
-/** 残りは称号。まだ持っていないものから出る */
-export const RAID_TITLE_CHANCE =
-  100 - RAID_ITEMS.reduce((sum, item) => sum + item.chance, 0);
+/** 称号と金の称号が出る確率（%）。それぞれ、まだ持っていないものから出る */
+export const RAID_TITLE_CHANCE = 17;
+export const RAID_GOLD_TITLE_CHANCE = 8;
 
 export const RAID_TITLES: Record<string, string> = {
   hatsumode: '初詣はジム派',
   neshogatsu: '寝正月とは無縁',
   mochi: '餅よりプロテイン',
   otoshidama: 'お年玉は筋肉',
+  toshikoshi: '年越しパンプ',
   sanganichi: '三が日の鉄人',
   hinode: '初日の出トレーニー',
-  toshikoshi: '年越しパンプ',
   chokaifuku: '超回復の達人',
 };
+const GOLD_TITLES = ['sanganichi', 'hinode', 'chokaifuku'];
+export const isGoldTitle = (id: string): boolean => GOLD_TITLES.includes(id);
 
 /** 引いて出るもの。称号は 'title:mochi' の形 */
 export type RaidPrize = RaidItemId | `title:${string}`;
@@ -188,9 +198,16 @@ export function ownedTitles(mine: RaidMemberItems): string[] {
   return [...new Set(mine.prizes.map(titleIdOf).filter((t): t is string => !!t))];
 }
 
+/** その景品のランク。 */
+export function prizeRank(prize: RaidPrize): RaidRank {
+  const title = titleIdOf(prize);
+  if (title) return isGoldTitle(title) ? 'SSR' : 'R';
+  return raidItemOf(prize)?.rank || 'N';
+}
+
 /**
  * ガチャを1回引く。random は 0 以上 1 未満の数を返す関数。
- * 称号が全部そろっていたら、代わりにプロテインが出る（はずれは無い）。
+ * 称号がそろっていたら代わりにプロテイン、金の称号なら差し入れが出る（はずれは無い）。
  */
 export function drawPrize(owned: string[], random: () => number): RaidPrize {
   let r = random() * 100;
@@ -198,8 +215,11 @@ export function drawPrize(owned: string[], random: () => number): RaidPrize {
     if (r < item.chance) return item.id;
     r -= item.chance;
   }
-  const rest = Object.keys(RAID_TITLES).filter((t) => !owned.includes(t));
-  if (rest.length === 0) return 'protein';
+  const gold = r >= RAID_TITLE_CHANCE;
+  const rest = Object.keys(RAID_TITLES).filter(
+    (t) => isGoldTitle(t) === gold && !owned.includes(t),
+  );
+  if (rest.length === 0) return gold ? 'snack' : 'protein';
   return `title:${rest[Math.min(rest.length - 1, Math.floor(random() * rest.length))]}`;
 }
 

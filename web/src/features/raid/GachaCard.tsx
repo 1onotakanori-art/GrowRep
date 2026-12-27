@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { useToast } from '../../context/ToastContext';
@@ -8,21 +7,45 @@ import {
   RAID_GACHA_COST,
   RAID_GACHA_OPEN_AT,
   RAID_GACHA_OPEN_LABEL,
+  RAID_GOLD_TITLE_CHANCE,
   RAID_ITEMS,
+  RAID_RANKS,
   RAID_TITLES,
   RAID_TITLE_CHANCE,
-  raidItemOf,
-  titleIdOf,
+  isGoldTitle,
   type RaidPrize,
 } from '../../lib/raid-items';
 import { RaidItemRefused } from '../../lib/raid-items-engine';
 import CoinArt from './CoinArt';
+import GachaReveal, { RankBadge, showOf } from './GachaReveal';
 import ShakerArt from './ShakerArt';
 import score from '../../views/RaidScoreView.module.css';
 import styles from './Gacha.module.css';
 
-/** シェイカーを振る長さ（ミリ秒）。中身はもう決まって保存されている */
-const SHAKE_MS = 1500;
+/** 「出るものと確率」の並び。ランクの高い順 */
+const LINEUP = [
+  ...RAID_ITEMS,
+  {
+    id: 'title',
+    label: '称号',
+    icon: 'fa-medal',
+    effect: `全${titleCount(false)}種。まだ持っていないものが出る`,
+    rank: 'R' as const,
+    chance: RAID_TITLE_CHANCE,
+  },
+  {
+    id: 'gold',
+    label: '金の称号',
+    icon: 'fa-crown',
+    effect: `全${titleCount(true)}種。まだ持っていないものが出る`,
+    rank: 'SSR' as const,
+    chance: RAID_GOLD_TITLE_CHANCE,
+  },
+].sort((a, b) => RAID_RANKS.indexOf(b.rank) - RAID_RANKS.indexOf(a.rank));
+
+function titleCount(gold: boolean): number {
+  return Object.keys(RAID_TITLES).filter((t) => isGoldTitle(t) === gold).length;
+}
 
 /** コインで引くシェイカーガチャ。 */
 export default function GachaCard({ state }: { state: FreeRaidState }) {
@@ -112,9 +135,9 @@ export default function GachaCard({ state }: { state: FreeRaidState }) {
       <details className={styles.odds}>
         <summary>出るものと確率</summary>
         <ul>
-          {RAID_ITEMS.map((i) => (
+          {LINEUP.map((i) => (
             <li key={i.id}>
-              <i className={`fa-solid ${i.icon}`} aria-hidden="true" />
+              <RankBadge rank={i.rank} />
               <span>
                 <strong>{i.label}</strong>
                 {i.effect}
@@ -122,88 +145,15 @@ export default function GachaCard({ state }: { state: FreeRaidState }) {
               <b>{i.chance}%</b>
             </li>
           ))}
-          <li>
-            <i className="fa-solid fa-medal" aria-hidden="true" />
-            <span>
-              <strong>称号</strong>
-              全{Object.keys(RAID_TITLES).length}種。まだ持っていないものが出る
-            </span>
-            <b>{RAID_TITLE_CHANCE}%</b>
-          </li>
         </ul>
       </details>
-      {prize && <PrizeModal prize={prize} left={coins.total} onClose={() => setPrize(null)} />}
-    </div>
-  );
-}
-
-function PrizeModal({
-  prize,
-  left,
-  onClose,
-}: {
-  prize: RaidPrize;
-  left: number;
-  onClose: () => void;
-}) {
-  const [shaking, setShaking] = useState(true);
-  const item = raidItemOf(prize);
-  const title = titleIdOf(prize);
-
-  useEffect(() => {
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const id = window.setTimeout(() => setShaking(false), still ? 0 : SHAKE_MS);
-    return () => window.clearTimeout(id);
-  }, []);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    document.body.style.overflow = 'hidden';
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      document.body.style.overflow = '';
-    };
-  }, [onClose]);
-
-  return createPortal(
-    <div
-      className={styles.overlay}
-      // 振っている間に押したら、すぐ中身を見せる
-      onClick={() => (shaking ? setShaking(false) : onClose())}
-    >
-      {shaking ? (
-        <div className={styles.shaking} role="status" aria-label="シェイカーを振っています">
-          <ShakerArt className={styles.bigShaker} />
-          <p>シャカシャカ…</p>
-        </div>
-      ) : (
-        <div
-          className={styles.sheet}
-          role="dialog"
-          aria-modal="true"
-          aria-label="ガチャの結果"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <div className={`${styles.stage} ${item?.id === 'snack' || title ? styles.rare : ''}`}>
-            <span className={styles.rays} />
-            <span className={styles.orb}>
-              <i className={`fa-solid ${item ? item.icon : 'fa-medal'}`} />
-            </span>
-          </div>
-          <p className={styles.kind}>{item ? 'アイテム' : '称号'}</p>
-          <h2 className={styles.name}>{item ? item.label : title && RAID_TITLES[title]}</h2>
-          <p className={styles.effect}>
-            {item
-              ? item.effect
-              : '下の「称号」で選ぶと、みんなの貢献で名前の上に付きます'}
-          </p>
-          <button type="button" className={styles.pull} autoFocus onClick={onClose}>
-            受け取る
-          </button>
-          <p className={styles.left}>残り {left}枚</p>
-        </div>
+      {prize && (
+        <GachaReveal
+          show={showOf(prize)}
+          left={coins.total}
+          onClose={() => setPrize(null)}
+        />
       )}
-    </div>,
-    document.body,
+    </div>
   );
 }

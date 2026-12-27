@@ -10,16 +10,21 @@ import {
 } from '../free-raid';
 import {
   RAID_GACHA_COST,
+  RAID_GOLD_TITLE_CHANCE,
   RAID_ITEMS,
+  RAID_RANKS,
   RAID_TITLES,
   RAID_TITLE_CHANCE,
   checkPull,
   checkUse,
   drawPrize,
   emptyRaidItems,
+  isGoldTitle,
   itemCount,
   ownedTitles,
+  prizeRank,
   sanitizeRaidItems,
+  titleIdOf,
   type RaidItemsData,
   RAID_GACHA_OPEN_AT as OPEN,
 } from '../raid-items';
@@ -65,26 +70,38 @@ const build = (
   });
 
 describe('ガチャの確率', () => {
-  it('足すと100%で、出るものは必ずある', () => {
-    expect(RAID_ITEMS.reduce((s, i) => s + i.chance, 0) + RAID_TITLE_CHANCE).toBe(100);
-    expect(RAID_TITLE_CHANCE).toBeGreaterThan(0);
+  const N = 10000;
+  const evenly = () => Array.from({ length: N }, (_, i) => drawPrize([], () => (i + 0.5) / N));
+  it('足すと100%で、書いてある確率どおりに出る', () => {
+    const items = RAID_ITEMS.reduce((s, i) => s + i.chance, 0);
+    expect(items + RAID_TITLE_CHANCE + RAID_GOLD_TITLE_CHANCE).toBe(100);
     const seen: Record<string, number> = {};
-    const N = 10000;
-    for (let i = 0; i < N; i++) {
-      const p = drawPrize([], () => (i + 0.5) / N);
-      seen[p.startsWith('title:') ? 'title' : p] = (seen[p.startsWith('title:') ? 'title' : p] || 0) + 1;
-    }
+    evenly().forEach((p) => {
+      const t = titleIdOf(p);
+      const key = !t ? p : isGoldTitle(t) ? 'gold' : 'title';
+      seen[key] = (seen[key] || 0) + 1;
+    });
     RAID_ITEMS.forEach((i) => expect(seen[i.id]).toBe((N * i.chance) / 100));
     expect(seen.title).toBe((N * RAID_TITLE_CHANCE) / 100);
+    expect(seen.gold).toBe((N * RAID_GOLD_TITLE_CHANCE) / 100);
   });
-  it('称号は持っていないものから出て、全部そろったらプロテインになる', () => {
+  it('ランクは、上ほど出にくい', () => {
+    const seen = RAID_RANKS.map((r) => evenly().filter((p) => prizeRank(p) === r).length);
+    expect(seen).toEqual([4500, 3700, 1000, 800]);
+  });
+  it('称号は持っていないものから出て、そろったらアイテムになる', () => {
     const all = Object.keys(RAID_TITLES);
-    const last = () => 0.999999;
-    expect(drawPrize(all.slice(1), last)).toBe(`title:${all[0]}`);
-    expect(drawPrize(all, last)).toBe('protein');
+    const gold = all.filter(isGoldTitle);
+    const plain = all.filter((t) => !isGoldTitle(t));
+    const last = () => 0.999999; // 金の称号
+    const mid = () => 0.9; // ふつうの称号
+    expect(drawPrize(gold.slice(1), last)).toBe(`title:${gold[0]}`);
+    expect(drawPrize(gold, last)).toBe('snack');
+    expect(drawPrize(plain.slice(1), mid)).toBe(`title:${plain[0]}`);
+    expect(drawPrize(plain, mid)).toBe('protein');
     const got: string[] = [];
-    all.forEach(() => got.push(drawPrize(got, last).slice(6)));
-    expect([...got].sort()).toEqual([...all].sort());
+    gold.forEach(() => got.push(drawPrize(got, last).slice(6)));
+    expect([...got].sort()).toEqual([...gold].sort());
   });
 });
 
