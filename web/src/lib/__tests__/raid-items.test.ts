@@ -34,7 +34,8 @@ const EXERCISES = Object.fromEntries(
     { name: s.exerciseNames[0], rule: '', icon: '', tags: [], barbarian: false },
   ]),
 ) as FreeExerciseMap;
-const CONFIG: FreeRaidConfig = { ...defaultFreeRaidConfig(), recastFrom: null };
+const BASE: FreeRaidConfig = { ...defaultFreeRaidConfig(), stageFrom: Infinity };
+const CONFIG: FreeRaidConfig = { ...BASE, recastFrom: null };
 const post = (userId: string, slot: string, value: number, at: string): FreeRaidPost => ({
   userId,
   exerciseType: slot,
@@ -171,7 +172,7 @@ describe('アイテムの効き目', () => {
       other: { uses: { 1: use('snack', null, `${D}T10:00:00`) } },
       me: { uses: { 1: use('protein', 'squat', `${D}T10:00:00`) } },
     });
-    const config = defaultFreeRaidConfig();
+    const config = BASE;
     const now = `${D}T11:00:00`;
     const before = build(posts.slice(0, 1), data, { now, config });
     const squat = before.slots.find((s) => s.slot.id === 'squat')!;
@@ -181,7 +182,7 @@ describe('アイテムの効き目', () => {
     expect(after.points - before.points).toBeCloseTo(shown, 1);
   });
   it('マッサージは、その種目のリキャストだけを元どおりにし、前の点は変えない', () => {
-    const config = defaultFreeRaidConfig();
+    const config = BASE;
     const now = `${D}T09:30:00`;
     const done = [post('me', 'squat', 200, `${D}T09:00:00`), post('me', 'dips', 80, `${D}T09:00:00`)];
     const data = items({ me: { uses: { 1: use('massage', 'squat', `${D}T09:20:00`) } } });
@@ -197,7 +198,7 @@ describe('アイテムの効き目', () => {
     expect(next.me.recast.squat).toBeCloseTo(0.9);
   });
   it('アイテムの記録が無ければ、これまでの点と体力は1つも変わらない', () => {
-    const config = defaultFreeRaidConfig();
+    const config = BASE;
     const now = build(posts, {}, { ...late, config });
     const only = build(posts, items({ me: { pulls: pulls('protein', 'title:mochi') } }), { ...late, config });
     expect([only.points, only.remaining, only.hpLog]).toEqual([now.points, now.remaining, now.hpLog]);

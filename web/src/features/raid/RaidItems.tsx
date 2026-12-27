@@ -3,6 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { useToast } from '../../context/ToastContext';
 import {
+  FREE_RAID_COUNTER_RATE,
   FREE_RAID_SLOTS,
   type FreeRaidSlotId,
   type FreeRaidState,
@@ -46,6 +47,7 @@ export function ItemCard({ state }: { state: FreeRaidState }) {
   );
 
   const snackBy = snackOn(items, dateKey);
+  const countered = !!state.counter && !state.counter.blocked;
   const active = [
     ...(snackBy
       ? [
@@ -104,6 +106,13 @@ export function ItemCard({ state }: { state: FreeRaidState }) {
             </li>
           ))}
         </ul>
+      )}
+      {countered && (
+        <p className={styles.countered}>
+          <i className="fa-solid fa-burst" aria-hidden="true" /> ボスの反撃で、全員のダメージが
+          {FREE_RAID_COUNTER_RATE}倍
+          <span>今日の24:00まで。だれかの差し入れで打ち消せます</span>
+        </p>
       )}
       {owned.length === 0 ? (
         <p className={score.empty}>まだありません。「交換」のガチャで手に入ります。</p>

@@ -16,6 +16,7 @@ import {
   FREE_RAID_COIN_KINDS,
   FREE_RAID_COIN_KINDS_GOAL,
   FREE_RAID_COIN_LOGIN,
+  FREE_RAID_COUNTER_RATE,
   FREE_RAID_END_DATE_KEY,
   FREE_RAID_LABEL,
   FREE_RAID_RALLY_BONUS,
@@ -27,6 +28,7 @@ import {
   FREE_RAID_SLOTS,
   FREE_RAID_START_DATE_KEY,
   FREE_RAID_START_HOUR,
+  FREE_RAID_STAGE_REGEN,
   FREE_RAID_WEAK_BONUS,
   attackPoints,
   chainBonusAt,
@@ -36,6 +38,7 @@ import {
   freeRaidHpAt,
   isFreeRaidOpen,
   regenPerHourAt,
+  freeRaidRegenAt,
   roundPoints,
   type FreeRaidSlotId,
   type FreeRaidState,
@@ -97,6 +100,7 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
   const { toast } = useToast();
   const { resolved } = useTheme();
   const now = useRaidNow(state);
+  const regenBase = regenPerHourAt(state.regen, now);
   // 連鎖攻撃の発動中は、種目のボタンに力がわいている見た目を付ける
   const buff = !!freeRaidChainAt(state, now)?.on;
   const [busy, setBusy] = useState(false);
@@ -259,6 +263,7 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
                       (s.weak ? ` ・ 弱点 ×${FREE_RAID_WEAK_BONUS}` : '') +
                       (s.boost > 1 ? ` ・ アイテム ×${formatRate(s.boost)}` : '') +
                       (s.recast < 1 ? ` ・ リキャスト ×${formatRate(s.recast)}` : '') +
+                      (state.counter && !state.counter.blocked ? ` ・ 反撃 ×${FREE_RAID_COUNTER_RATE}` : '') +
                       (!state.chainOn && state.today.rally ? ` ・ 総攻撃 ×${FREE_RAID_RALLY_BONUS}` : '')
                     : '種目が登録されていません'}
                 </span>
@@ -281,7 +286,7 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
           {formatDailyDateLabel(FREE_RAID_START_DATE_KEY)}の朝{FREE_RAID_START_HOUR}:00〜
           {formatDailyDateLabel(FREE_RAID_END_DATE_KEY)}の{state.dayCount}日間、
           好きな種目で攻撃して、全員で1体のボスを倒します。どの種目を選んでも、いくつやってもOK。
-          ボスは筋トレ後の超回復で、1時間に{regenPerHourAt(state.regen, now)}ptずつ体力が戻り、傷つくほどムキムキになります。
+          ボスは筋トレ後の超回復で、1時間に{freeRaidRegenAt(state, now)}ptずつ体力が戻り、傷つくほどムキムキになります。
         </p>
         <p className={base.distNote}>
           {/* 個人倍率を全員1倍にしている間は、決め方の説明を出さない */}
@@ -292,6 +297,16 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
             ? `${formatSpan(state.chainMinutes)}のうちに${FREE_RAID_CHAIN_MEMBERS}人以上が攻撃すると連鎖攻撃になり、先に攻撃した人のぶんも含めて、その間の攻撃のダメージが×${FREE_RAID_CHAIN_BONUS}になります。`
             : `その日に${FREE_RAID_RALLY_MEMBERS}人以上が記録すると総攻撃になり、その日の全員のダメージが×${FREE_RAID_RALLY_BONUS}になります。${chainStart(state.chainFrom)}からは、${formatSpan(state.chainMinutes)}のうちに${FREE_RAID_CHAIN_MEMBERS}人以上が攻撃したときの連鎖攻撃に替わります。`}
         </p>
+        {state.stageOn && (
+          <p className={base.distNote}>
+            残りの体力が{formatPoints(state.goal * 0.8)}、{formatPoints(state.goal * 0.6)}、
+            {formatPoints(state.goal * 0.4)}、{formatPoints(state.goal * 0.2)}
+            ptを切るごとに姿が変わり、超回復が速くなります（
+            {FREE_RAID_STAGE_REGEN.map((r) => formatRate(r * regenBase)).join('→')}
+            pt）。初めてその姿になったとき、ボスは1回だけ反撃し、その日の24:00まで、後の攻撃のダメージが全員×
+            {FREE_RAID_COUNTER_RATE}になります。差し入れが効いている間は、反撃を受けません。
+          </p>
+        )}
         {state.recastOn && (
           <p className={base.distNote}>
             リキャスト: 同じ種目をやるほど、その種目の倍率がゆるく下がります。

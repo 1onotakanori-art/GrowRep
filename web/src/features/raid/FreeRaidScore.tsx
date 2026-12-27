@@ -132,6 +132,7 @@ export default function FreeRaidScore({ state }: { state: FreeRaidState }) {
                 <span>
                   {d.raiders}人が参加{d.rally && '・総攻撃'}
                   {d.chained > 0 && `・連鎖攻撃${d.chained}回`}
+                  {d.counters > 0 && '・ボスが反撃'}
                 </span>
               </div>
             </div>
