@@ -119,7 +119,7 @@ export const RAID_ITEMS: RaidItem[] = [
   {
     id: 'cheatday',
     label: 'チートデイ',
-    effect: `使うと${RAID_CHEAT_REST_HOURS}時間は0pt。そのあと${RAID_CHEAT_BOOST_HOURS}時間、自分のダメージが${RAID_CHEAT_BONUS}倍`,
+    effect: `${RAID_CHEAT_REST_HOURS}時間0pt、そのあと${RAID_CHEAT_BOOST_HOURS}時間は自分のダメージ${RAID_CHEAT_BONUS}倍`,
     needsSlot: false,
     rank: 'SSR',
     chance: 3,
