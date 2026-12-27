@@ -50,6 +50,8 @@ import { DEFAULT_TAG_CATALOG } from './lib/tag-catalog';
 import type { FreeExerciseMap, UserData } from './lib/types';
 
 const ME = 'me';
+/** 版の切り替わりを確かめるための印 */
+document.documentElement.dataset.build = '2';
 const USERS = { [ME]: { userName: 'あなた' } } as unknown as Record<string, UserData>;
 const EXERCISES = Object.fromEntries(
   FREE_RAID_SLOTS.map((s) => [
