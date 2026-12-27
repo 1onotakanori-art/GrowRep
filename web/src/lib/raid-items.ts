@@ -57,7 +57,6 @@ export const RAID_RANKS: RaidRank[] = ['N', 'R', 'SR', 'SSR'];
 export interface RaidItem {
   id: RaidItemId;
   label: string;
-  icon: string;
   /** 効き目の説明 */
   effect: string;
   /** 使うときに種目を1つ選ぶか */
@@ -71,7 +70,6 @@ export const RAID_ITEMS: RaidItem[] = [
   {
     id: 'protein',
     label: 'プロテイン',
-    icon: 'fa-bottle-water',
     effect: `自分の1種目が、使った日の間 ${RAID_PROTEIN_BONUS}倍`,
     needsSlot: true,
     rank: 'N',
@@ -80,7 +78,6 @@ export const RAID_ITEMS: RaidItem[] = [
   {
     id: 'water',
     label: '水分補給',
-    icon: 'fa-glass-water',
     effect: `自分の全種目が、使ってから${RAID_WATER_HOURS}時間 ${RAID_WATER_BONUS}倍`,
     needsSlot: false,
     rank: 'N',
@@ -89,7 +86,6 @@ export const RAID_ITEMS: RaidItem[] = [
   {
     id: 'massage',
     label: 'ストレッチ',
-    icon: 'fa-child-reaching',
     effect: '自分の1種目のリキャストを、すぐ元どおりに',
     needsSlot: true,
     rank: 'R',
@@ -98,7 +94,6 @@ export const RAID_ITEMS: RaidItem[] = [
   {
     id: 'sleep',
     label: '早寝',
-    icon: 'fa-moon',
     effect: `夜${RAID_SLEEP_HOUR}:00〜24:00に使うと、次の日の最初の攻撃が ${RAID_SLEEP_BONUS}倍`,
     needsSlot: false,
     rank: 'R',
@@ -107,7 +102,6 @@ export const RAID_ITEMS: RaidItem[] = [
   {
     id: 'creatine',
     label: 'クレアチン',
-    icon: 'fa-jar',
     effect: `自分の全種目が、使った日から${RAID_CREATINE_DAYS}日間 ${RAID_CREATINE_BONUS}倍`,
     needsSlot: false,
     rank: 'SR',
@@ -116,7 +110,6 @@ export const RAID_ITEMS: RaidItem[] = [
   {
     id: 'snack',
     label: '差し入れ',
-    icon: 'fa-gift',
     effect: `全員のダメージが、使った日の間 ${RAID_SNACK_BONUS}倍`,
     needsSlot: false,
     rank: 'SR',
@@ -125,7 +118,6 @@ export const RAID_ITEMS: RaidItem[] = [
   {
     id: 'cheatday',
     label: 'チートデイ',
-    icon: 'fa-burger',
     effect: `使うと${RAID_CHEAT_REST_HOURS}時間は0pt。そのあと${RAID_CHEAT_BOOST_HOURS}時間、自分のダメージが${RAID_CHEAT_BONUS}倍`,
     needsSlot: false,
     rank: 'SSR',

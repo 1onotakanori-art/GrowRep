@@ -1,11 +1,12 @@
 # ガチャの絵
 
-ここに置いた絵（png / webp）は、下の名前なら仮の絵の代わりに出る。無いものは仮のまま。
+ガチャの演出と景品の絵（webp、背景は透明）。差し替えるときは同じ名前で置く。
+シェイカー4枚は、色が変わったりふたが開いたりしても跳ねないよう、胴の位置と大きさをそろえてある。
 
 - `gacha_shaker` / `gacha_shaker_open` ふつうのシェイカー（N・R）と、ふたが開いたところ
 - `gacha_shaker_gold` / `gacha_shaker_gold_open` 金のシェイカー（SR）と、ふたが開いたところ
 - `gacha_coin_insert` 最初にコインを入れるところ
-- `gacha_mallet` SSR の直前に餅へ落ちる木槌。頭が左、柄が右の横向き
+- `gacha_mallet` SSR の直前に餅へ落ちる木槌。頭が右上、柄が左下の向き
 - `gacha_ssr_boss` SSR で大きく出るボス
 - `gacha_item_protein` / `gacha_item_water` / `gacha_item_stretch` / `gacha_item_sleep` /
   `gacha_item_creatine` / `gacha_item_snack` / `gacha_item_cheatday` 景品

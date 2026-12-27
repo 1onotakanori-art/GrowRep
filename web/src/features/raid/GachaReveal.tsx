@@ -10,11 +10,9 @@ import {
   type RaidPrize,
   type RaidRank,
 } from '../../lib/raid-items';
-import BossArt from './BossArt';
-import CoinArt from './CoinArt';
 import MalletScene from './MalletScene';
 import ShakerArt from './ShakerArt';
-import { gachaPictures } from './gacha-pictures';
+import { gachaPictures, prizePicture } from './gacha-pictures';
 import styles from './GachaReveal.module.css';
 
 /** 演出に出すもの */
@@ -23,12 +21,8 @@ export interface GachaShow {
   kind: string;
   name: string;
   effect: string;
-  icon: string;
   picture?: string;
 }
-
-/** 絵の名前が id と違う景品 */
-const PICTURE_NAME: Record<string, string> = { massage: 'stretch' };
 
 /** 引いた景品を、演出に出す形にする。 */
 export function showOf(prize: RaidPrize): GachaShow {
@@ -40,8 +34,7 @@ export function showOf(prize: RaidPrize): GachaShow {
       kind: 'アイテム',
       name: item.label,
       effect: item.effect,
-      icon: item.icon,
-      picture: gachaPictures[`gacha_item_${PICTURE_NAME[item.id] || item.id}`],
+      picture: prizePicture(item.id),
     };
   }
   const id = titleIdOf(prize) || '';
@@ -51,8 +44,7 @@ export function showOf(prize: RaidPrize): GachaShow {
     kind: gold ? '金の称号' : '称号',
     name: RAID_TITLES[id],
     effect: '下の「称号」で選ぶと、みんなの貢献で名前の上に付きます',
-    icon: gold ? 'fa-crown' : 'fa-medal',
-    picture: gachaPictures[gold ? 'gacha_item_title_gold' : 'gacha_item_title'],
+    picture: prizePicture(gold ? 'title_gold' : 'title'),
   };
 }
 
@@ -130,12 +122,6 @@ function Bolts({ count }: { count: number }) {
   );
 }
 
-function BossPicture() {
-  const picture = gachaPictures.gacha_ssr_boss;
-  if (picture) return <img src={picture} className={styles.boss} alt="" />;
-  return <BossArt form={3} pose="recovery" className={styles.boss} />;
-}
-
 /** 引いたときの演出。中身はもう決まって保存されているので、いつ飛ばしても閉じてもよい。 */
 export default function GachaReveal({
   show,
@@ -178,14 +164,7 @@ export default function GachaReveal({
     >
       {now?.scene === 'coin' && (
         <div className={styles.shaking}>
-          {gachaPictures.gacha_coin_insert ? (
-            <img src={gachaPictures.gacha_coin_insert} className={styles.coinPicture} alt="" />
-          ) : (
-            <>
-              <CoinArt className={styles.coinIn} />
-              <ShakerArt className={styles.shaker} />
-            </>
-          )}
+          <img src={gachaPictures.gacha_coin_insert} className={styles.coinPicture} alt="" />
         </div>
       )}
       {(now?.scene === 'mallet' || now?.scene === 'hush') && (
@@ -215,7 +194,7 @@ export default function GachaReveal({
           <span className={styles.flash} />
           <span className={styles.rays} />
           <span className={styles.halo} />
-          <BossPicture />
+          <img src={gachaPictures.gacha_ssr_boss} className={styles.boss} alt="" />
           <strong className={styles.slam}>SSR</strong>
         </div>
       )}
@@ -231,13 +210,7 @@ export default function GachaReveal({
             <div className={styles.stage}>
               {level > 0 && <span className={styles.rays} />}
               {rank === 'SSR' && <span className={styles.halo} />}
-              {show.picture ? (
-                <img src={show.picture} className={styles.picture} alt="" />
-              ) : (
-                <span className={styles.orb}>
-                  <i className={`fa-solid ${show.icon}`} />
-                </span>
-              )}
+              <img src={show.picture} className={styles.picture} alt="" />
             </div>
             <p className={styles.kind}>
               <RankBadge rank={rank} />

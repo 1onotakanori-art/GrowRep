@@ -73,18 +73,23 @@
 }
 
 /* コインを入れる */
-.coinIn {
-  position: absolute;
-  top: 0;
-  z-index: 1;
-  width: 58px;
-  animation: coin-in 0.45s ease-in both;
-}
 .coinPicture {
-  width: 230px;
-  height: 230px;
+  width: 210px;
+  height: 210px;
   object-fit: contain;
-  animation: pop 0.25s ease-out;
+  animation: coin-in 0.3s ease-out;
+}
+/* 絵のまわりの余白のぶん、大きく出す */
+.shakerArt {
+  display: block;
+  aspect-ratio: 100 / 130;
+}
+.shakerArt img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transform: scale(1.2);
 }
 /* ふたが開く */
 .burst {
@@ -129,18 +134,15 @@
   stroke-dashoffset: 400;
   animation: crack 0.3s var(--hit) ease-out forwards;
 }
+/* 柄の先（左下）を軸に振り下ろす */
 .mallet {
   position: absolute;
-  top: 4px;
-  left: 56%;
-  width: 62%;
-  transform-origin: 100% 60%;
-  transform: rotate(-4deg);
+  top: -37%;
+  left: -3%;
+  width: 63%;
+  transform-origin: 17% 93%;
+  transform: rotate(45deg);
   animation: swing var(--hit) cubic-bezier(0.6, -0.4, 0.9, 0.6) both;
-}
-.mallet > * {
-  display: block;
-  width: 100%;
 }
 /* 一瞬の静けさ: 暗くなり、ひびの光だけが残る */
 .overlay:has(.hush) {
@@ -273,25 +275,6 @@
   height: 130px;
   object-fit: contain;
 }
-.orb {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 96px;
-  height: 96px;
-  border-radius: 50%;
-  background: #6b7280;
-  color: #fff;
-  font-size: 44px;
-}
-.toneR .orb {
-  background: linear-gradient(140deg, #4d96ff, #2456d6);
-}
-.toneSR .orb,
-.toneSSR .orb {
-  background: linear-gradient(140deg, #ffe066, #f0a818);
-  color: #3d2a00;
-}
 .kind {
   display: flex;
   align-items: center;
@@ -414,18 +397,7 @@
 @keyframes coin-in {
   from {
     opacity: 0;
-    transform: translateY(-46px) rotate(-120deg);
-  }
-  40% {
-    opacity: 1;
-  }
-  85% {
-    opacity: 1;
-    transform: translateY(66px) scale(0.8);
-  }
-  to {
-    opacity: 0;
-    transform: translateY(84px) scale(0.6);
+    transform: translateY(-40px);
   }
 }
 @keyframes burst {
@@ -436,7 +408,7 @@
 }
 @keyframes swing {
   from {
-    transform: rotate(62deg);
+    transform: rotate(-38deg);
   }
 }
 @keyframes jolt {
