@@ -13,6 +13,7 @@ import {
   RAID_PROTEIN_BONUS,
   RAID_SNACK_BONUS,
   RAID_TITLES,
+  isGoldTitle,
   itemCount,
   ownedTitles,
   proteinOn,
@@ -232,6 +233,7 @@ export function TitleCard({ state }: { state: FreeRaidState }) {
             <button
               key={id}
               type="button"
+              className={isGoldTitle(id) ? styles.gold : undefined}
               aria-pressed={state.myItems.title === id}
               disabled={busy}
               onClick={() => choose(id)}

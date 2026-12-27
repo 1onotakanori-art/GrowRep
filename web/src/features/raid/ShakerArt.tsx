@@ -1,18 +1,31 @@
-/** プロテインのシェイカー。ガチャの絵（色はテーマによらず同じ） */
-export default function ShakerArt({ className }: { className?: string }) {
+import { gachaPictures } from './gacha-pictures';
+
+/** プロテインのシェイカー。ガチャの絵（色はテーマによらず同じ）。gold は SR・SSR 用の金色 */
+export default function ShakerArt({
+  className,
+  gold = false,
+}: {
+  className?: string;
+  gold?: boolean;
+}) {
+  const picture = gachaPictures[gold ? 'gacha_shaker_gold' : 'gacha_shaker'];
+  if (picture) return <img src={picture} className={className} alt="" />;
+  const [lid, lidDark, body, drink, mark] = gold
+    ? ['#fcc419', '#e08e0b', '#fff3bf', '#f5a623', '#b35c00']
+    : ['#f76707', '#d9480f', '#e7e5f5', '#c99a6b', '#6c5ce7'];
   return (
     <svg viewBox="0 0 100 130" className={className} aria-hidden="true">
       {/* ふた */}
-      <rect x="40" y="4" width="22" height="13" rx="4" fill="#d9480f" />
-      <path d="M24 17h52a5 5 0 0 1 5 5v13H19V22a5 5 0 0 1 5-5z" fill="#f76707" />
-      <path d="M19 28h62v7H19z" fill="#d9480f" />
+      <rect x="40" y="4" width="22" height="13" rx="4" fill={lidDark} />
+      <path d="M24 17h52a5 5 0 0 1 5 5v13H19V22a5 5 0 0 1 5-5z" fill={lid} />
+      <path d="M19 28h62v7H19z" fill={lidDark} />
       {/* 容器と中身 */}
-      <path d="M22 35h56l-6 84a7 7 0 0 1-7 6H35a7 7 0 0 1-7-6z" fill="#e7e5f5" />
-      <path d="M24.6 71c8-6 15 5 25 0s17-5 25.8 0L72 119a7 7 0 0 1-7 6H35a7 7 0 0 1-7-6z" fill="#c99a6b" />
-      <circle cx="40" cy="60" r="3" fill="#c99a6b" />
-      <circle cx="60" cy="54" r="2" fill="#c99a6b" />
+      <path d="M22 35h56l-6 84a7 7 0 0 1-7 6H35a7 7 0 0 1-7-6z" fill={body} />
+      <path d="M24.6 71c8-6 15 5 25 0s17-5 25.8 0L72 119a7 7 0 0 1-7 6H35a7 7 0 0 1-7-6z" fill={drink} />
+      <circle cx="40" cy="60" r="3" fill={drink} />
+      <circle cx="60" cy="54" r="2" fill={drink} />
       {/* 目盛り */}
-      <g stroke="#6c5ce7" strokeWidth="2.4" strokeLinecap="round">
+      <g stroke={mark} strokeWidth="2.4" strokeLinecap="round">
         <path d="M66 50h7M66 62h6M65 86h6M65 98h5" />
       </g>
       {/* ダンベルの印 */}
