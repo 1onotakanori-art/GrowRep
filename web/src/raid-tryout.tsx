@@ -67,6 +67,9 @@ const CONFIG = sanitizeFreeRaidConfig({
 });
 // お試しでは、リキャストを初日の開始から効かせる
 CONFIG.recastFrom = freeRaidStartAt().getTime();
+// 姿ごとの超回復と反撃も同じ。反撃の演出は、開くたびに見られるようにする
+CONFIG.stageFrom = freeRaidStartAt().getTime();
+localStorage.removeItem('growrep_raid_counter_seen');
 const params = new URLSearchParams(window.location.search);
 // ?chain=30 などで、連鎖攻撃がつながる時間（分）を変えて試せる
 const chainMinutes = Number(params.get('chain'));
