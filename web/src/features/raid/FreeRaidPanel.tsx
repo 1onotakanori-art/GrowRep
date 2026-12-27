@@ -45,6 +45,7 @@ import {
   runPreviewAction,
   type PreviewAction,
 } from '../../lib/free-raid-preview';
+import { RAID_GACHA_COST } from '../../lib/raid-items';
 import BossStage, { type Hit } from './BossStage';
 import AttackPad from './AttackPad';
 import { formatSpan } from './ChainMeter';
@@ -256,6 +257,7 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
                   {s.exerciseKey
                     ? `種目 ×${formatRate(s.slot.multiplier)} ・ あなた ×${s.personal.toFixed(1)}` +
                       (s.weak ? ` ・ 弱点 ×${FREE_RAID_WEAK_BONUS}` : '') +
+                      (s.boost > 1 ? ` ・ アイテム ×${formatRate(s.boost)}` : '') +
                       (s.recast < 1 ? ` ・ リキャスト ×${formatRate(s.recast)}` : '') +
                       (!state.chainOn && state.today.rally ? ` ・ 総攻撃 ×${FREE_RAID_RALLY_BONUS}` : '')
                     : '種目が登録されていません'}
@@ -305,6 +307,7 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
           コイン: その日最初にログインすると{FREE_RAID_COIN_LOGIN}枚、1回でも記録すると
           {FREE_RAID_COIN_DAY}枚、1日に{FREE_RAID_COIN_KINDS_GOAL}種目以上やるともう
           {FREE_RAID_COIN_KINDS}枚もらえます。
+          「交換」のガチャを{RAID_GACHA_COST}枚で1回引けます。
         </p>
       </details>
     </div>

@@ -46,6 +46,14 @@
 .row[aria-expanded='true'] {
   background: var(--surface-2);
 }
+/* 称号は名前の上の行に小さく出す */
+.title {
+  grid-column: 2 / -1;
+  margin-bottom: -3px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--accent);
+}
 .me .row {
   color: var(--text);
 }

@@ -24,6 +24,7 @@ import {
   type FreeRaidState,
 } from './free-raid';
 import { isPreviewRequested, previewInput } from './free-raid-preview';
+import { loadRaidItems } from './raid-items-engine';
 import type { FreeExerciseMap, Post, UserData } from './types';
 
 /**
@@ -114,8 +115,9 @@ export async function loadFreeRaidState(
     return null;
   }
   const dateKey = finished ? FREE_RAID_END_DATE_KEY : todayKey;
-  const [config, posts] = await Promise.all([
+  const [config, items, posts] = await Promise.all([
     loadFreeRaidConfig(),
+    loadRaidItems(),
     notYet ? Promise.resolve([]) : loadPosts(dateKey),
   ]);
   return buildFreeRaidState({
@@ -125,6 +127,7 @@ export async function loadFreeRaidState(
     exercises: resolveFreeRaidExercises(freeExercises, config),
     posts,
     usersMap,
+    items,
     // 終了後は最終日の終わりの体力で止める
     now: finished ? getDailyBoundariesJST(dateKey).end : now,
   });

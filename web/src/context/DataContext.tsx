@@ -2,6 +2,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useCallback,
@@ -23,7 +24,9 @@ import {
   checkAndFinalizePassedWeeks,
 } from '../lib/weekly-engine';
 import { loadDailyMissionState } from '../lib/daily-mission-engine';
-import { freeRaidStartAt } from '../lib/free-raid';
+import { freeRaidStartAt, type FreeRaidSlotId } from '../lib/free-raid';
+import { pullRaidGacha, setRaidTitle, spendRaidItem } from '../lib/raid-items-engine';
+import type { RaidItemId, RaidPrize } from '../lib/raid-items';
 import type { DailyMissionState } from '../lib/daily-mission';
 import type {
   FreeExerciseMap,
@@ -46,6 +49,12 @@ interface DataCtx {
   reloadDailyMission: () => Promise<void>;
   /** 年末年始レイドのログインボーナスを受け取る。今日ぶんを新しく受け取れたら true */
   claimRaidLogin: (dateKey: string) => Promise<boolean>;
+  /** レイドのガチャとアイテム。どれも記録してから、レイドの状態を読み直す */
+  raidItems: {
+    pull: () => Promise<RaidPrize>;
+    spend: (item: RaidItemId, slot: FreeRaidSlotId | null) => Promise<void>;
+    setTitle: (title: string | null) => Promise<void>;
+  };
   /** タグの属性（部位・負荷…）。settings_free/tag_catalog */
   tagCatalog: TagCatalog;
   /** 新しいタグを属性に登録する（全員に反映） */
@@ -115,6 +124,36 @@ export function DataProvider({ children }: { children: ReactNode }) {
     },
     [user, usersMap, freeExercises],
   );
+
+  // 失敗したときも読み直す（別の端末で先に引いていた場合などに、画面を合わせるため）
+  const raid = dailyMission?.freeRaid;
+  const raidItems = useMemo(() => {
+    const write = async <T,>(fn: () => Promise<T>): Promise<T> => {
+      try {
+        return await fn();
+      } finally {
+        await reloadDailyMission();
+      }
+    };
+    const ready = () => {
+      if (!user || !raid) throw new Error('raid not ready');
+      return { uid: user.uid, raid };
+    };
+    return {
+      pull: () =>
+        write(async () => {
+          const { uid, raid: r } = ready();
+          return pullRaidGacha(uid, r.myItems.nextPull, r.coins.earned);
+        }),
+      spend: (item: RaidItemId, slot: FreeRaidSlotId | null) =>
+        write(async () => {
+          const { uid, raid: r } = ready();
+          return spendRaidItem(uid, r.myItems.nextUse, item, slot);
+        }),
+      setTitle: (title: string | null) =>
+        write(async () => setRaidTitle(ready().uid, title)),
+    };
+  }, [user, raid, reloadDailyMission]);
 
   // 年末年始レイドは朝7:00に始まる。開いたままの画面でも、その時刻に切り替える。
   // スマホは裏に回るとタイマーが止まるので、画面に戻ってきたときにも確かめる
@@ -213,6 +252,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         dailyLoading,
         reloadDailyMission,
         claimRaidLogin,
+        raidItems,
         tagCatalog,
         addTagsToCatalog,
       }}
