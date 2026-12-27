@@ -1,17 +1,17 @@
 import { gachaPictures } from './gacha-pictures';
 import styles from './GachaReveal.module.css';
 
-/** プロテインのシェイカー。gold は SR・SSR 用の金色、open はふたが開いたところ */
+/** プロテインのシェイカー。色はランクの光に合わせ、open はふたが開いたところ */
 export default function ShakerArt({
   className,
-  gold = false,
+  color = 'plain',
   open = false,
 }: {
   className?: string;
-  gold?: boolean;
+  color?: 'plain' | 'gold' | 'rainbow';
   open?: boolean;
 }) {
-  const name = `gacha_shaker${gold ? '_gold' : ''}${open ? '_open' : ''}`;
+  const name = `gacha_shaker${color === 'plain' ? '' : `_${color}`}${open ? '_open' : ''}`;
   return (
     <span className={`${styles.shakerArt} ${className || ''}`}>
       <img src={gachaPictures[name]} alt="" />
