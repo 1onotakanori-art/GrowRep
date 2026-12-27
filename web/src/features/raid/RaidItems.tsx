@@ -133,13 +133,12 @@ export function ItemCard({ state }: { state: FreeRaidState }) {
   /** 使う前に知らせること */
   function hint(item: RaidItem): string | null {
     const { until } = effectSpan({ item: item.id, at: now });
-    if (item.id === 'massage') return null;
+    if (item.id === 'massage' || item.id === 'sleep') return null;
     if (item.id === 'cheatday') {
       const rest = untilLabel(now + RAID_CHEAT_REST_HOURS * HOUR_MS, now);
-      return `${rest}までは、攻撃しても0ptです（回数とコインは付きます）。そこから${untilLabel(until, now)}までが${RAID_CHEAT_BONUS}倍。途中でやめることはできません。`;
+      return `${rest}まで0pt、そのあと${untilLabel(until, now)}まで${RAID_CHEAT_BONUS}倍`;
     }
-    if (item.id === 'sleep') return '明日の最初の攻撃に効きます。何時に攻撃しても大丈夫です。';
-    return `使った後の攻撃に、${untilLabel(until, now)}まで効きます。`;
+    return `${untilLabel(until, now)}まで`;
   }
 
   function toggle(id: RaidItemId) {
@@ -193,11 +192,11 @@ export function ItemCard({ state }: { state: FreeRaidState }) {
         <p className={styles.countered}>
           <i className="fa-solid fa-burst" aria-hidden="true" /> ボスの反撃で、全員のダメージが
           {FREE_RAID_COUNTER_RATE}倍
-          <span>今日の24:00まで。だれかの差し入れで打ち消せます</span>
+          <span>今日の24:00まで</span>
         </p>
       )}
       {owned.length === 0 ? (
-        <p className={score.empty}>まだありません。「交換」のガチャで手に入ります。</p>
+        <p className={score.empty}>まだありません</p>
       ) : (
         <ul className={styles.items}>
           {owned.map(({ item, count }) => {
@@ -328,11 +327,6 @@ export function TitleCard({ state }: { state: FreeRaidState }) {
           ),
         )}
       </div>
-      <p className={score.note}>
-        {owned.length > 0
-          ? '押すと、「記録」のみんなの貢献で、名前の上に付きます。'
-          : 'ガチャで手に入ると、ここに並びます。'}
-      </p>
     </div>
   );
 }

@@ -3,8 +3,6 @@ import { useTheme } from '../../context/ThemeContext';
 import {
   formatPoints,
   freeRaidDateKeys,
-  freeRaidRegenAt,
-  nextStage,
   type FreeRaidHpPoint,
   type FreeRaidState,
 } from '../../lib/free-raid';
@@ -52,7 +50,6 @@ export default function HpChart({ state }: { state: FreeRaidState }) {
   const nowLabel = state.cleared ? '討伐' : '今';
   const onLeft = x(last.at) > RIGHT - 10 - nowLabel.length * 11;
   const onTop = y(last.hp) > BOTTOM - 16;
-  const next = nextStage(state, state.asOf);
 
   return (
     <div
@@ -166,17 +163,6 @@ export default function HpChart({ state }: { state: FreeRaidState }) {
           <dd>{formatPoints(Math.ceil(day.hp))}</dd>
         </div>
       </dl>
-      <p className={score.note}>
-        日付を押すと、その日の増減が出ます。
-        {state.stageOn && !state.cleared && !state.waiting && (
-          <>
-            <br />
-            いまの超回復は1時間に{freeRaidRegenAt(state, state.asOf)}pt。
-            {next &&
-              `残り${formatPoints(next.hp)}ptを切ると${next.perHour}ptになり、初めてのときはボスが反撃します。`}
-          </>
-        )}
-      </p>
     </div>
   );
 }
