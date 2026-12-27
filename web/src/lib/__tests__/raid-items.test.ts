@@ -19,11 +19,13 @@ import {
   checkPull,
   checkUse,
   drawPrize,
+  effectSpan,
   emptyRaidItems,
   isGoldTitle,
   itemCount,
   ownedTitles,
   prizeRank,
+  rankChance,
   sanitizeRaidItems,
   titleIdOf,
   type RaidItemsData,
@@ -76,6 +78,7 @@ describe('ガチャの確率', () => {
   it('足すと100%で、書いてある確率どおりに出る', () => {
     const items = RAID_ITEMS.reduce((s, i) => s + i.chance, 0);
     expect(items + RAID_TITLE_CHANCE + RAID_GOLD_TITLE_CHANCE).toBe(100);
+    expect(RAID_RANKS.map(rankChance)).toEqual([48, 35, 12, 5]);
     const seen: Record<string, number> = {};
     evenly().forEach((p) => {
       const t = titleIdOf(p);
@@ -261,12 +264,12 @@ describe('アイテムの効き目', () => {
     expect(morning.me.slept).toBe(true);
     expect(attackPoints(morning, morning.slots[4], 100)).toBe(120);
   });
-  it('チートデイは8時間0pt、そのあと3時間2倍。0ptの間も回数とコインは付く', () => {
+  it('チートデイは12時間0pt、そのあと24時間2倍。0ptの間も回数とコインは付く', () => {
     const cheat = { 1: use('cheatday', null, `${D}T09:00:00`) };
-    expect(at(`${D}T16:59:00`, cheat)).toBe(0);
-    expect(at(`${D}T17:00:00`, cheat)).toBe(200);
-    expect(at(`${D}T19:59:00`, cheat)).toBe(200);
-    expect(at(`${D}T20:00:00`, cheat)).toBe(100);
+    expect(at(`${D}T20:59:00`, cheat)).toBe(0);
+    expect(at(`${D}T21:00:00`, cheat)).toBe(200);
+    expect(at('2026-12-29T20:59:00', cheat)).toBe(200);
+    expect(at('2026-12-29T21:00:00', cheat)).toBe(100);
     const s = build(
       ['squat', 'pushup', 'dips'].map((x) => post('me', x, 10, `${D}T10:00:00`)),
       items({ me: { uses: cheat } }),
@@ -279,7 +282,7 @@ describe('アイテムの効き目', () => {
     expect(s.attacks[0].cheat).toBe('rest');
     // 開いたままでも、時間が来たら2倍の表示に替わる
     expect(attackPoints(s, s.slots[4], 10)).toBe(0);
-    expect(rateAt(s, s.slots[4], ms(`${D}T17:00:00`))).toBe(2);
+    expect(rateAt(s, s.slots[4], ms(`${D}T21:00:00`))).toBe(2);
   });
   it('チートデイで0ptの人も、連鎖攻撃の人数には数える', () => {
     const config = { ...CONFIG, chainFrom: ms(`${D}T00:00:00`), chainMinutes: 180 };
@@ -298,11 +301,11 @@ describe('アイテムの効き目', () => {
     });
     const s = build(
       [
-        post('me', 'squat', 100, '2026-12-29T07:10:00'),
-        post('me', 'squat', 100, '2026-12-29T08:00:00'),
+        post('me', 'squat', 100, '2026-12-29T11:10:00'),
+        post('me', 'squat', 100, '2026-12-29T12:00:00'),
       ],
       data,
-      { now: '2026-12-29T09:00:00', dateKey: '2026-12-29' },
+      { now: '2026-12-29T13:00:00', dateKey: '2026-12-29' },
     );
     expect(s.points).toBe(240);
   });
@@ -315,8 +318,11 @@ describe('アイテムの効き目', () => {
     expect(can('sleep', `${D}T19:59:00`)).toBe('night');
     expect(can('sleep', `${D}T20:00:00`)).toBe(null);
     expect(can('sleep', '2027-01-03T21:00:00')).toBe('late');
-    expect(can('cheatday', '2027-01-03T13:00:00')).toBe(null);
-    expect(can('cheatday', '2027-01-03T13:00:01')).toBe('late');
+    // 2倍が12時間は残る、1/2の終わりまで
+    expect(can('cheatday', '2027-01-03T00:00:00')).toBe(null);
+    expect(can('cheatday', '2027-01-03T00:00:01')).toBe('late');
+    const last = { item: 'cheatday' as const, at: ms('2027-01-02T18:00:00') };
+    expect(effectSpan(last).until).toBe(ms('2027-01-04T00:00:00'));
     data.me.uses.push(
       { item: 'sleep', slot: null, at: ms(`${D}T20:30:00`) },
       { item: 'cheatday', slot: null, at: ms(`${D}T20:30:00`) },
@@ -324,8 +330,8 @@ describe('アイテムの効き目', () => {
     );
     expect(can('sleep', `${D}T23:00:00`)).toBe('active');
     expect(can('sleep', '2026-12-29T20:00:00')).toBe(null);
-    expect(can('cheatday', '2026-12-29T07:29:00')).toBe('active');
-    expect(can('cheatday', '2026-12-29T07:30:00')).toBe(null);
+    expect(can('cheatday', '2026-12-30T08:29:00')).toBe('active');
+    expect(can('cheatday', '2026-12-30T08:30:00')).toBe(null);
     expect(can('water', `${D}T23:29:00`)).toBe('active');
     expect(can('water', `${D}T23:30:00`)).toBe(null);
   });

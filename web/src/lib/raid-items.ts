@@ -37,8 +37,8 @@ export const RAID_SLEEP_BONUS = 1.2;
 /** 早寝を使える時刻（この時から24:00まで） */
 export const RAID_SLEEP_HOUR = 20;
 /** チートデイ: 休む時間（0pt）と、そのあと強くなる時間 */
-export const RAID_CHEAT_REST_HOURS = 8;
-export const RAID_CHEAT_BOOST_HOURS = 3;
+export const RAID_CHEAT_REST_HOURS = 12;
+export const RAID_CHEAT_BOOST_HOURS = 24;
 export const RAID_CHEAT_BONUS = 2;
 
 /** massage は「ストレッチ」の id。前の名前（マッサージ）で引いた記録を、そのまま使えるようにする */
@@ -119,7 +119,7 @@ export const RAID_ITEMS: RaidItem[] = [
   {
     id: 'cheatday',
     label: 'チートデイ',
-    effect: `使うと${RAID_CHEAT_REST_HOURS}時間は0pt。そのあと${RAID_CHEAT_BOOST_HOURS}時間、自分のダメージが${RAID_CHEAT_BONUS}倍`,
+    effect: `${RAID_CHEAT_REST_HOURS}時間0pt、そのあと${RAID_CHEAT_BOOST_HOURS}時間は自分のダメージ${RAID_CHEAT_BONUS}倍`,
     needsSlot: false,
     rank: 'SSR',
     chance: 3,
@@ -128,6 +128,16 @@ export const RAID_ITEMS: RaidItem[] = [
 /** 称号と金の称号が出る確率（%）。それぞれ、まだ持っていないものから出る */
 export const RAID_TITLE_CHANCE = 12;
 export const RAID_GOLD_TITLE_CHANCE = 2;
+
+/** そのランクが出る確率（%）。 */
+export function rankChance(rank: RaidRank): number {
+  const items = RAID_ITEMS.filter((i) => i.rank === rank).reduce((sum, i) => sum + i.chance, 0);
+  return (
+    items +
+    (rank === 'R' ? RAID_TITLE_CHANCE : 0) +
+    (rank === 'SSR' ? RAID_GOLD_TITLE_CHANCE : 0)
+  );
+}
 
 export const RAID_TITLES: Record<string, string> = {
   hatsumode: '初詣はジム派',
@@ -296,6 +306,8 @@ export function checkPull(
   return earned - mine.pulled * RAID_GACHA_COST < RAID_GACHA_COST ? 'coins' : null;
 }
 
+const raidEndAt = () => getDailyBoundariesJST(FREE_RAID_END_DATE_KEY).end.getTime();
+
 /** 使ったアイテムが効く時間（from 以上 until 未満）。 */
 export function effectSpan(u: { item: RaidItemId; at: number }): { from: number; until: number } {
   const dayEnd = getDailyBoundariesJST(getDailyDateKeyJST(new Date(u.at))).end.getTime();
@@ -305,7 +317,10 @@ export function effectSpan(u: { item: RaidItemId; at: number }): { from: number;
     water: u.at + RAID_WATER_HOURS * HOUR_MS,
     creatine: dayEnd + (RAID_CREATINE_DAYS - 1) * 24 * HOUR_MS,
     sleep: dayEnd + 24 * HOUR_MS,
-    cheatday: u.at + (RAID_CHEAT_REST_HOURS + RAID_CHEAT_BOOST_HOURS) * HOUR_MS,
+    cheatday: Math.min(
+      u.at + (RAID_CHEAT_REST_HOURS + RAID_CHEAT_BOOST_HOURS) * HOUR_MS,
+      raidEndAt(),
+    ),
     // その場でリキャストを戻すだけで、続く効き目は無い（massagedBetween）
     massage: u.at,
   };
@@ -345,7 +360,6 @@ export function checkUse(
   if (mine.nextUse !== n) return 'stale';
   if (itemCount(mine, item) <= 0) return 'none';
   const today = getDailyDateKeyJST(new Date(at));
-  const raidEnd = getDailyBoundariesJST(FREE_RAID_END_DATE_KEY).end.getTime();
   switch (item) {
     case 'protein':
       return slot && proteinOn(data, uid, slot, at) ? 'active' : null;
@@ -358,8 +372,8 @@ export function checkUse(
       return activeUse(data, uid, 'sleep', end.getTime()) ? 'active' : null;
     }
     case 'cheatday':
-      // 2倍の時間が終わりまでに収まるときだけ使える
-      if (effectSpan({ item, at }).until > raidEnd) return 'late';
+      // 2倍の時間が、0ptの時間と同じだけは残るときに使える（使うと損になるのを防ぐ）
+      if (at + 2 * RAID_CHEAT_REST_HOURS * HOUR_MS > raidEndAt()) return 'late';
       return cheatAt(data, uid, at) ? 'active' : null;
     case 'massage':
       return null;
