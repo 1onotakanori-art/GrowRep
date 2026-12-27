@@ -6,6 +6,7 @@ import {
   type FreeRaidState,
 } from '../../lib/free-raid';
 import { formatDailyCount } from '../../lib/daily-mission';
+import { RAID_TITLES } from '../../lib/raid-items';
 import SlotDot from './SlotDot';
 import color from './SlotColor.module.css';
 import styles from './ShareList.module.css';
@@ -48,6 +49,9 @@ export default function ShareList({ state }: { state: FreeRaidState }) {
                 disabled={slots.length === 0}
                 onClick={() => setOpen(on ? null : m.userId)}
               >
+                {m.title && (
+                  <span className={styles.title}>{RAID_TITLES[m.title]}</span>
+                )}
                 <span className={styles.no}>{m.points > 0 ? rankOf(m.points) : '—'}</span>
                 <span className={styles.name}>{m.userName}</span>
                 <span className={styles.days}>

@@ -43,7 +43,9 @@ export default function ChainMeter({
             />
           ))}
         </span>
-        {left && !chain.on && `あと${chain.need}人`}
+        {left && !chain.on && (
+          <span className={styles.chainNeed}>あと{chain.need}人</span>
+        )}
       </span>
       <span className={styles.chainTime}>
         {left || `${formatSpan(minutes)}に${FREE_RAID_CHAIN_MEMBERS}人で発動`}

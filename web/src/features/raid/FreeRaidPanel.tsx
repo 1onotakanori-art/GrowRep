@@ -45,6 +45,7 @@ import {
   runPreviewAction,
   type PreviewAction,
 } from '../../lib/free-raid-preview';
+import { RAID_GACHA_COST } from '../../lib/raid-items';
 import BossStage, { type Hit } from './BossStage';
 import AttackPad from './AttackPad';
 import { formatSpan } from './ChainMeter';
@@ -63,6 +64,12 @@ const PREVIEW_ACTIONS: { id: PreviewAction; label: string }[] = [
   { id: 'before', label: '朝7:00前の画面' },
   { id: 'reset', label: '最初に戻す' },
 ];
+
+/** 連鎖攻撃に替わる時刻の表示（12/28(月)の0:00）。 */
+function chainStart(at: number): string {
+  const jst = new Date(at + 9 * 60 * 60 * 1000);
+  return `${formatDailyDateLabel(jst.toISOString().slice(0, 10))}の${jst.getUTCHours()}:${String(jst.getUTCMinutes()).padStart(2, '0')}`;
+}
 
 /**
  * 画面を開いたままでも超回復と連鎖の残り時間が進むように、1分ごとに替わる現在時刻。
@@ -250,8 +257,9 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
                   {s.exerciseKey
                     ? `種目 ×${formatRate(s.slot.multiplier)} ・ あなた ×${s.personal.toFixed(1)}` +
                       (s.weak ? ` ・ 弱点 ×${FREE_RAID_WEAK_BONUS}` : '') +
+                      (s.boost > 1 ? ` ・ アイテム ×${formatRate(s.boost)}` : '') +
                       (s.recast < 1 ? ` ・ リキャスト ×${formatRate(s.recast)}` : '') +
-                      (state.today.rally ? ` ・ 総攻撃 ×${FREE_RAID_RALLY_BONUS}` : '')
+                      (!state.chainOn && state.today.rally ? ` ・ 総攻撃 ×${FREE_RAID_RALLY_BONUS}` : '')
                     : '種目が登録されていません'}
                 </span>
               </span>
@@ -282,7 +290,7 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
           弱点は毎日替わります。
           {state.chainOn
             ? `${formatSpan(state.chainMinutes)}のうちに${FREE_RAID_CHAIN_MEMBERS}人以上が攻撃すると連鎖攻撃になり、先に攻撃した人のぶんも含めて、その間の攻撃のダメージが×${FREE_RAID_CHAIN_BONUS}になります。`
-            : `今日までは、その日に${FREE_RAID_RALLY_MEMBERS}人以上が記録すると総攻撃になり、その日の全員のダメージが×${FREE_RAID_RALLY_BONUS}になります。明日からは、${formatSpan(state.chainMinutes)}のうちに${FREE_RAID_CHAIN_MEMBERS}人以上が攻撃したときの連鎖攻撃に替わります。`}
+            : `その日に${FREE_RAID_RALLY_MEMBERS}人以上が記録すると総攻撃になり、その日の全員のダメージが×${FREE_RAID_RALLY_BONUS}になります。${chainStart(state.chainFrom)}からは、${formatSpan(state.chainMinutes)}のうちに${FREE_RAID_CHAIN_MEMBERS}人以上が攻撃したときの連鎖攻撃に替わります。`}
         </p>
         {state.recastOn && (
           <p className={base.distNote}>
@@ -299,6 +307,7 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
           コイン: その日最初にログインすると{FREE_RAID_COIN_LOGIN}枚、1回でも記録すると
           {FREE_RAID_COIN_DAY}枚、1日に{FREE_RAID_COIN_KINDS_GOAL}種目以上やるともう
           {FREE_RAID_COIN_KINDS}枚もらえます。
+          「交換」のガチャを{RAID_GACHA_COST}枚で1回引けます。
         </p>
       </details>
     </div>

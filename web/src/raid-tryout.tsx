@@ -27,7 +27,25 @@ import {
   resolveFreeRaidExercises,
   sanitizeFreeRaidConfig,
 } from './lib/free-raid';
-import { addPreviewPosts, previewInput, runPreviewAction } from './lib/free-raid-preview';
+import {
+  addPreviewPosts,
+  previewInput,
+  previewNow,
+  runPreviewAction,
+} from './lib/free-raid-preview';
+import {
+  RAID_ITEM_ERRORS,
+  checkPull,
+  checkUse,
+  drawPrize,
+  emptyRaidItems,
+  ownedTitles,
+  type RaidItemId,
+  type RaidItemsData,
+  type RaidPrize,
+} from './lib/raid-items';
+import { RaidItemRefused } from './lib/raid-items-engine';
+import type { FreeRaidSlotId } from './lib/free-raid';
 import { DEFAULT_TAG_CATALOG } from './lib/tag-catalog';
 import type { FreeExerciseMap, UserData } from './lib/types';
 
@@ -70,12 +88,29 @@ if (params.get('power') === '1') {
   );
 }
 
-const build = () =>
-  buildFreeRaidState({
+// ガチャとアイテムの見本。最初から少し持っていて、コインも多めにある（この画面の中だけ）
+const EXTRA_COINS = params.has('coins') ? Number(params.get('coins')) || 0 : 12;
+const ITEMS: RaidItemsData = {
+  [ME]: {
+    ...emptyRaidItems(),
+    prizes: params.get('empty') === '1' ? [] : ['protein', 'massage', 'snack', 'title:mochi'],
+  },
+  preview_a: { ...emptyRaidItems(), prizes: ['title:sanganichi'], title: 'sanganichi' },
+};
+// ?prize=snack や ?prize=title:hinode で、必ずそれが出る（撮影用）
+const forced = params.get('prize') as RaidPrize | null;
+
+const build = () => {
+  const state = buildFreeRaidState({
     ...previewInput(USERS, CONFIG),
     userId: ME,
     exercises: resolveFreeRaidExercises(EXERCISES, CONFIG),
+    items: ITEMS,
   });
+  state.coins.total += EXTRA_COINS;
+  state.coins.earned += EXTRA_COINS;
+  return state;
+};
 
 /** 見本: 8時間ごとに攻撃を足しながら、day 日目の夜まで進める */
 if (sampleDays > 0) {
@@ -139,6 +174,37 @@ function Tryout() {
     setState(build());
     return true;
   }, []);
+  const raidItems = {
+    pull: async () => {
+      const mine = ITEMS[ME];
+      const refused = checkPull(mine, state.myItems.nextPull, state.coins.earned);
+      if (refused) throw new RaidItemRefused(refused);
+      const prize = forced || drawPrize(ownedTitles(mine), Math.random);
+      ITEMS[ME] = {
+        ...mine,
+        pulled: mine.pulled + 1,
+        nextPull: mine.nextPull + 1,
+        prizes: [...mine.prizes, prize],
+      };
+      setState(build());
+      return prize;
+    },
+    spend: async (item: RaidItemId, slot: FreeRaidSlotId | null) => {
+      const mine = ITEMS[ME];
+      const refused = checkUse(ITEMS, ME, state.myItems.nextUse, item, slot, state.dateKey);
+      if (refused) throw new Error(RAID_ITEM_ERRORS[refused]);
+      ITEMS[ME] = {
+        ...mine,
+        nextUse: mine.nextUse + 1,
+        uses: [...mine.uses, { item, slot, at: previewNow().getTime() }],
+      };
+      setState(build());
+    },
+    setTitle: async (title: string | null) => {
+      ITEMS[ME] = { ...ITEMS[ME], title };
+      setState(build());
+    },
+  };
   const data = {
     freeExercises: EXERCISES,
     setFreeExercises: () => {},
@@ -156,6 +222,7 @@ function Tryout() {
     dailyLoading: false,
     reloadDailyMission,
     claimRaidLogin,
+    raidItems,
     tagCatalog: DEFAULT_TAG_CATALOG,
     addTagsToCatalog: noop,
   } as unknown as DataCtx;

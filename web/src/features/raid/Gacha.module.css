@@ -1,0 +1,349 @@
+/* 「交換」タブのガチャとアイテム。カードの枠は RaidScoreView.module.css を使う */
+.balance {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 15px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.balanceCoin {
+  width: 20px;
+  height: 20px;
+}
+.machine {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 4px 8px 8px;
+}
+.shaker {
+  flex: none;
+  width: 78px;
+}
+.side {
+  flex: 1;
+  min-width: 0;
+}
+.lead {
+  margin-bottom: 10px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.pull,
+.confirm {
+  width: 100%;
+  min-height: 48px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-grad);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 800;
+}
+.pull:disabled,
+.confirm:disabled {
+  background: var(--surface-3);
+  color: var(--text-2);
+}
+
+.odds {
+  padding: 0 4px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.odds summary {
+  padding: 8px 0;
+  font-weight: 700;
+  cursor: pointer;
+}
+.odds ul,
+.items,
+.active {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0;
+  list-style: none;
+}
+.odds li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.odds li i,
+.item > i {
+  flex: none;
+  width: 22px;
+  text-align: center;
+  font-size: 17px;
+  color: var(--accent);
+}
+.odds li span {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.45;
+}
+.odds strong,
+.itemText strong {
+  display: block;
+  font-size: 13px;
+  color: var(--text);
+}
+.odds b {
+  font-size: 13px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.active {
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.active li {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+}
+.active i {
+  color: var(--accent);
+}
+.active span {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 4px;
+}
+.itemText {
+  flex: 1;
+  min-width: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+.itemText b {
+  margin-left: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.use {
+  flex: none;
+  min-width: 64px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text);
+}
+.use:disabled {
+  border-color: transparent;
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+.useBox {
+  margin-top: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+.useBox p {
+  margin-bottom: 8px;
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+.slots {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+  margin-bottom: 8px;
+}
+.slots button {
+  min-height: 48px;
+  padding: 0 1px;
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: -0.05em;
+  color: var(--text);
+}
+.slots button[aria-checked='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.slots button:disabled {
+  background: none;
+  color: var(--text-2);
+}
+.slots button span {
+  display: block;
+  font-size: 9.5px;
+  font-weight: 600;
+}
+
+.titles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 0 4px;
+}
+.titles > * {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+}
+.titles > span {
+  border-style: dashed;
+  color: var(--text-2);
+}
+.titles button {
+  background: var(--surface);
+}
+.titles button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* 引いたときの演出 */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(15, 12, 32, 0.68);
+  animation: fade 0.2s ease-out;
+}
+.shaking {
+  text-align: center;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 800;
+}
+.bigShaker {
+  width: 150px;
+  margin-bottom: 14px;
+  animation: shake 0.24s ease-in-out infinite alternate;
+}
+.sheet {
+  width: 100%;
+  max-width: 320px;
+  padding: 18px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  text-align: center;
+  box-shadow: var(--shadow-lg);
+  animation: pop 0.35s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+.stage {
+  --ray: 108, 92, 231;
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 160px;
+  overflow: hidden;
+}
+.rare {
+  --ray: 245, 179, 1;
+}
+.rays {
+  position: absolute;
+  width: 240px;
+  height: 240px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(
+    rgba(var(--ray), 0.28) 0 15deg,
+    transparent 15deg 30deg
+  );
+  -webkit-mask: radial-gradient(circle, #000 20%, transparent 66%);
+  mask: radial-gradient(circle, #000 20%, transparent 66%);
+  animation: turn 16s linear infinite;
+}
+.orb {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: rgb(var(--ray));
+  color: #fff;
+  font-size: 44px;
+}
+.rare .orb {
+  color: #3d2a00;
+}
+.kind {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-2);
+}
+.name {
+  margin: 2px 0 4px;
+  font-size: 22px;
+  font-weight: 900;
+}
+.effect {
+  margin-bottom: 14px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.left {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+}
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@keyframes shake {
+  from {
+    transform: translateY(-14px) rotate(-11deg);
+  }
+  to {
+    transform: translateY(14px) rotate(9deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .overlay,
+  .sheet,
+  .rays,
+  .bigShaker {
+    animation: none;
+  }
+}
