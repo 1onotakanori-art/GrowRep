@@ -23,6 +23,7 @@ import {
 import type { User } from 'firebase/auth';
 import { db } from './firebase';
 import { getUsersMap } from './users';
+import { readAllPosts } from './cheap-posts';
 import { DROPSET_POSTS } from './dropset-engine';
 import type { Comment, DropsetPost, Post } from './types';
 
@@ -193,11 +194,8 @@ export async function getPostsSinceFromCache(
   }
 }
 
-/** 全投稿を取得（フリー集計・成長グラフ用）。 */
-export async function getAllPosts(): Promise<Post[]> {
-  const snap = await getDocs(collection(db, COL));
-  return snap.docs.map((d) => ({ ...(d.data() as Post), id: d.id }));
-}
+/** 全投稿を取得（フリー集計・成長グラフ用）。読み取り件数を抑える（cheap-read.ts）。 */
+export const getAllPosts = readAllPosts;
 
 /** 投稿を作成。app.js: submitPost */
 export async function submitPost(

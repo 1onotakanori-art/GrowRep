@@ -9,6 +9,7 @@ import {
   where,
 } from 'firebase/firestore';
 import { db } from './firebase';
+import { readClosedPosts } from './cheap-posts';
 import { getDailyBoundariesJST, getDailyDateKeyJST } from './daily-mission';
 import {
   FREE_RAID_CONFIG_DOC,
@@ -53,8 +54,11 @@ async function fetchPosts(start: Date, end: Date): Promise<FreeRaidPost[]> {
       where('timestamp', '<', Timestamp.fromDate(end)),
     ),
   );
-  return snap.docs
-    .map((d) => d.data() as Post)
+  return toRaidPosts(snap.docs.map((d) => d.data() as Post));
+}
+
+function toRaidPosts(posts: Post[]): FreeRaidPost[] {
+  return posts
     .map((p) => ({
       userId: p.userId,
       exerciseType: p.exerciseType,
@@ -81,7 +85,7 @@ async function loadPosts(dateKey: string): Promise<FreeRaidPost[]> {
     fresh && past
       ? past.posts
       : from < today.start
-        ? fetchPosts(from, today.start)
+        ? readClosedPosts(from, today.start).then(toRaidPosts)
         : Promise.resolve([]),
     fetchPosts(today.start, today.end),
   ]);

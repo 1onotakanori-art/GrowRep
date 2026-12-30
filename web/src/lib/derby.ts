@@ -8,6 +8,7 @@ import {
   type Timestamp,
 } from 'firebase/firestore';
 import { db } from './firebase';
+import { readAllPosts } from './cheap-posts';
 import { buildChampionDocMeta, isWeekdayJST } from './time-jst';
 import { isChampionWeekDecided } from './weekly-engine';
 import {
@@ -110,8 +111,8 @@ export async function computeMonthlyDerbyData(
 ): Promise<DerbyData> {
   const { derbyStart, derbyEnd } = getMonthlyDerbyBounds(year, month);
 
-  const [postsSnap, usersSnap, historySnap, champsSnap] = await Promise.all([
-    getDocs(collection(db, 'posts_free')),
+  const [posts, usersSnap, historySnap, champsSnap] = await Promise.all([
+    readAllPosts(),
     getDocs(collection(db, 'users')),
     getDocs(
       query(
@@ -143,11 +144,6 @@ export async function computeMonthlyDerbyData(
       if (keys.length > 0) champExByDoc[d.id] = keys;
     }
   });
-
-  const posts: Post[] = postsSnap.docs.map((d) => ({
-    ...(d.data() as Post),
-    id: d.id,
-  }));
 
   interface DerbyWeek {
     docId: string;
