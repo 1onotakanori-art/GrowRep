@@ -35,7 +35,7 @@ import {
   type RaidItemError,
   type RaidItemId,
 } from '../../lib/raid-items';
-import { RaidItemRefused } from '../../lib/raid-items-engine';
+import { raidItemFailure } from '../../lib/raid-items-engine';
 import { getDailyDateKeyJST } from '../../lib/daily-mission';
 import { formatSpan } from './ChainMeter';
 import { prizePicture } from './gacha-pictures';
@@ -156,9 +156,7 @@ export function ItemCard({ state }: { state: FreeRaidState }) {
       setSlot(null);
     } catch (e) {
       toast(
-        e instanceof RaidItemRefused
-          ? e.message
-          : '通信がうまくいきませんでした。使えたかどうかは、残りの数で分かります',
+        raidItemFailure(e, '使えたかどうかは、残りの数で分かります'),
         'error',
       );
     } finally {

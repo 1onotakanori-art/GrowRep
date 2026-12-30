@@ -27,6 +27,16 @@ export class RaidItemRefused extends Error {
   }
 }
 
+/** 失敗したときに画面へ出す文。unsure は、済んだかどうか分からないときの確かめ方。 */
+export function raidItemFailure(e: unknown, unsure: string): string {
+  if (e instanceof RaidItemRefused) return e.message;
+  // 無料枠（1日の読み取り件数）を使い切ったとき。サーバーを読めないので、保存まで進んでいない
+  if ((e as { code?: string } | null)?.code === 'resource-exhausted') {
+    return '今日の通信量の上限に達しています。夕方5時ごろに戻ります';
+  }
+  return `通信がうまくいきませんでした。${unsure}`;
+}
+
 /** 読めないまま続けると人によって違う点が見えるので、一度読めた値があればそれで続ける。 */
 let last: RaidItemsData | null = null;
 export async function loadRaidItems(): Promise<RaidItemsData> {
