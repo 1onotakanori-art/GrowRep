@@ -8,10 +8,10 @@ interface Row {
 const MIN = 60 * 1000;
 
 /** サーバーと端末の控えのまね。読んだ件数を数える */
-function world(closed = false) {
+function world(closed = false, canVerify = false) {
   const server = new Map<string, Row>();
   const cache = new Map<string, Row>();
-  const s = { read: 0, fulls: 0, mark: null as number | null, online: true, quota: true };
+  const s = { read: 0, fulls: 0, mark: null as number | null, online: true };
   const snap = (rows: Row[], fromCache = false): CheapSnap<Row> => ({
     rows,
     saved: rows.length,
@@ -38,11 +38,20 @@ function world(closed = false) {
         s.read += 1;
         return server.size;
       },
+      sameAsServer: canVerify
+        ? async (rows) => {
+            s.read += 1;
+            const total = (rs: Iterable<Row>) => [...rs].reduce((n, r) => n + r.t, 0);
+            return total(rows) === total(server.values());
+          }
+        : undefined,
       pullSince: closed
         ? undefined
         : async (since) => {
             const fresh = [...server.values()].filter((r) => r.t >= since);
             s.read += Math.max(1, fresh.length);
+            // Firestore と同じく、範囲を読み直すと、その範囲の消えた投稿は控えからも外れる
+            [...cache.values()].filter((r) => r.t >= since).forEach((r) => cache.delete(r.id));
             fresh.forEach((r) => cache.set(r.id, r));
           },
     });
@@ -66,12 +75,34 @@ describe('投稿を、読み取り件数を抑えて読む', () => {
     expect(w.s.fulls).toBe(1);
   });
 
-  it('ほかの端末で消された投稿は残らない', async () => {
+  it('ほかの端末で消された最近の投稿は、全部は読み直さずに外れる', async () => {
     const w = world();
+    for (let i = 0; i < 5000; i += 1) w.add(`past${i}`, -i * 60 * MIN);
     await w.same();
-    w.server.delete('old5');
+    w.s.read = 0;
+    w.server.delete('old900');
+    await w.same();
+    await w.same();
+    expect(w.s.fulls).toBe(1);
+    expect(w.s.read).toBeLessThan(1100);
+  });
+
+  it('ずっと前の投稿が消されたら、全部読み直す', async () => {
+    const w = world();
+    w.add('ancient', -400 * 24 * 60 * MIN);
+    await w.same();
+    w.server.delete('ancient');
     await w.same();
     expect(w.s.fulls).toBe(2);
+  });
+
+  it('途中で上限切れになったら、控えで続けて、余計に読まない', async () => {
+    const w = world();
+    await w.same();
+    w.s.online = false;
+    w.s.read = 0;
+    expect(await w.read()).toHaveLength(1000);
+    expect(w.s.read).toBe(0);
   });
 
   it('1件消えて1件増えても取り違えない', async () => {
@@ -89,8 +120,29 @@ describe('投稿を、読み取り件数を抑えて読む', () => {
     expect(w.s.fulls).toBe(1);
   });
 
+  it('前から使っている端末は、控えが合っていれば全部読まずに切り替わる', async () => {
+    const w = world(false, true);
+    w.server.forEach((r) => w.cache.set(r.id, r));
+    w.add('new', 2000 * MIN);
+    await w.same();
+    expect(w.s.fulls).toBe(0);
+    expect(w.s.mark).toBe(2000 * MIN);
+  });
+
+  it('前から使っている端末の控えが、件数だけ偶然同じなら、全部読む', async () => {
+    const w = world(false, true);
+    w.server.forEach((r) => w.cache.set(r.id, r));
+    w.cache.set('gone', { id: 'gone', t: -500 * 24 * 60 * MIN });
+    w.cache.delete('old3');
+    w.add('missing', -600 * 24 * 60 * MIN);
+    w.server.delete('old3');
+    await w.same();
+    expect(w.s.fulls).toBe(1);
+  });
+
   it('控えが消えていたら、全部読み直す', async () => {
     const w = world();
+    w.add('ancient', -400 * 24 * 60 * MIN);
     await w.same();
     w.cache.clear();
     await w.same();

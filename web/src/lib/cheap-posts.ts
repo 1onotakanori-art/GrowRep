@@ -2,10 +2,12 @@
 import {
   Timestamp,
   collection,
+  getAggregateFromServer,
   getCountFromServer,
   getDocs,
   getDocsFromCache,
   query,
+  sum,
   where,
   type Query,
   type QuerySnapshot,
@@ -46,6 +48,11 @@ export function readAllPosts(): Promise<Post[]> {
     ...reader('all', posts),
     pullSince: (since) =>
       getDocs(query(posts(), where('timestamp', '>=', Timestamp.fromMillis(Math.max(0, since))))),
+    sameAsServer: async (rows) => {
+      const total = (await getAggregateFromServer(posts(), { v: sum('value') })).data().v;
+      const mine = rows.reduce((s, p) => s + (typeof p.value === 'number' ? p.value : 0), 0);
+      return Math.abs(total - mine) < 0.001;
+    },
   }).finally(() => {
     reading = null;
   });
