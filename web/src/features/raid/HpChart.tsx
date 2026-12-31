@@ -39,6 +39,8 @@ export default function HpChart({ state }: { state: FreeRaidState }) {
   const log = state.hpLog;
   const last = log[log.length - 1];
   const born = log.find((p) => p.born);
+  // 札は線の右上に置く。右端に近ければ左へ逃がす
+  const bornLeft = !!born && x(born.at) > RIGHT - 52;
   const segments = log.slice(1).flatMap((p, i) => (p.born ? [] : [{
     d: `M${xy(log[i])}L${xy(p)}`,
     attack: p.at === log[i].at,
@@ -107,7 +109,12 @@ export default function HpChart({ state }: { state: FreeRaidState }) {
           {born && (
             <>
               <path d={`M${x(born.at)} ${y(0)}L${xy(born)}`} className={styles.born} />
-              <text x={x(born.at)} y={y(born.hp) - 7} textAnchor="middle" className={styles.nowText}>
+              <text
+                x={x(born.at) + (bornLeft ? -5 : 5)}
+                y={y(born.hp) - 5}
+                textAnchor={bornLeft ? 'end' : 'start'}
+                className={styles.nowText}
+              >
                 第二形態
               </text>
             </>
