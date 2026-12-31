@@ -25,6 +25,7 @@ import {
   FREE_RAID_RECAST_FLOOR,
   FREE_RAID_RECAST_HOURS,
   FREE_RAID_RECAST_POINTS,
+  FREE_RAID_SECOND_EDGE,
   FREE_RAID_SLOTS,
   FREE_RAID_START_DATE_KEY,
   FREE_RAID_START_HOUR,
@@ -137,14 +138,14 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
           : resting
             ? 'チートデイ中なので0pt。回数とコインは付きます'
             : left <= 0
-            ? `${formatPoints(pts)}pt のダメージで討伐完了！ おつかれさま 🎉`
+            ? `${formatPoints(pts)}pt のダメージで${state.round === 2 ? '完全討伐' : '討伐完了'}！ おつかれさま 🎉`
             : `${chain?.mine ? '連鎖攻撃！ ' : ''}${selected.weak ? '弱点に' : ''}${formatPoints(pts)}pt のダメージ！（残り ${formatPoints(Math.ceil(left))}pt）`,
         left <= 0 ? 'success' : 'info',
       );
       await reloadDailyMission();
       // 体力が減るのと同時に揺らす。投稿した人がボスを見られる位置まで戻す
       if (!state.cleared) {
-        setHit(resting ? null : { id: Date.now(), points: pts, chain: chain?.mine });
+        setHit(resting ? null : { id: Date.now(), points: pts, chain: chain?.mine, round: state.round });
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
       return true;
@@ -159,7 +160,7 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
   async function runPreview(action: PreviewAction) {
     const points = runPreviewAction(action, freeExercises);
     await reloadDailyMission();
-    setHit(points > 0 && !state.cleared ? { id: Date.now(), points } : null);
+    setHit(points > 0 && !state.cleared ? { id: Date.now(), points, round: state.round } : null);
   }
 
   return (
@@ -283,7 +284,7 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
           {formatDailyDateLabel(FREE_RAID_START_DATE_KEY)}の朝{FREE_RAID_START_HOUR}:00〜
           {formatDailyDateLabel(FREE_RAID_END_DATE_KEY)}の{state.dayCount}日間、
           好きな種目で攻撃して、全員で1体のボスを倒します。どの種目を選んでも、いくつやってもOK。
-          ボスは筋トレ後の超回復で、1時間に{freeRaidRegenAt(state, now)}ptずつ体力が戻り、傷つくほどムキムキになります。
+          ボスは筋トレ後の超回復で、1時間に{freeRaidRegenAt(state, now)}ptずつ体力が戻り{state.round === 1 && '、傷つくほどムキムキになり'}ます。
         </p>
         <p className={base.distNote}>
           {/* 個人倍率を全員1倍にしている間は、決め方の説明を出さない */}
@@ -294,7 +295,14 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
             ? `${formatSpan(state.chainMinutes)}のうちに${FREE_RAID_CHAIN_MEMBERS}人以上が攻撃すると連鎖攻撃になり、先に攻撃した人のぶんも含めて、その間の攻撃のダメージが×${FREE_RAID_CHAIN_BONUS}になります。`
             : `その日に${FREE_RAID_RALLY_MEMBERS}人以上が記録すると総攻撃になり、その日の全員のダメージが×${FREE_RAID_RALLY_BONUS}になります。${chainStart(state.chainFrom)}からは、${formatSpan(state.chainMinutes)}のうちに${FREE_RAID_CHAIN_MEMBERS}人以上が攻撃したときの連鎖攻撃に替わります。`}
         </p>
-        {state.stageOn && (
+        {state.round === 2 && (
+          <p className={base.distNote}>
+            第二形態の体力が{formatPoints(state.goal * FREE_RAID_SECOND_EDGE)}
+            ptを切ると、1回だけ反撃し、その日の24:00まで、後の攻撃のダメージが全員×
+            {FREE_RAID_COUNTER_RATE}になります。差し入れが効いている間は、反撃を受けません。
+          </p>
+        )}
+        {state.stageOn && state.round === 1 && (
           <p className={base.distNote}>
             残りの体力が{formatPoints(state.goal * 0.8)}、{formatPoints(state.goal * 0.6)}、
             {formatPoints(state.goal * 0.4)}、{formatPoints(state.goal * 0.2)}
