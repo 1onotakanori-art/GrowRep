@@ -1060,7 +1060,8 @@ export function buildFreeRaidState({
     }
   });
   // 投稿の時刻が端末の時計より先でも、体力が巻き戻らないようにする
-  bearSecond(now.getTime());
+  // 端末の時計が遅れていても、倒した人にはすぐ第二形態が出るようにする
+  bearSecond(Math.max(now.getTime(), hits.length ? hits[hits.length - 1].date.getTime() + 1 : 0));
   regenUntil(now.getTime());
 
   // まだ記録が無くても、今日アプリを開いた人は並べる（誰が未着手か分かるように）
