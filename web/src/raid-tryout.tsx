@@ -144,6 +144,35 @@ if (sampleDays > 0) {
   addPreviewPosts('preview_a', 'squat', [150]);
 }
 
+/**
+ * ?second=kill で、あと少しで最初のボスが倒れるところから。
+ * ?second=1 で、閉じている間に倒された後。half は第二形態が半分の手前、last は倒れる手前、over は逃げられた後。
+ */
+const second = params.get('second');
+if (second) {
+  CONFIG.secondFrom = freeRaidStartAt().getTime();
+  localStorage.removeItem('growrep_raid_second_seen');
+  if (!sampleDays) for (let i = 0; i < 18; i++) runPreviewAction('sleep', EXERCISES);
+  USERS[ME].freeRaidLogins = freeRaidDateKeys();
+  const hitTo = (left: number) => {
+    const s = build();
+    addPreviewPosts('preview_b', 'squat', [Math.max(0, Math.ceil((s.remaining - left) / 1.2))]);
+  };
+  const wait = (ms: number) => {
+    const until = Date.now() + ms;
+    while (Date.now() < until);
+  };
+  hitTo(60);
+  if (second !== 'kill') {
+    for (let i = 0; i < 40 && build().round === 1; i++) {
+      addPreviewPosts('preview_a', 'pushup', [60]);
+      wait(3);
+    }
+    if (second === 'half') hitTo(build().goal * 0.5 + 40);
+    if (second === 'last' ) hitTo(40);
+  }
+}
+
 /** いつものデイリーの入力欄だけを、見本の数字で試す */
 function DailyInputTryout() {
   const [total, setTotal] = useState(0);
