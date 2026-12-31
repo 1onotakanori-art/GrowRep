@@ -68,8 +68,8 @@ export default function SecondFormIntro({
     window.matchMedia('(prefers-reduced-motion: reduce)').matches ? STEPS.length : 0,
   );
   /** 最後まで進んだら undefined */
-  const step: (typeof STEPS)[number] | undefined = STEPS[at];
-  const scene: Scene | 'end' = step?.scene ?? 'end';
+  const step = at < STEPS.length ? STEPS[at] : undefined;
+  const scene = step?.scene ?? 'end';
 
   useEffect(() => {
     let live = true;
