@@ -139,7 +139,13 @@ export default function BossStage({
             form={form}
             pose={hasPose(round, form, pose) ? pose : 'stand'}
             className={`${styles.boss} ${
-              form !== 0 ? styles.bossIdle : hasDefeatedPicture(round) ? '' : styles.bossDown
+              form === 0
+                ? hasDefeatedPicture(round)
+                  ? ''
+                  : styles.bossDown
+                : round === 2
+                  ? styles.bossFloat
+                  : styles.bossIdle
             }`}
           />
         </div>

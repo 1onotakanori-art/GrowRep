@@ -27,6 +27,14 @@ export const hasSecondDefeated = hasPictures && !!pictures.boss2_defeated;
 /** 演出の前に読み込んでおく絵 */
 export const secondIntroPicture = pictures.boss2_1;
 
+/**
+ * 絵はどれも同じ高さに描かれていて、座る・ひざをつく絵は体が大きく写る。
+ * 頭の大きさがそろうように縮め、小さな立ち姿は少し大きく出す（足元が基準）。
+ */
+const POSE_SCALE = { stand: 1.3, damage: 1.2, recovery: 1, defeated: 0.92 };
+/** 足元が絵の下から5%の所にある */
+const FEET = '50% 95%';
+
 const INK = '#2b2433';
 const MOCHI = '#fbf8f1';
 const SHADE = '#e2dccf';
@@ -133,6 +141,10 @@ export default function SecondBossArt({ form, pose, className }: ArtProps) {
   return (
     <img
       src={pictureOf(form, pose)}
+      style={{
+        scale: String(POSE_SCALE[form === 0 && hasSecondDefeated ? 'defeated' : pose]),
+        transformOrigin: FEET,
+      }}
       width={800}
       height={600}
       className={className}
