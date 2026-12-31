@@ -25,15 +25,16 @@ export const hasSecondPose = (pose: BossPose): boolean =>
   !hasPictures || pose === 'stand' || !!pictures[`boss2_${pose}`];
 export const hasSecondDefeated = hasPictures && !!pictures.boss2_defeated;
 /** 演出の前に読み込んでおく絵 */
-export const secondIntroPicture = pictures.boss2_1;
+export const secondIntroPictures = [pictures.boss2_1, pictures.boss2_shadow];
 
 /**
  * 絵はどれも同じ高さに描かれていて、座る・ひざをつく絵は体が大きく写る。
- * 頭の大きさがそろうように縮め、小さな立ち姿は少し大きく出す（足元が基準）。
+ * 頭の大きさがそろうように縮めて出す（足元が基準）。
  */
-const POSE_SCALE = { stand: 1.3, damage: 1.2, recovery: 1, defeated: 0.92 };
-/** 足元が絵の下から5%の所にある */
-const FEET = '50% 95%';
+const POSE_SCALE = { stand: 0.92, damage: 0.85, recovery: 0.71, defeated: 0.65 };
+/** 足元は絵の下から3%の所。最初のボスと同じ5%の高さまで上げて、オーラが下の表示にかからないようにする */
+const FEET = '50% 97%';
+const LIFT = '0 -2%';
 
 const INK = '#2b2433';
 const MOCHI = '#fbf8f1';
@@ -123,6 +124,19 @@ function Placeholder({ form, pose, className }: ArtProps) {
   );
 }
 
+/** 立ち姿の体だけを黒く塗った影。立ち姿に重ねると、オーラだけが光って見える。 */
+export function SecondBossShadow({ className }: { className?: string }) {
+  if (!pictures.boss2_shadow) return null;
+  return (
+    <img
+      src={pictures.boss2_shadow}
+      style={{ scale: String(POSE_SCALE.stand), transformOrigin: FEET, translate: LIFT }}
+      className={className}
+      alt=""
+    />
+  );
+}
+
 interface ArtProps {
   form: FreeRaidBossForm;
   pose: BossPose;
@@ -144,6 +158,7 @@ export default function SecondBossArt({ form, pose, className }: ArtProps) {
       style={{
         scale: String(POSE_SCALE[form === 0 && hasSecondDefeated ? 'defeated' : pose]),
         transformOrigin: FEET,
+        translate: LIFT,
       }}
       width={800}
       height={600}

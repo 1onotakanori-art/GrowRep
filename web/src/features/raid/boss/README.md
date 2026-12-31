@@ -10,6 +10,7 @@
 | boss_defeated.png | 倒した後の姿 |
 | boss2_1.webp | 第二形態の立ち姿。無いときは、コードで描いた仮の絵で動く |
 | boss2_2 / boss2_damage / boss2_recovery / boss2_defeated | 第二形態の本気の姿（体力が半分以下）、攻撃を受けた瞬間、超回復、討伐。無いものは boss2_1 で動く |
+| boss2_shadow | boss2_1 の体だけを黒く塗った影。出てくる演出で重ねる。boss2_1 を替えたら作り直す |
 
 - 立ち姿の5枚がそろっていないときは、コードで描いたボスを使う
 - damage / recovery は、無い姿のところだけ立ち姿のまま動く
