@@ -154,22 +154,21 @@ if (second) {
   localStorage.removeItem('growrep_raid_second_seen');
   if (!sampleDays) for (let i = 0; i < 18; i++) runPreviewAction('sleep', EXERCISES);
   USERS[ME].freeRaidLogins = freeRaidDateKeys();
+  // 弱点、連鎖、反撃などで点が変わるので、少なめに何度も当てて近づける
   const hitTo = (left: number) => {
-    const s = build();
-    addPreviewPosts('preview_b', 'squat', [Math.max(0, Math.ceil((s.remaining - left) / 1.2))]);
-  };
-  const wait = (ms: number) => {
-    const until = Date.now() + ms;
-    while (Date.now() < until);
+    for (let i = 0; i < 60; i++) {
+      const gap = build().remaining - left;
+      if (gap < 5) return;
+      addPreviewPosts('preview_b', 'squat', [Math.ceil(gap / 1.6)]);
+    }
   };
   hitTo(60);
   if (second !== 'kill') {
-    for (let i = 0; i < 40 && build().round === 1; i++) {
-      addPreviewPosts('preview_a', 'pushup', [60]);
-      wait(3);
-    }
+    addPreviewPosts('preview_a', 'pushup', [60]);
+    const until = Date.now() + 5;
+    while (Date.now() < until);
     if (second === 'half') hitTo(build().goal * 0.5 + 40);
-    if (second === 'last' ) hitTo(40);
+    if (second === 'last') hitTo(40);
   }
 }
 
