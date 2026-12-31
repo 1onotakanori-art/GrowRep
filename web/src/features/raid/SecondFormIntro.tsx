@@ -6,7 +6,7 @@ import {
   type FreeRaidState,
 } from '../../lib/free-raid';
 import { DEFEATED_SCALE, defeatedPicture } from './BossArt';
-import SecondBossArt, { secondIntroPicture } from './SecondBossArt';
+import SecondBossArt, { SecondBossShadow, secondIntroPictures } from './SecondBossArt';
 import styles from './SecondFormIntro.module.css';
 
 /** 倒れたボス → ひびが入る → 静まる → 割れる → 中から出てくる */
@@ -73,7 +73,7 @@ export default function SecondFormIntro({
 
   useEffect(() => {
     let live = true;
-    const srcs = [defeatedPicture, secondIntroPicture].filter((s): s is string => !!s);
+    const srcs = [defeatedPicture, ...secondIntroPictures].filter((s): s is string => !!s);
     const start = () => live && setReady(true);
     Promise.all(srcs.map(loaded)).then(start);
     const id = window.setTimeout(start, LOAD_LIMIT_MS);
@@ -113,6 +113,7 @@ export default function SecondFormIntro({
           {broken && (
             <div className={styles.second}>
               <SecondBossArt form={1} pose="stand" className={styles.picture} />
+              {step && <SecondBossShadow className={`${styles.picture} ${styles.shadow}`} />}
             </div>
           )}
           {scene !== 'rise' && scene !== 'end' && defeatedPicture && (

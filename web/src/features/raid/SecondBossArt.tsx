@@ -25,7 +25,7 @@ export const hasSecondPose = (pose: BossPose): boolean =>
   !hasPictures || pose === 'stand' || !!pictures[`boss2_${pose}`];
 export const hasSecondDefeated = hasPictures && !!pictures.boss2_defeated;
 /** 演出の前に読み込んでおく絵 */
-export const secondIntroPicture = pictures.boss2_1;
+export const secondIntroPictures = [pictures.boss2_1, pictures.boss2_shadow];
 
 /**
  * 絵はどれも同じ高さに描かれていて、座る・ひざをつく絵は体が大きく写る。
@@ -121,6 +121,19 @@ function Placeholder({ form, pose, className }: ArtProps) {
       <path d="M201 101Q206 84 224 86Q220 102 201 101Z" fill="#5aa845" stroke={INK} strokeWidth="2.5" strokeLinejoin="round" />
       <Face form={form} pose={pose} />
     </svg>
+  );
+}
+
+/** 立ち姿の体だけを黒く塗った影。立ち姿に重ねると、オーラだけが光って見える。 */
+export function SecondBossShadow({ className }: { className?: string }) {
+  if (!pictures.boss2_shadow) return null;
+  return (
+    <img
+      src={pictures.boss2_shadow}
+      style={{ scale: String(POSE_SCALE.stand), transformOrigin: FEET, translate: LIFT }}
+      className={className}
+      alt=""
+    />
   );
 }
 
