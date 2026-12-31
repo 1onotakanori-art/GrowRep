@@ -151,7 +151,8 @@ if (sampleDays > 0) {
 const second = params.get('second');
 if (second) {
   CONFIG.secondFrom = freeRaidStartAt().getTime();
-  localStorage.removeItem('growrep_raid_second_seen');
+  // ?keep=1 なら、演出を見た記録を消さない（2回目に開いたときの確認用）
+  if (!params.get('keep')) localStorage.removeItem('growrep_raid_second_seen');
   if (!sampleDays) for (let i = 0; i < 18; i++) runPreviewAction('sleep', EXERCISES);
   USERS[ME].freeRaidLogins = freeRaidDateKeys();
   // 弱点、連鎖、反撃などで点が変わるので、少なめに何度も当てて近づける
