@@ -10,13 +10,14 @@ import SecondBossArt, { secondIntroPicture } from './SecondBossArt';
 import styles from './SecondFormIntro.module.css';
 
 /** 倒れたボス → ひびが入る → 静まる → 割れる → 中から出てくる */
-const STEPS = [
+type Scene = 'fallen' | 'crack' | 'hush' | 'burst' | 'rise';
+const STEPS: { scene: Scene; ms: number }[] = [
   { scene: 'fallen', ms: 1300 },
   { scene: 'crack', ms: 1500 },
   { scene: 'hush', ms: 450 },
   { scene: 'burst', ms: 1100 },
   { scene: 'rise', ms: 1500 },
-] as const;
+];
 /** 絵の読み込みを待つ長さの上限。通信が遅くても、ここで始める */
 const LOAD_LIMIT_MS = 3000;
 
@@ -66,8 +67,9 @@ export default function SecondFormIntro({
   const [at, setAt] = useState(() =>
     window.matchMedia('(prefers-reduced-motion: reduce)').matches ? STEPS.length : 0,
   );
-  const step = STEPS[at];
-  const scene = step?.scene ?? 'end';
+  /** 最後まで進んだら undefined */
+  const step: (typeof STEPS)[number] | undefined = STEPS[at];
+  const scene: Scene | 'end' = step?.scene ?? 'end';
 
   useEffect(() => {
     let live = true;
