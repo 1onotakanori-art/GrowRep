@@ -11,7 +11,6 @@
   overflow: hidden;
   background: #120d28;
   color: #fff;
-  animation: fade 0.25s ease-out;
 }
 .hush {
   background: #05030d;
@@ -163,11 +162,6 @@
   font-weight: 900;
 }
 
-@keyframes fade {
-  from {
-    opacity: 0;
-  }
-}
 @keyframes rumble {
   from {
     transform: translateX(-2px);
@@ -239,7 +233,6 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .overlay,
   .beam,
   .title,
   .end .second {

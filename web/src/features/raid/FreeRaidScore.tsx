@@ -36,6 +36,12 @@ export default function FreeRaidScore({ state }: { state: FreeRaidState }) {
               第二形態のとどめは {state.finisher} さん
             </>
           )}
+          {state.round === 2 && state.over && !state.cleared && (
+            <>
+              <br />
+              第二形態には、{raidResultLabel(state)}で逃げられました
+            </>
+          )}
         </p>
       ) : null}
 

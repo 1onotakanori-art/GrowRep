@@ -1355,9 +1355,8 @@ export function bossMood(round: FreeRaidRound, form: FreeRaidBossForm): string {
   return form === 1 ? '第二形態' : '第二形態・本気';
 }
 
-/** 結果の短い表示（討伐、残り体力、逃げられた）。 */
+/** 結果の短い表示（討伐したか、残り体力）。 */
 export function raidResultLabel(state: FreeRaidState): string {
   if (state.cleared) return state.round === 2 ? '完全討伐' : '討伐完了';
-  const left = `残り ${formatPoints(Math.ceil(state.remaining))}pt`;
-  return state.over && state.round === 2 ? `第二形態に逃げられた（${left}）` : left;
+  return `残り ${formatPoints(Math.ceil(state.remaining))}pt`;
 }
