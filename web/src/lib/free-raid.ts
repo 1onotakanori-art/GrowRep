@@ -83,7 +83,7 @@ const DAY_MS = 24 * HOUR_MS;
  * 第二形態。最初のボスを倒すと出てくる。余ったダメージは持ち越さない。
  * この時刻（JST）より前に倒していたら、この時刻に出てくる（それまでの攻撃の点は残り、体力には響かない）。
  */
-export const FREE_RAID_SECOND_FROM = '2026-12-31T12:00:00+09:00';
+export const FREE_RAID_SECOND_FROM = '2026-12-31T13:30:00+09:00';
 export const FREE_RAID_SECOND_NAME = '真・鏡餅';
 /**
  * 第二形態の体力は「最初のボスを1日に削った量 × 残り日数」のこの割合。
