@@ -503,6 +503,10 @@
   transform-origin: 50% 95%;
   animation: flex 2.6s ease-in-out infinite;
 }
+/* 第二形態は宙に浮いている */
+.bossFloat {
+  animation: float 3.2s ease-in-out infinite;
+}
 .bossHit {
   animation: shake 0.45s;
 }
@@ -666,6 +670,11 @@
     transform: scale(1.15);
   }
 }
+@keyframes float {
+  50% {
+    transform: translateY(-3%);
+  }
+}
 @keyframes flex {
   50% {
     transform: scale(1.025, 0.975);
@@ -701,6 +710,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .bossIdle,
+  .bossFloat,
   .bossHit,
   .chainBadge,
   .chainDots .dotNext,

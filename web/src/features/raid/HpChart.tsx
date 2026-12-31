@@ -3,6 +3,7 @@ import { useTheme } from '../../context/ThemeContext';
 import {
   formatPoints,
   freeRaidDateKeys,
+  raidResultLabel,
   type FreeRaidHpPoint,
   type FreeRaidState,
 } from '../../lib/free-raid';
@@ -30,15 +31,20 @@ export default function HpChart({ state }: { state: FreeRaidState }) {
   const from = getDailyBoundariesJST(keys[0]).start.getTime();
   const to = getDailyBoundariesJST(keys[keys.length - 1]).end.getTime();
   const x = (at: number) => LEFT + ((at - from) / (to - from)) * (RIGHT - LEFT);
-  const y = (hp: number) => BOTTOM - (hp / state.goal) * (BOTTOM - TOP);
+  // 縦軸は、最初のボスの最大体力のまま（第二形態のほうが小さい）
+  const top = Math.max(state.goal, state.first?.goal ?? 0);
+  const y = (hp: number) => BOTTOM - (hp / top) * (BOTTOM - TOP);
   const xy = (p: FreeRaidHpPoint) => `${x(p.at).toFixed(2)} ${y(p.hp).toFixed(2)}`;
 
   const log = state.hpLog;
   const last = log[log.length - 1];
-  const segments = log.slice(1).map((p, i) => ({
+  const born = log.find((p) => p.born);
+  // 札は線の右上に置く。右端に近ければ左へ逃がす
+  const bornLeft = !!born && x(born.at) > RIGHT - 52;
+  const segments = log.slice(1).flatMap((p, i) => (p.born ? [] : [{
     d: `M${xy(log[i])}L${xy(p)}`,
     attack: p.at === log[i].at,
-  }));
+  }]));
   const lineOf = (attack: boolean) =>
     segments
       .filter((s) => s.attack === attack)
@@ -60,7 +66,7 @@ export default function HpChart({ state }: { state: FreeRaidState }) {
           <i className="fa-solid fa-heart-pulse" /> ボスの体力
         </span>
         <span className={score.count}>
-          {state.cleared ? '討伐完了' : `残り ${formatPoints(Math.ceil(last.hp))}pt`}
+          {raidResultLabel(state)}
         </span>
       </div>
 
@@ -87,12 +93,12 @@ export default function HpChart({ state }: { state: FreeRaidState }) {
               <line
                 x1={LEFT}
                 x2={RIGHT}
-                y1={y(state.goal * r)}
-                y2={y(state.goal * r)}
+                y1={y(top * r)}
+                y2={y(top * r)}
                 className={styles.grid}
               />
-              <text x={LEFT - 5} y={y(state.goal * r) + 3} textAnchor="end">
-                {formatPoints(state.goal * r)}
+              <text x={LEFT - 5} y={y(top * r) + 3} textAnchor="end">
+                {formatPoints(top * r)}
               </text>
             </g>
           ))}
@@ -100,6 +106,19 @@ export default function HpChart({ state }: { state: FreeRaidState }) {
             d={`M${x(log[0].at)} ${BOTTOM}${log.map((p) => `L${xy(p)}`).join('')}L${x(last.at)} ${BOTTOM}Z`}
             className={styles.area}
           />
+          {born && (
+            <>
+              <path d={`M${x(born.at)} ${y(0)}L${xy(born)}`} className={styles.born} />
+              <text
+                x={x(born.at) + (bornLeft ? -5 : 5)}
+                y={y(born.hp) - 5}
+                textAnchor={bornLeft ? 'end' : 'start'}
+                className={styles.nowText}
+              >
+                第二形態
+              </text>
+            </>
+          )}
           <path d={lineOf(false)} className={styles.heal} />
           <path d={lineOf(true)} className={styles.attack} />
           {!state.waiting && (

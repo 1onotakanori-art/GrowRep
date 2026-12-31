@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import {
-  BOSS_FORM_LABEL,
-  FREE_RAID_BOSS_NAME,
   FREE_RAID_LABEL,
   bossForm,
+  bossMood,
+  bossName,
   formatPoints,
   freeRaidChainAt,
   freeRaidHpAt,
+  type FreeRaidRound,
   type FreeRaidState,
 } from '../../lib/free-raid';
 import { RAID_CHEAT_BONUS, cheatAt, itemClock } from '../../lib/raid-items';
@@ -14,6 +15,7 @@ import { formatDailyDateLabel } from '../../lib/daily-mission';
 import BossArt, { hasDefeatedPicture, hasPose, type BossPose } from './BossArt';
 import ChainMeter, { formatSpan } from './ChainMeter';
 import CoinDrop, { COIN_DROP_MS, freshCoins } from './CoinDrop';
+import { isSecondIntroPending } from './second-intro';
 import styles from './FreeRaid.module.css';
 
 /** 投稿した直後の一撃。id が変わるたびに演出をやり直す。 */
@@ -22,6 +24,8 @@ export interface Hit {
   points: number;
   /** 連鎖攻撃になったか */
   chain?: boolean;
+  /** どちらのボスへの攻撃か */
+  round: FreeRaidRound;
 }
 
 const DAMAGE_MS = 900;
@@ -45,7 +49,8 @@ export default function BossStage({
   hit: Hit | null;
 }) {
   const hp = freeRaidHpAt(state, now);
-  const form = bossForm(hp, state.goal);
+  const { round } = state;
+  const form = bossForm(hp, state.goal, round);
 
   const [pose, setPose] = useState<BossPose>('stand');
   useEffect(() => {
@@ -57,8 +62,8 @@ export default function BossStage({
     return () => window.clearTimeout(id);
   }, [pose, hit?.id]);
   useEffect(() => {
-    if (hit) setPose('damage');
-  }, [hit]);
+    if (hit && hit.round === round) setPose('damage');
+  }, [hit, round]);
   // 体力が戻るたび（開いた直後と1分ごと）に、プロテインを飲む絵を少しだけ見せる
   const healing = form !== 0 && hp < state.goal;
   useEffect(() => {
@@ -86,6 +91,9 @@ export default function BossStage({
     const id = window.setTimeout(() => setStriking(false), COUNTER_MS);
     return () => window.clearTimeout(id);
   }, [striking]);
+  const covered = isSecondIntroPending(state);
+  // 倒した一撃は最初のボスに当たったもの。第二形態には出さない
+  const shown = hit && hit.round === round ? hit : null;
   const width = `${(hp / state.goal) * 100}%`;
   const chain = freeRaidChainAt(state, now);
   const clock = itemClock(state.items, now);
@@ -100,8 +108,8 @@ export default function BossStage({
         </span>
       </div>
       <div className={styles.bossHead}>
-        <span className={styles.bossName}>{FREE_RAID_BOSS_NAME}</span>
-        <span className={styles.bossMood}>{BOSS_FORM_LABEL[form]}</span>
+        <span className={styles.bossName}>{bossName(round)}</span>
+        <span className={styles.bossMood}>{bossMood(round, form)}</span>
       </div>
       <div className={styles.hpBar}>
         <span className={styles.hpGhost} style={{ width }} />
@@ -123,14 +131,21 @@ export default function BossStage({
 
       <div className={styles.bossWrap}>
         <div
-          key={hit?.id ?? 'idle'}
-          className={striking ? styles.bossStrike : hit ? styles.bossHit : undefined}
+          key={shown?.id ?? 'idle'}
+          className={striking ? styles.bossStrike : shown ? styles.bossHit : undefined}
         >
           <BossArt
+            round={round}
             form={form}
-            pose={hasPose(form, pose) ? pose : 'stand'}
+            pose={hasPose(round, form, pose) ? pose : 'stand'}
             className={`${styles.boss} ${
-              form !== 0 ? styles.bossIdle : hasDefeatedPicture ? '' : styles.bossDown
+              form === 0
+                ? hasDefeatedPicture(round)
+                  ? ''
+                  : styles.bossDown
+                : round === 2
+                  ? styles.bossFloat
+                  : styles.bossIdle
             }`}
           />
         </div>
@@ -143,9 +158,9 @@ export default function BossStage({
             残り{formatSpan(Math.max(1, Math.ceil((cheat.until - clock) / 60000)))}
           </span>
         )}
-        {hit && (
-          <span key={`d${hit.id}`} className={styles.damage}>
-            {hit.chain && <small>連鎖攻撃</small>}-{formatPoints(hit.points)}
+        {shown && (
+          <span key={`d${shown.id}`} className={styles.damage}>
+            {shown.chain && <small>連鎖攻撃</small>}-{formatPoints(shown.points)}
           </span>
         )}
         {striking && counter && (
@@ -158,7 +173,8 @@ export default function BossStage({
             </small>
           </span>
         )}
-        <CoinDrop state={state} delay={COIN_DELAY_MS} />
+        {/* 第二形態が出てくる演出が重なっている間は待つ */}
+        {!covered && <CoinDrop state={state} delay={COIN_DELAY_MS} />}
         {chain && <ChainMeter chain={chain} now={now} minutes={state.chainMinutes} />}
         {chain?.on && (
           <span className={styles.chainBadge}>

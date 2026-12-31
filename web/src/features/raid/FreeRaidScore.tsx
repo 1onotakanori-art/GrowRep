@@ -2,6 +2,7 @@ import {
   FREE_RAID_LABEL,
   FREE_RAID_SLOTS,
   formatPoints,
+  raidResultLabel,
   type FreeRaidState,
 } from '../../lib/free-raid';
 import { formatDailyCount, formatDailyDateLabel } from '../../lib/daily-mission';
@@ -22,13 +23,27 @@ export default function FreeRaidScore({ state }: { state: FreeRaidState }) {
         title={`${FREE_RAID_LABEL}の記録`}
         action={
           <span className={styles.count}>
-            {state.cleared
-              ? '討伐完了'
-              : `残り ${formatPoints(Math.ceil(state.remaining))}pt`}
+            {raidResultLabel(state)}
           </span>
         }
       />
-      {state.finisher && <p className={styles.lead}>とどめは {state.finisher} さん</p>}
+      {state.first ? (
+        <p className={styles.lead}>
+          第一形態のとどめは {state.first.finisher} さん
+          {state.round === 2 && state.finisher && (
+            <>
+              <br />
+              第二形態のとどめは {state.finisher} さん
+            </>
+          )}
+          {state.round === 2 && state.over && !state.cleared && (
+            <>
+              <br />
+              第二形態には、{raidResultLabel(state)}で逃げられました
+            </>
+          )}
+        </p>
+      ) : null}
 
       <div className={styles.card}>
         <div className={styles.cardHead}>

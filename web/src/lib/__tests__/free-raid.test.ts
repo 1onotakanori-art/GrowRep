@@ -726,6 +726,7 @@ describe('sanitizeFreeRaidConfig', () => {
       recastFrom: defaultFreeRaidConfig().recastFrom,
       chainFrom: defaultFreeRaidConfig().chainFrom,
       stageFrom: defaultFreeRaidConfig().stageFrom,
+      secondFrom: defaultFreeRaidConfig().secondFrom,
       chainMinutes: 180,
     });
   });

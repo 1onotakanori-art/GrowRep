@@ -70,6 +70,13 @@
 .attack {
   stroke: var(--chart-attack);
 }
+/* 第二形態が出てきて、体力が満タンになったところ */
+.born {
+  fill: none;
+  stroke: var(--text-3);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 3;
+}
 .now {
   fill: var(--text);
   stroke: var(--surface);

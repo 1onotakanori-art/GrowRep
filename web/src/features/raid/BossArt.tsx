@@ -1,5 +1,10 @@
 import { useEffect } from 'react';
-import { FREE_RAID_BOSS_NAME, type FreeRaidBossForm } from '../../lib/free-raid';
+import {
+  FREE_RAID_BOSS_NAME,
+  type FreeRaidBossForm,
+  type FreeRaidRound,
+} from '../../lib/free-raid';
+import SecondBossArt, { hasSecondDefeated, hasSecondPose } from './SecondBossArt';
 
 /** 立ち姿、攻撃を受けた瞬間、超回復でプロテインを飲むところ。 */
 export type BossPose = 'stand' | 'damage' | 'recovery';
@@ -38,14 +43,19 @@ function pictureOf(form: FreeRaidBossForm, pose: BossPose): string | undefined {
 }
 
 /** その姿の攻撃・超回復の絵があるか。無いときは立ち姿のまま動きだけ付ける。 */
-export function hasPose(form: FreeRaidBossForm, pose: BossPose): boolean {
+export function hasPose(round: FreeRaidRound, form: FreeRaidBossForm, pose: BossPose): boolean {
+  if (round === 2) return form !== 0 && hasSecondPose(pose);
   return hasPictures && form !== 0 && !!pictureOf(form, pose);
 }
 
 /** 倒した姿の専用の絵があるか。あれば暗くも傾けもせず、そのまま見せる。 */
-export const hasDefeatedPicture = hasPictures && !!pictures[DEFEATED];
+const hasFirstDefeated = hasPictures && !!pictures[DEFEATED];
+export const hasDefeatedPicture = (round: FreeRaidRound): boolean =>
+  round === 2 ? hasSecondDefeated : hasFirstDefeated;
+/** 倒した最初のボスの絵。割れる演出で使う */
+export const defeatedPicture = pictures[DEFEATED];
 
-const DEFEATED_SCALE = 0.82;
+export const DEFEATED_SCALE = 0.82;
 
 const LINE = '#b9ae95';
 const INK = '#3a2f2a';
@@ -102,16 +112,19 @@ const ARM_SCALE: Record<FreeRaidBossForm, number> = {
   0: 1.14,
 };
 
-/** ボス「マッスル鏡餅」。体力が減るほど傷つきながらムキムキになる。 */
-export default function BossArt({
-  form,
-  pose,
-  className,
-}: {
+interface ArtProps {
   form: FreeRaidBossForm;
   pose: BossPose;
   className?: string;
-}) {
+}
+
+/** いま戦っているボスの絵。 */
+export default function BossArt({ round, ...art }: ArtProps & { round: FreeRaidRound }) {
+  return round === 2 ? <SecondBossArt {...art} /> : <FirstBossArt {...art} />;
+}
+
+/** ボス「マッスル鏡餅」。体力が減るほど傷つきながらムキムキになる。 */
+function FirstBossArt({ form, pose, className }: ArtProps) {
   // 攻撃した瞬間に絵が間に合うよう、今の姿の演出を先に読み込んでおく
   useEffect(() => {
     if (!hasPictures || form === 0) return;
@@ -124,7 +137,7 @@ export default function BossArt({
 
   if (hasPictures) {
     let scale = 1;
-    if (form === 0) scale = hasDefeatedPicture ? DEFEATED_SCALE : 1;
+    if (form === 0) scale = hasFirstDefeated ? DEFEATED_SCALE : 1;
     else if (pose !== 'stand') scale = POSE_SCALE[pose][form - 1];
     return (
       <img
