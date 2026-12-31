@@ -133,10 +133,10 @@ describe('第二形態', () => {
     expect(raidResultLabel(s)).toBe('完全討伐');
     expect(s.remaining).toBe(0);
   });
-  it('1/3に倒しきれなければ、逃げられたことと残りの体力を出す', () => {
+  it('1/3に倒しきれなければ、第二形態のまま、残りの体力で終わる', () => {
     const s = build(kill, '2027-01-04T00:00:00');
-    expect(s.over).toBe(true);
-    expect(raidResultLabel(s)).toMatch(/^第二形態に逃げられた（残り [\d,]+pt）$/);
+    expect([s.over, s.round, s.cleared]).toEqual([true, 2, false]);
+    expect(raidResultLabel(s)).toMatch(/^残り [\d,]+pt$/);
     expect(raidResultLabel(build([], '2027-01-04T00:00:00'))).toBe('残り 10,000pt');
   });
   it('体力の線で、出てきたぶんは攻撃にも超回復にも数えない', () => {
