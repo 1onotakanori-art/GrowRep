@@ -710,6 +710,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .bossIdle,
+  .bossFloat,
   .bossHit,
   .chainBadge,
   .chainDots .dotNext,
