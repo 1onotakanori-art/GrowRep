@@ -11,7 +11,7 @@ import {
   rankChance,
   type RaidPrize,
 } from '../../lib/raid-items';
-import { RaidItemRefused } from '../../lib/raid-items-engine';
+import { raidItemFailure } from '../../lib/raid-items-engine';
 import CoinArt from './CoinArt';
 import GachaReveal, { RankBadge, showOf } from './GachaReveal';
 import ShakerArt from './ShakerArt';
@@ -51,9 +51,7 @@ export default function GachaCard({ state }: { state: FreeRaidState }) {
       setPrize(await raidItems.pull());
     } catch (e) {
       toast(
-        e instanceof RaidItemRefused
-          ? e.message
-          : '通信がうまくいきませんでした。引けていれば、下のアイテムに入っています',
+        raidItemFailure(e, '引けていれば、下のアイテムに入っています'),
         'error',
       );
     } finally {

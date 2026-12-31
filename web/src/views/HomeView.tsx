@@ -17,10 +17,11 @@ import {
   WEEKLY_PAUSE_RESUME_NOTE,
 } from '../lib/raid-mode';
 import {
-  FREE_RAID_BOSS_NAME,
   FREE_RAID_LABEL,
   FREE_RAID_START_HOUR,
+  bossName,
   formatPoints,
+  raidResultLabel,
 } from '../lib/free-raid';
 import type { NavKey } from '../shell/BottomNav';
 import { Skeleton } from '../components/ui';
@@ -230,7 +231,7 @@ export default function HomeView({
               <div className={styles.chips}>
                 <span className={styles.exChip}>
                   <i className="fa-solid fa-heart-pulse" />
-                  {FREE_RAID_BOSS_NAME}
+                  {bossName(dailyMission.freeRaid.round)}
                   <strong>
                     残り{formatPoints(Math.ceil(dailyMission.freeRaid.remaining))}/
                     {formatPoints(dailyMission.freeRaid.goal)}pt
@@ -245,7 +246,7 @@ export default function HomeView({
                     className={`fa-solid ${dailyMission.freeRaid.cleared ? 'fa-circle-check' : 'fa-fire'}`}
                   />
                   {dailyMission.freeRaid.cleared
-                    ? '討伐完了'
+                    ? raidResultLabel(dailyMission.freeRaid)
                     : dailyMission.freeRaid.waiting
                       ? `朝${FREE_RAID_START_HOUR}:00に開始`
                       : `弱点 ${dailyMission.freeRaid.today.weak.label}`}

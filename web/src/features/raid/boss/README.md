@@ -8,6 +8,8 @@
 | boss_damage_1.webp 〜 boss_damage_5.webp | 投稿した直後の約1秒 |
 | boss_recovery_1.webp 〜 boss_recovery_5.webp | 超回復。開いた直後と1分ごとに数秒 |
 | boss_defeated.png | 倒した後の姿 |
+| boss2_1.webp | 第二形態の立ち姿。これを置くと、コードで描いた仮の絵の代わりに下の4枚も使う |
+| boss2_2 / boss2_damage / boss2_recovery / boss2_defeated | 第二形態の本気の姿（体力が半分以下）、攻撃を受けた瞬間、超回復、討伐。無いものは boss2_1 で動く |
 
 - 立ち姿の5枚がそろっていないときは、コードで描いたボスを使う
 - damage / recovery は、無い姿のところだけ立ち姿のまま動く
