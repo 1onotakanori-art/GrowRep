@@ -51,9 +51,19 @@ const KILL = '2027-01-01T13:00:00';
 const kill = [post('other', 100, '2026-12-27T09:00:00'), post('me', 9000, KILL)];
 
 describe('第二形態', () => {
-  it('倒した瞬間は最初のボスの討伐で、次の瞬間から第二形態が満タンで出てくる', () => {
-    const at = build(kill, KILL);
-    expect([at.round, at.cleared, at.finisher, at.first?.finisher]).toEqual([1, true, 'わたし', 'わたし']);
+  it('倒すとすぐに、第二形態が満タンで出てくる。端末の時計が遅れていても同じ', () => {
+    const same = build(kill, KILL);
+    expect([same.round, same.remaining]).toEqual([2, same.goal]);
+    const slow = buildFreeRaidState({
+      dateKey: '2027-01-01',
+      now: jst('2027-01-01T12:59:00'),
+      userId: 'me',
+      config: CONFIG,
+      exercises: resolveFreeRaidExercises(EXERCISES, CONFIG),
+      posts: kill,
+      usersMap: {},
+    });
+    expect([slow.round, slow.goal, slow.remaining]).toEqual([2, same.goal, same.goal]);
     const s = build(kill, '2027-01-01T13:00:01');
     expect([s.round, s.cleared, s.finisher, s.first?.finisher]).toEqual([2, false, null, 'わたし']);
     expect(s.remaining).toBe(s.goal);

@@ -138,7 +138,9 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
           : resting
             ? 'チートデイ中なので0pt。回数とコインは付きます'
             : left <= 0
-            ? `${formatPoints(pts)}pt のダメージで${state.round === 2 ? '完全討伐' : '討伐完了'}！ おつかれさま 🎉`
+            ? state.round === 2
+              ? `${formatPoints(pts)}pt のダメージで完全討伐！ おつかれさま 🎉`
+              : `${formatPoints(pts)}pt のダメージで討伐！ しかし、鏡餅の様子が…`
             : `${chain?.mine ? '連鎖攻撃！ ' : ''}${selected.weak ? '弱点に' : ''}${formatPoints(pts)}pt のダメージ！（残り ${formatPoints(Math.ceil(left))}pt）`,
         left <= 0 ? 'success' : 'info',
       );
