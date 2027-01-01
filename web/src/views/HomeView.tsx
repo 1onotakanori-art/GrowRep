@@ -23,6 +23,8 @@ import {
   formatPoints,
   raidResultLabel,
 } from '../lib/free-raid';
+import { isRecapOnHome } from '../lib/raid-recap';
+import RecapEntry from '../features/raid/RecapEntry';
 import type { NavKey } from '../shell/BottomNav';
 import { Skeleton } from '../components/ui';
 import styles from './HomeView.module.css';
@@ -94,6 +96,8 @@ export default function HomeView({
           <i className="fa-solid fa-chevron-right" />
         </button>
       )}
+
+      {isRecapOnHome(Date.now()) && <RecapEntry state={dailyMission?.freeRaid ?? null} />}
 
       {yearReady && (
         <button className={styles.yearLink} onClick={() => onNavigate('year')}>

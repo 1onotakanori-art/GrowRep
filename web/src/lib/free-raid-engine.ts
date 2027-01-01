@@ -16,6 +16,7 @@ import {
   FREE_RAID_END_DATE_KEY,
   buildFreeRaidState,
   defaultFreeRaidConfig,
+  freeRaidEndAt,
   freeRaidStartAt,
   isFreeRaidDay,
   resolveFreeRaidExercises,
@@ -87,7 +88,10 @@ async function loadPosts(dateKey: string): Promise<FreeRaidPost[]> {
       : from < today.start
         ? readClosedPosts(from, today.start).then(toRaidPosts)
         : Promise.resolve([]),
-    fetchPosts(today.start, today.end),
+    // 終わった後はもう増えないので、最終日のぶんも端末の控えで済ませる
+    Date.now() >= freeRaidEndAt()
+      ? readClosedPosts(today.start, today.end).then(toRaidPosts)
+      : fetchPosts(today.start, today.end),
   ]);
   if (!fresh) past = { dateKey: last, at: Date.now(), posts: before };
   return [...before, ...current];
