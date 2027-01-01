@@ -194,7 +194,7 @@ export const FREE_RAID_COIN_GIFT = { dateKey: '2026-12-28', coins: 10 };
  * 討伐ボーナス。その形態を倒すと、攻撃していない人も含めて全員が1回だけもらえる枚数。
  * 倒した記録から毎回数えるので、あとから枚数を決めても、もう倒していれば付く。
  */
-export const FREE_RAID_COIN_KILL: Partial<Record<FreeRaidRound, number>> = { 2: 10 };
+export const FREE_RAID_COIN_KILL: Partial<Record<FreeRaidRound, number>> = { 2: 10, 3: 20 };
 /** もう1枚もらえる、1日の種目数。画面の文もこの数に合わせて変わる */
 export const FREE_RAID_COIN_KINDS_GOAL = 3;
 

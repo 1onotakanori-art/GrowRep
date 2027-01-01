@@ -309,10 +309,17 @@ describe('形態を足しても、付いた点と過去の体力は動かない'
     expect([before.earned, before.killBonus]).toEqual([0, 0]);
     const after = coinsOf('rest', upTo2, '2027-01-01T20:00:01');
     expect([after.earned, after.total, after.killBonus]).toEqual([bonus, bonus, bonus]);
-    // 攻撃した人は、記録のぶんに足される。第三形態を倒しても増えない
+    // 攻撃した人は、記録のぶんに足される
     expect(coinsOf('me', upTo2, '2027-01-02T08:00:00').earned).toBe(1 + bonus);
     const posts = [...upTo2, post('other', 9000, '2027-01-02T20:00:00')];
-    expect(coinsOf('me', posts, '2027-01-03T08:00:00').earned).toBe(1 + bonus);
+    // 第三形態を倒すと、全員に第三形態のぶんも付く。最終形態のぶんは無い
+    const third = FREE_RAID_COIN_KILL[3]!;
+    expect(third).toBe(20);
+    const two = coinsOf('rest', posts, '2027-01-03T08:00:00');
+    expect([two.earned, two.total, two.killBonus]).toEqual([bonus + third, bonus + third, bonus + third]);
+    expect(coinsOf('me', posts, '2027-01-03T08:00:00').earned).toBe(1 + bonus + third);
+    const all = [...posts, post('other', 30000, '2027-01-03T20:00:00')];
+    expect(coinsOf('rest', all, '2027-01-03T21:00:00').killBonus).toBe(bonus + third);
     // ボーナスで引ける回数は、引くときの検査とも合う
     const pulled = { ...emptyRaidItems(), pulled: bonus / 2, nextPull: bonus / 2 + 1 };
     const at = ms('2027-01-02T08:00:00');
