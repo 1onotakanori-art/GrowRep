@@ -65,9 +65,9 @@ export function defeatedOf(round: FreeRaidRound): { src: string; scale: number }
   const src = pictures[DEFEATED];
   return src ? { src, scale: DEFEATED_SCALE } : null;
 }
-/** 宙に浮いて見せる形態か（第二形態と、絵が届く前の影） */
+/** 宙に浮いて見せる形態か（第二・最終形態と、絵が届く前の影） */
 export const isFloating = (round: FreeRaidRound): boolean =>
-  round === 2 || (round !== 1 && isShadow(round));
+  round === 2 || round === 4 || (round !== 1 && isShadow(round));
 
 const LINE = '#b9ae95';
 const INK = '#3a2f2a';

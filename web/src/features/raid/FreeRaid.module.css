@@ -378,6 +378,14 @@
   gap: 5px;
   line-height: 18px;
 }
+/* 第三形態のバーベルは左下まで届くので、文字の下に背景の色を敷く */
+.chainRow,
+.chainTime {
+  width: fit-content;
+  padding-right: 5px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--raid-bg) 70%, transparent);
+}
 /* 幅のせまい画面ではボスの腕に重なるので、丸だけで見せる */
 @media (max-width: 359px) {
   .chainNeed {

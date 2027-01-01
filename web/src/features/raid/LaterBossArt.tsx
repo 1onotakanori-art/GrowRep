@@ -26,8 +26,8 @@ export const isShadow = (round: LaterRound): boolean => !pictures[`boss${round}_
 
 /** 立ち姿より大きく描かれた絵を、頭の大きさがそろうように縮める（足元が基準） */
 const POSE_SCALE: Record<LaterRound, Record<BossPose | 'defeated', number>> = {
-  3: { stand: 1, damage: 1, recovery: 1, defeated: 1 },
-  4: { stand: 1, damage: 1, recovery: 1, defeated: 1 },
+  3: { stand: 1, damage: 1, recovery: 0.9, defeated: 0.94 },
+  4: { stand: 1, damage: 1, recovery: 0.92, defeated: 1.12 },
 };
 
 /** 絵が欠けていても、近い絵で動く（攻撃と本気の姿は立ち姿、討伐は立ち姿を暗くして傾ける） */
