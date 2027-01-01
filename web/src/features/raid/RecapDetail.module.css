@@ -167,10 +167,11 @@
   font-weight: 700;
 }
 .slot {
-  flex: 1 1 auto;
+  flex: 0 0 92px;
   color: var(--text-2);
 }
 .list strong {
+  flex: 1 0 auto;
   text-align: right;
 }
 .pt {
