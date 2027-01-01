@@ -184,7 +184,7 @@ if (formStep) {
   CONFIG.thirdFrom = freeRaidStartAt().getTime();
   if (!params.get('keep')) {
     Object.keys(localStorage)
-      .filter((k) => /^growrep_raid_form\d_/.test(k))
+      .filter((k) => /^growrep_raid_(form\d_|kill_bonus)/.test(k))
       .forEach((k) => localStorage.removeItem(k));
   }
   USERS[ME].freeRaidLogins = freeRaidDateKeys();
