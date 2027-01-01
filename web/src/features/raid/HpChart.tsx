@@ -39,10 +39,11 @@ export default function HpChart({ state }: { state: FreeRaidState }) {
 
   const log = state.hpLog;
   const last = log[log.length - 1];
-  // 出てきた形態の札。線の右上に置き、右端に近ければ左へ逃がす
+  // 出てきた形態の札。線の右上に置き、右端に近ければ左へ逃がす。
+  // 1日おきに並ぶこともあるので、重ならないように「第三」「最終」と短く出す
   const births = log.flatMap((p) => {
     const boss = p.born && laterBossOf(p.born);
-    return boss ? [{ p, label: boss.label, left: x(p.at) > RIGHT - 52 }] : [];
+    return boss ? [{ p, label: boss.label.slice(0, 2), left: x(p.at) > RIGHT - 30 }] : [];
   });
   const segments = log.slice(1).flatMap((p, i) => (p.born ? [] : [{
     d: `M${xy(log[i])}L${xy(p)}`,
