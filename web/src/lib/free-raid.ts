@@ -129,6 +129,10 @@ export interface FreeRaidLaterBoss {
   snackBlock: number;
   /** 体力は「1日に削った量 × 残り日数」のこの割合 */
   ratio: number;
+  /** この時刻（JST）に倒れるつもりで体力を決める。無ければ、期間の終わりまでの日数を使う */
+  due?: string;
+  /** 体力の上限。無ければ LATER_GOAL_MAX */
+  max?: number;
   /** 体力の割合が edge 以下になると1回だけ、hours 時間かけて最大体力の heal 倍を取り戻す */
   surge?: { edge: number; heal: number; hours: number };
 }
@@ -160,7 +164,10 @@ export const FREE_RAID_LATER_BOSSES: Record<Exclude<FreeRaidRound, 1>, FreeRaidL
     counterRates: [0.85, 0.8],
     regen: [2.8, 3, 3.2],
     snackBlock: 0.5,
-    ratio: 0.5,
+    // 勢いがそのまま続けば、反撃と超回復のぶんも入れて、1/4の昼ごろに倒れる（本番の計算での試算）
+    ratio: 0.85,
+    due: '2027-01-04T12:00:00+09:00',
+    max: 12000,
   },
 };
 export const laterBossOf = (round: FreeRaidRound): FreeRaidLaterBoss | null =>
@@ -944,8 +951,8 @@ export function chainTimes(
   return out;
 }
 
-const clampGoal = (raw: number) =>
-  Math.min(LATER_GOAL_MAX, Math.max(LATER_GOAL_MIN, Math.round(raw / 100) * 100));
+const clampGoal = (raw: number, max = LATER_GOAL_MAX) =>
+  Math.min(max, Math.max(LATER_GOAL_MIN, Math.round(raw / 100) * 100));
 
 /** 第二形態の最大体力。最初のボスを倒すまでの折れ線と、残り時間だけで決まるので、どの端末でも同じになる。 */
 export function secondGoal(log: FreeRaidHpPoint[], bornAt: number): number {
@@ -957,12 +964,12 @@ export function secondGoal(log: FreeRaidHpPoint[], bornAt: number): number {
   return clampGoal(perDay * days * FREE_RAID_SECOND_RATIO);
 }
 
-/** 第三形態と最終形態の最大体力。倒す直前の3日に削った勢いと、残り時間だけで決まる。 */
+/** 第三形態と最終形態の最大体力。倒す直前の3日に削った勢いと、残り時間（最終形態は1/4の昼まで）だけで決まる。 */
 export function laterGoal(
   log: FreeRaidHpPoint[],
   killedAt: number,
   bornAt: number,
-  ratio: number,
+  { ratio, due, max }: FreeRaidLaterBoss,
 ): number {
   const from = Math.max(log[0].at, killedAt - PACE_MS);
   // 同じ時刻の2点で下がったぶんが攻撃（summarizeHpDays と同じ見分け方）
@@ -971,8 +978,11 @@ export function laterGoal(
     return sum + (hit ? Math.max(0, log[i - 1].hp - p.hp) : 0);
   }, 0);
   const perDay = damage / (Math.max(HOUR_MS, killedAt - from) / DAY_MS);
-  const days = Math.max(0, freeRaidEndAt() - bornAt) / DAY_MS;
-  return clampGoal(perDay * days * ratio);
+  const end = freeRaidEndAt();
+  // 出てくるのが遅くても、残り時間の半分で倒れるぶんの体力は持たせる
+  const until = due ? Math.max(Date.parse(due), (bornAt + end) / 2) : end;
+  const days = Math.max(0, until - bornAt) / DAY_MS;
+  return clampGoal(perDay * days * ratio, max);
 }
 
 /** 戦闘記録に残す件数 */
@@ -1100,7 +1110,7 @@ export function buildFreeRaidState({
     goal =
       next === 2
         ? secondGoal(hpLog, born)
-        : laterGoal(hpLog, kill.at, born, FREE_RAID_LATER_BOSSES[next].ratio);
+        : laterGoal(hpLog, kill.at, born, FREE_RAID_LATER_BOSSES[next]);
     hp = goal;
     last = born;
     worst = 1;
