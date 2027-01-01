@@ -24,7 +24,7 @@ export const RAID_ITEMS_DOC = 'free_raid_items';
 /** ガチャ1回のコイン */
 export const RAID_GACHA_COST = 2;
 /** ガチャを引けるようになる時刻と、その表示 */
-export const RAID_GACHA_OPEN_AT = Date.parse('2026-12-28T07:00:00+09:00');
+export const RAID_GACHA_OPEN_AT = 0; // お試しでは、いつでも引ける
 export const RAID_GACHA_OPEN_LABEL = '12/28 朝7:00';
 /** 倍率と、効く長さ */
 export const RAID_PROTEIN_BONUS = 1.1;

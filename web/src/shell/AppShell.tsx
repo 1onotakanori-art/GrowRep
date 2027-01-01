@@ -37,7 +37,7 @@ import styles from './AppShell.module.css';
 /** レイドの間だけ、レイドモードにだけ出るタブ */
 const isRaidOnlyTab = (k: NavKey) => k === 'exchange' || k === 'status';
 
-function ShellInner() {
+export function ShellInner() {
   const { mode, setMode } = useMode();
   const { dailyMission, dailyLoading, loading: dataLoading } = useData();
   const {

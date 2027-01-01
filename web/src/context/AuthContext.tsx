@@ -31,7 +31,7 @@ import { getDailyDateKeyJST } from '../lib/daily-mission';
 import { toggleInList } from '../lib/favorites';
 import type { UserData } from '../lib/types';
 
-interface AuthCtx {
+export interface AuthCtx {
   user: User | null;
   userData: UserData | null;
   isGuest: boolean;
@@ -53,6 +53,7 @@ interface AuthCtx {
 }
 
 const Ctx = createContext<AuthCtx | null>(null);
+export { Ctx as AuthContext };
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
