@@ -6,6 +6,7 @@ import {
   FREE_RAID_COIN_KILL,
   FREE_RAID_COIN_KINDS_GOAL,
   FREE_RAID_SLOTS,
+  laterBossOf,
   loginCoins,
   type FreeRaidState,
 } from '../../lib/free-raid';
@@ -102,9 +103,14 @@ function CoinCard({ state }: { state: FreeRaidState }) {
       coin: FREE_RAID_COIN_KINDS,
       done: coins.kindsDone,
     },
-    ...(state.round > 1
-      ? [{ label: '第二形態の討伐', coin: FREE_RAID_COIN_KILL[2] ?? 0, done: coins.killBonus > 0 }]
-      : []),
+    // いま戦っている形態までの討伐ボーナス。倒す前は、もらえる枚数を出す
+    ...([2, 3] as const)
+      .filter((round) => state.round >= round)
+      .map((round) => ({
+        label: `${laterBossOf(round)?.label}の討伐`,
+        coin: FREE_RAID_COIN_KILL[round] ?? 0,
+        done: state.kills.some((k) => k.round === round),
+      })),
   ];
   return (
     <div className={score.card}>
