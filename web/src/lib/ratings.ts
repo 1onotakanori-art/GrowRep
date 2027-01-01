@@ -15,6 +15,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { auth, db } from './firebase';
+import { forgetLocal, localMemo } from './local-memo';
 import type { ExerciseRatingSummary, FreeExerciseMap } from './types';
 
 const COL = 'exercise_ratings';
@@ -77,6 +78,44 @@ export async function getUserExerciseRatings(
   return results;
 }
 
+const HOUR_MS = 60 * 60 * 1000;
+const SUMMARIES_KEY = 'growrep_rating_summaries';
+const mineKey = (uid: string) => `growrep_my_ratings_${uid}`;
+
+/**
+ * 種目一覧に出す、全種目の集計評価と、自分が評価した種目。
+ * 種目ごとに読むと開くたびに「種目数×2件」かかるので、集計は1回でまとめて読み、
+ * 自分の評価は、誰かが評価した種目だけを確かめる。
+ * ほかの人の評価は最大1時間、別の端末で付けた自分の評価は最大1日遅れて出る。
+ * 抽選には使わない（抽選は getExerciseRatingSummaries で毎回読む）。
+ */
+export async function loadRatingsForList(): Promise<{
+  summaries: Record<string, ExerciseRatingSummary>;
+  mine: string[];
+}> {
+  const summaries = await localMemo(SUMMARIES_KEY, HOUR_MS, async () => {
+    const snap = await getDocs(collection(db, COL));
+    const out: Record<string, ExerciseRatingSummary> = {};
+    snap.forEach((d) => {
+      const { avgRating, ratingCount, ratingSum } = d.data() as ExerciseRatingSummary;
+      out[d.id] = { avgRating, ratingCount, ratingSum };
+    });
+    return out;
+  });
+  const uid = auth.currentUser?.uid;
+  if (!uid) return { summaries, mine: [] };
+  const mine = await localMemo(mineKey(uid), 24 * HOUR_MS, async () => {
+    const rated = Object.keys(summaries).filter((k) => (summaries[k].ratingCount || 0) > 0);
+    return Object.keys(await getUserExerciseRatings(rated));
+  });
+  return { summaries, mine };
+}
+
+/** 自分が評価を付けた・消したあと、次に開いたときに読み直させる。 */
+function forgetRatings(uid: string): void {
+  forgetLocal(SUMMARIES_KEY, mineKey(uid));
+}
+
 /**
  * 種目評価を送信（新規 or 更新）。バッチ＋トランザクションで
  * 個別評価・集計・avgRating を原子的に更新。app.js: submitExerciseRating
@@ -135,6 +174,7 @@ export async function submitExerciseRating(
   }
 
   await batch.commit();
+  forgetRatings(user.uid);
 
   await runTransaction(db, async (tx) => {
     const s = await tx.get(summaryRef);
@@ -214,6 +254,7 @@ export async function deleteExerciseRating(
     updatedAt: serverTimestamp(),
   });
   await batch.commit();
+  forgetRatings(user.uid);
 
   await runTransaction(db, async (tx) => {
     const s = await tx.get(summaryRef);
