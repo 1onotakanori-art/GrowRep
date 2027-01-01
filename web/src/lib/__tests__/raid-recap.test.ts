@@ -15,6 +15,7 @@ import {
   recapBossAt,
   recapClock,
   recapCount,
+  recapDayAt,
   recapPeak,
   recapPicked,
   recapPlayAt,
@@ -97,6 +98,15 @@ describe('レイドの振り返り', () => {
     expect(recapTimeAt(recap, recap.length)).toBe(recap.to);
     const at = ms('2026-12-29T18:30:00');
     expect(Math.abs(recapTimeAt(recap, recapPlayAt(recap, at)) - at)).toBeLessThan(5);
+  });
+
+  it('最後の 24:00 は最終日、日付の変わり目は次の日になる', () => {
+    const end = buildRecap(stateOf(POSTS, '2027-01-05T00:00:00'));
+    expect(end.to).toBe(ms('2027-01-05T00:00:00'));
+    expect(recapDayAt(end, end.to)).toBe(9);
+    expect(recapDayAt(end, end.from)).toBe(0);
+    expect(recapDayAt(end, ms('2026-12-28T00:00:00'))).toBe(2);
+    expect(recapDayAt(end, ms('2026-12-27T23:59:59'))).toBe(1);
   });
 
   it('倒した瞬間で止まり、体力は画面の記録と同じ所を通る', () => {
