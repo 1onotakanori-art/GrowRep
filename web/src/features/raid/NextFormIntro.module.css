@@ -49,6 +49,11 @@
   object-fit: contain;
 }
 
+/* 絵の代わりの黒い影。暗い背景でも形が見えるように、赤い光で縁取る */
+.shade {
+  filter: drop-shadow(0 0 2px #ff4a30) drop-shadow(0 0 8px #ff4a30);
+}
+
 /* ひび */
 .crack .shell {
   animation: rumble 0.12s linear infinite alternate;

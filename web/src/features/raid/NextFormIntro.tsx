@@ -8,7 +8,7 @@ import {
 } from '../../lib/free-raid';
 import BossArt, { defeatedOf } from './BossArt';
 import { laterIntroPictures } from './LaterBossArt';
-import { SecondBossShadow, secondIntroPictures } from './SecondBossArt';
+import { SecondBossShadow, bodyShadow, secondIntroPictures } from './SecondBossArt';
 import styles from './NextFormIntro.module.css';
 
 /** 倒れたボス → ひびが入る → 静まる → 割れる → 中から出てくる */
@@ -68,7 +68,9 @@ export default function NextFormIntro({
   const { round } = state;
   const boss = laterBossOf(round);
   const kill = state.kills.find((k) => k.round === round - 1);
-  const defeated = defeatedOf((round - 1) as FreeRaidRound);
+  // 倒したボスの絵がまだ届いていなければ、影を割る
+  const picture = defeatedOf((round - 1) as FreeRaidRound);
+  const defeated = picture ?? (bodyShadow ? { src: bodyShadow, scale: 0.92 } : null);
   const [ready, setReady] = useState(false);
   const [at, setAt] = useState(() =>
     window.matchMedia('(prefers-reduced-motion: reduce)').matches ? STEPS.length : 0,
@@ -130,7 +132,7 @@ export default function NextFormIntro({
                   key={clipPath}
                   src={defeated.src}
                   alt=""
-                  className={`${styles.picture} ${i ? styles.right : styles.left}`}
+                  className={`${styles.picture} ${i ? styles.right : styles.left} ${picture ? '' : styles.shade}`}
                   style={{ clipPath }}
                 />
               ))}
