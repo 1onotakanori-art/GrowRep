@@ -15,19 +15,27 @@ function seenKey(round: FreeRaidRound): string {
 const closed: Record<string, boolean | undefined> = {};
 const isClosed = (key: string) => (closed[key] ??= localStorage.getItem(key) === '1');
 
-/** 次の形態が出ていて、演出をまだ見終えていないか。ほかの演出は、これが終わるまで待つ。 */
-export function isIntroPending(state: FreeRaidState | null): state is FreeRaidState {
-  return !!state && state.round !== 1 && !isClosed(seenKey(state.round));
+/**
+ * 次に流す演出の形態（無ければ null）。開かないうちに2回続けて倒されていても、
+ * 途中を飛ばさず、見ていないものを前から順に流す。
+ */
+export function pendingIntro(state: FreeRaidState | null): FreeRaidRound | null {
+  const rounds: FreeRaidRound[] = [2, 3, 4];
+  return rounds.find((r) => !!state && r <= state.round && !isClosed(seenKey(r))) ?? null;
 }
+/** 見ていない演出が残っているか。ほかの演出は、これが終わるまで待つ。 */
+export const isIntroPending = (state: FreeRaidState | null): boolean =>
+  pendingIntro(state) !== null;
 
 export function useBossIntro(state: FreeRaidState | null) {
   const [, redraw] = useState(0);
-  const key = seenKey(state?.round ?? 2);
+  const round = pendingIntro(state);
+  const key = seenKey(round ?? 2);
   const markSeen = useCallback(() => localStorage.setItem(key, '1'), [key]);
   const finish = useCallback(() => {
     localStorage.setItem(key, '1');
     closed[key] = true;
     redraw((n) => n + 1);
   }, [key]);
-  return { pending: isIntroPending(state), markSeen, finish };
+  return { round, pending: round !== null, markSeen, finish };
 }

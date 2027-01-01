@@ -57,15 +57,19 @@ const SHARDS = Array.from({ length: 16 }, (_, i) => {
 /** 倒した鏡餅が割れて、中から次の形態が出てくる演出。押せば飛ばせて、最後はボタンで閉じる。 */
 export default function NextFormIntro({
   state,
+  round,
   onSeen,
   onClose,
 }: {
   state: FreeRaidState;
+  /** 出てくる形態。見ていないあいだに倒されていれば、いまの形態より前のこともある */
+  round: FreeRaidRound;
   /** 最後まで見たか、飛ばしたとき */
   onSeen: () => void;
   onClose: () => void;
 }) {
-  const { round } = state;
+  const last = round === state.round;
+  const goal = state.kills.find((k) => k.round === round)?.goal ?? state.goal;
   const boss = laterBossOf(round);
   const kill = state.kills.find((k) => k.round === round - 1);
   // 倒したボスの絵がまだ届いていなければ、影を割る
@@ -164,9 +168,9 @@ export default function NextFormIntro({
           <div className={styles.title}>
             <p>{boss?.label}</p>
             <h2>{boss?.name}</h2>
-            <p className={styles.hp}>体力 {formatPoints(state.goal)}pt</p>
+            <p className={styles.hp}>体力 {formatPoints(goal)}pt</p>
             <button type="button" autoFocus onClick={onClose}>
-              {state.cleared ? '閉じる' : '挑む'}
+              {!last ? '次へ' : state.cleared ? '閉じる' : '挑む'}
             </button>
           </div>
         )}
