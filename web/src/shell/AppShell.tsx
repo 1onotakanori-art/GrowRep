@@ -194,10 +194,11 @@ function ShellInner() {
       {/* 答えが要るお知らせが先。無ければ、その日最初に開いたときのボーナスを見せる */}
       <LoginBonus hold={asking || intro.pending} />
       {/* 鏡餅が割れて次の形態が出てくる演出。倒された後に開いた人に、この端末で1回だけ流す */}
-      {raidState && intro.pending && !asking && nav !== 'timer' && nav !== 'post' && (
+      {raidState && intro.round && !asking && nav !== 'timer' && nav !== 'post' && (
         <NextFormIntro
-          key={raidState.round}
+          key={intro.round}
           state={raidState}
+          round={intro.round}
           onSeen={intro.markSeen}
           onClose={() => {
             intro.finish();
