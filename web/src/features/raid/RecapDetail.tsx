@@ -134,7 +134,7 @@ function Hours({
   const lane = all ? LANE : 40;
   const bottom = lanes.length * lane + 4;
   const big = Math.max(1, ...recap.events.map((e) => e.points));
-  const radius = (e: RecapEvent) => 4 + 9 * Math.sqrt(e.points / big);
+  const radius = (e: RecapEvent) => 3 + 6 * Math.sqrt(e.points / big);
   const hit = events.find((e) => e.id === picked);
   // 小さい丸が大きい丸に隠れないよう、大きいものから描く
   const dots = [...events].sort((a, b) => b.points - a.points);
