@@ -360,7 +360,7 @@ function RecapTryout() {
         value={{ freeExercises: EXERCISES, usersMap: USERS } as unknown as DataCtx}
       >
         <div className="app-shell" style={{ padding: 16 }}>
-          <FreeRaidScore state={state} />
+          {!open && <FreeRaidScore state={state} />}
         </div>
         {open && <RaidRecap state={state} onClose={() => setOpen(false)} />}
       </DataContext.Provider>
