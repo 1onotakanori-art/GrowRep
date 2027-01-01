@@ -256,7 +256,7 @@ export default function RaidRecap({
                   aria-label={`${formatDailyDateLabel(k)}のみんなの記録`}
                   onClick={() => open({ userId: null, day: i })}
                 >
-                  {i === 0 || d === 1 ? `${m}/${d}` : d}
+                  {d === 1 ? `${m}/${d}` : d}
                 </button>
               );
             })}
