@@ -107,7 +107,7 @@ function loadResultPosts(): Promise<FreeRaidPost[]> {
   const ref = doc(db, 'settings_free', FREE_RAID_RESULT_DOC);
   return readRaidResult({
     saved: async () => (await getDoc(ref)).data(),
-    count: () => countPosts(freeRaidStartAt(), freeRaidEndAt()),
+    count: () => countPosts(freeRaidStartAt(), new Date(freeRaidEndAt())),
     posts: () => loadPosts(FREE_RAID_END_DATE_KEY),
     save: (packed) => setDoc(ref, packed),
   });
