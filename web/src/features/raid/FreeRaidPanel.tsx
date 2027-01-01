@@ -337,7 +337,7 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
         <p className={base.distNote}>
           コイン: その日最初にログインすると{FREE_RAID_COIN_LOGIN}枚、1回でも記録すると
           {FREE_RAID_COIN_DAY}枚、1日に{FREE_RAID_COIN_KINDS_GOAL}種目以上やるともう
-          {FREE_RAID_COIN_KINDS}枚もらえます。第二形態を倒すと、全員に{FREE_RAID_COIN_KILL[2]}枚です。
+          {FREE_RAID_COIN_KINDS}枚もらえます。第二形態を倒すと全員に{FREE_RAID_COIN_KILL[2]}枚、第三形態は{FREE_RAID_COIN_KILL[3]}枚です。
           {RAID_GACHA_OPEN_LABEL}から、「交換」のガチャを{RAID_GACHA_COST}枚で1回引けます。
         </p>
       </details>
