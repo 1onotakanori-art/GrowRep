@@ -3,6 +3,7 @@ import { useData } from '../../context/DataContext';
 import {
   FREE_RAID_COIN_DAY,
   FREE_RAID_COIN_KINDS,
+  FREE_RAID_COIN_KILL,
   FREE_RAID_COIN_KINDS_GOAL,
   FREE_RAID_SLOTS,
   loginCoins,
@@ -101,6 +102,9 @@ function CoinCard({ state }: { state: FreeRaidState }) {
       coin: FREE_RAID_COIN_KINDS,
       done: coins.kindsDone,
     },
+    ...(state.round > 1
+      ? [{ label: '第二形態の討伐', coin: FREE_RAID_COIN_KILL[2] ?? 0, done: coins.killBonus > 0 }]
+      : []),
   ];
   return (
     <div className={score.card}>
