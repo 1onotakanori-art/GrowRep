@@ -101,7 +101,7 @@ const SECOND_GOAL_END = Date.parse('2027-01-04T00:00:00+09:00');
  * 第三形態。第二形態を倒すと出てくる。この時刻（JST）より前に倒していたら、この時刻に出てくる。
  * それまでの攻撃は点とコインに入り、体力には響かない。
  */
-export const FREE_RAID_THIRD_FROM = '2027-01-01T18:00:00+09:00';
+export const FREE_RAID_THIRD_FROM = '2027-01-01T12:20:00+09:00';
 /** 第三形態と最終形態の体力は、倒す直前のこの時間に削った勢いから決める */
 const PACE_MS = 3 * DAY_MS;
 
