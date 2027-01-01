@@ -29,6 +29,8 @@ const CONFIG: FreeRaidConfig = {
   ...defaultFreeRaidConfig(),
   recastFrom: null,
   secondFrom: jst('2026-12-31T12:00:00').getTime(),
+  // 第三形態より後は raid-third.test.ts で見る
+  thirdFrom: Infinity,
 };
 const post = (userId: string, value: number, at: string, slot = 'dips'): FreeRaidPost => ({
   userId,
@@ -38,7 +40,7 @@ const post = (userId: string, value: number, at: string, slot = 'dips'): FreeRai
 });
 const build = (posts: FreeRaidPost[], now: string, config = CONFIG) =>
   buildFreeRaidState({
-    dateKey: now >= '2027-01-04' ? '2027-01-03' : now.slice(0, 10),
+    dateKey: now >= '2027-01-05' ? '2027-01-04' : now.slice(0, 10),
     now: jst(now),
     userId: 'me',
     config,
@@ -65,7 +67,7 @@ describe('第二形態', () => {
     });
     expect([slow.round, slow.goal, slow.remaining]).toEqual([2, same.goal, same.goal]);
     const s = build(kill, '2027-01-01T13:00:01');
-    expect([s.round, s.cleared, s.finisher, s.first?.finisher]).toEqual([2, false, null, 'わたし']);
+    expect([s.round, s.cleared, s.finisher, s.kills[0]?.finisher]).toEqual([2, false, null, 'わたし']);
     expect(s.remaining).toBe(s.goal);
     expect(s.bornAt).toBe(jst(KILL).getTime());
     expect([bossName(s.round), bossMood(2, bossForm(s.remaining, s.goal, 2))]).toEqual(['真・鏡餅', '第二形態']);
@@ -136,18 +138,18 @@ describe('第二形態', () => {
     const next = build([...posts, post('me', 10, '2027-01-03T10:00:00')], '2027-01-03T10:00:00');
     expect(next.counter).toBe(null);
   });
-  it('倒しきると完全討伐。もう1体は出てこない', () => {
+  it('第三形態を出す前なら、倒した姿のまま待つ', () => {
     const posts = [...kill, post('other', 5000, '2027-01-02T09:00:00')];
     const s = build(posts, '2027-01-03T09:00:00');
-    expect([s.round, s.cleared, s.finisher, s.first?.finisher]).toEqual([2, true, 'なかま', 'わたし']);
-    expect(raidResultLabel(s)).toBe('完全討伐');
+    expect([s.round, s.cleared, s.finisher, s.kills[0]?.finisher]).toEqual([2, true, 'なかま', 'わたし']);
+    expect(raidResultLabel(s)).toBe('討伐完了');
     expect(s.remaining).toBe(0);
   });
-  it('1/3に倒しきれなければ、第二形態のまま、残りの体力で終わる', () => {
-    const s = build(kill, '2027-01-04T00:00:00');
+  it('終わりまでに倒しきれなければ、第二形態のまま、残りの体力で終わる', () => {
+    const s = build(kill, '2027-01-05T00:00:00');
     expect([s.over, s.round, s.cleared]).toEqual([true, 2, false]);
     expect(raidResultLabel(s)).toMatch(/^残り [\d,]+pt$/);
-    expect(raidResultLabel(build([], '2027-01-04T00:00:00'))).toBe('残り 10,000pt');
+    expect(raidResultLabel(build([], '2027-01-05T00:00:00'))).toBe('残り 10,000pt');
   });
   it('体力の線で、出てきたぶんは攻撃にも超回復にも数えない', () => {
     const s = build(kill, '2027-01-01T13:00:01');

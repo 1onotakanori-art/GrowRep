@@ -25,7 +25,6 @@ import {
   FREE_RAID_RECAST_FLOOR,
   FREE_RAID_RECAST_HOURS,
   FREE_RAID_RECAST_POINTS,
-  FREE_RAID_SECOND_EDGE,
   FREE_RAID_SLOTS,
   FREE_RAID_START_DATE_KEY,
   FREE_RAID_START_HOUR,
@@ -38,6 +37,8 @@ import {
   freeRaidChainAt,
   freeRaidHpAt,
   isFreeRaidOpen,
+  isLastRound,
+  laterBossOf,
   regenPerHourAt,
   freeRaidRegenAt,
   rateAt,
@@ -89,6 +90,7 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
   const { toast } = useToast();
   const { resolved } = useTheme();
   const now = useRaidNow(state);
+  const boss = laterBossOf(state.round);
   const regenBase = regenPerHourAt(state.regen, now);
   // 連鎖攻撃の発動中は、種目のボタンに力がわいている見た目を付ける
   const buff = !!freeRaidChainAt(state, now)?.on;
@@ -138,7 +140,7 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
           : resting
             ? 'チートデイ中なので0pt。回数とコインは付きます'
             : left <= 0
-            ? state.round === 2
+            ? isLastRound(state.round)
               ? `${formatPoints(pts)}pt のダメージで完全討伐！ おつかれさま 🎉`
               : `${formatPoints(pts)}pt のダメージで討伐！ しかし、鏡餅の様子が…`
             : `${chain?.mine ? '連鎖攻撃！ ' : ''}${selected.weak ? '弱点に' : ''}${formatPoints(pts)}pt のダメージ！（残り ${formatPoints(Math.ceil(left))}pt）`,
@@ -263,7 +265,7 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
                         ? ` ・ アイテム ×${formatRate(boostAt(state, s.slot.id, now))}`
                         : '') +
                       (s.recast < 1 ? ` ・ リキャスト ×${formatRate(s.recast)}` : '') +
-                      (state.counter && !state.counter.blocked ? ` ・ 反撃 ×${FREE_RAID_COUNTER_RATE}` : '') +
+                      (state.counter && !state.counter.blocked ? ` ・ 反撃 ×${formatRate(state.counter.now)}` : '') +
                       (!state.chainOn && state.today.rally ? ` ・ 総攻撃 ×${FREE_RAID_RALLY_BONUS}` : '')
                     : '種目が登録されていません'}
                 </span>
@@ -297,11 +299,15 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
             ? `${formatSpan(state.chainMinutes)}のうちに${FREE_RAID_CHAIN_MEMBERS}人以上が攻撃すると連鎖攻撃になり、先に攻撃した人のぶんも含めて、その間の攻撃のダメージが×${FREE_RAID_CHAIN_BONUS}になります。`
             : `その日に${FREE_RAID_RALLY_MEMBERS}人以上が記録すると総攻撃になり、その日の全員のダメージが×${FREE_RAID_RALLY_BONUS}になります。${chainStart(state.chainFrom)}からは、${formatSpan(state.chainMinutes)}のうちに${FREE_RAID_CHAIN_MEMBERS}人以上が攻撃したときの連鎖攻撃に替わります。`}
         </p>
-        {state.round === 2 && (
+        {boss && (
           <p className={base.distNote}>
-            第二形態の体力が{formatPoints(state.goal * FREE_RAID_SECOND_EDGE)}
-            ptを切ると、1回だけ反撃し、その日の24:00まで、後の攻撃のダメージが全員×
-            {FREE_RAID_COUNTER_RATE}になります。差し入れが効いている間は、反撃を受けません。
+            {boss.label}の体力が
+            {boss.edges.map((r) => formatPoints(state.goal * r)).join('、')}
+            ptを切ると反撃し、その日の24:00まで、後の攻撃のダメージが全員×
+            {boss.counterRates.map((r) => formatRate(r)).join('→')}になります。
+            {boss.snackBlock === 1
+              ? '差し入れが効いている間は、反撃を受けません。'
+              : '差し入れが効いている間は、下がるぶんが半分になります。'}
           </p>
         )}
         {state.stageOn && state.round === 1 && (

@@ -318,12 +318,12 @@ describe('アイテムの効き目', () => {
       checkUse(data, 'me', data.me.nextUse, item, null, ms(when));
     expect(can('sleep', `${D}T19:59:00`)).toBe('night');
     expect(can('sleep', `${D}T20:00:00`)).toBe(null);
-    expect(can('sleep', '2027-01-03T21:00:00')).toBe('late');
-    // 2倍が12時間は残る、1/2の終わりまで
-    expect(can('cheatday', '2027-01-03T00:00:00')).toBe(null);
-    expect(can('cheatday', '2027-01-03T00:00:01')).toBe('late');
-    const last = { item: 'cheatday' as const, at: ms('2027-01-02T18:00:00') };
-    expect(effectSpan(last).until).toBe(ms('2027-01-04T00:00:00'));
+    expect(can('sleep', '2027-01-04T21:00:00')).toBe('late');
+    // 2倍が12時間は残る、1/3の終わりまで
+    expect(can('cheatday', '2027-01-04T00:00:00')).toBe(null);
+    expect(can('cheatday', '2027-01-04T00:00:01')).toBe('late');
+    const last = { item: 'cheatday' as const, at: ms('2027-01-03T18:00:00') };
+    expect(effectSpan(last).until).toBe(ms('2027-01-05T00:00:00'));
     data.me.uses.push(
       { item: 'sleep', slot: null, at: ms(`${D}T20:30:00`) },
       { item: 'cheatday', slot: null, at: ms(`${D}T20:30:00`) },

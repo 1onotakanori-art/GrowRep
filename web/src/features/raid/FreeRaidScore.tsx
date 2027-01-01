@@ -2,6 +2,7 @@ import {
   FREE_RAID_LABEL,
   FREE_RAID_SLOTS,
   formatPoints,
+  laterBossOf,
   raidResultLabel,
   type FreeRaidState,
 } from '../../lib/free-raid';
@@ -14,6 +15,7 @@ import raid from './FreeRaid.module.css';
 
 /** 年末年始レイドの記録（レイドモードの「記録」タブ）。戦闘記録と、みんなの貢献。 */
 export default function FreeRaidScore({ state }: { state: FreeRaidState }) {
+  const boss = laterBossOf(state.round);
   const ranked = state.members.filter((m) => m.points > 0);
 
   return (
@@ -27,23 +29,21 @@ export default function FreeRaidScore({ state }: { state: FreeRaidState }) {
           </span>
         }
       />
-      {state.first ? (
+      {state.kills.length > 0 && (
         <p className={styles.lead}>
-          第一形態のとどめは {state.first.finisher} さん
-          {state.round === 2 && state.finisher && (
-            <>
+          {state.kills.map((k) => (
+            <span key={k.round}>
+              {laterBossOf(k.round)?.label ?? '第一形態'}のとどめは {k.finisher} さん
               <br />
-              第二形態のとどめは {state.finisher} さん
-            </>
-          )}
-          {state.round === 2 && state.over && !state.cleared && (
+            </span>
+          ))}
+          {state.over && !state.cleared && boss && (
             <>
-              <br />
-              第二形態には、{raidResultLabel(state)}で逃げられました
+              {boss.label}には、{raidResultLabel(state)}で逃げられました
             </>
           )}
         </p>
-      ) : null}
+      )}
 
       <div className={styles.card}>
         <div className={styles.cardHead}>

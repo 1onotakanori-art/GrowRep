@@ -1,13 +1,15 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  FREE_RAID_SECOND_NAME,
   formatPoints,
+  laterBossOf,
+  type FreeRaidRound,
   type FreeRaidState,
 } from '../../lib/free-raid';
-import { DEFEATED_SCALE, defeatedPicture } from './BossArt';
-import SecondBossArt, { SecondBossShadow, secondIntroPictures } from './SecondBossArt';
-import styles from './SecondFormIntro.module.css';
+import BossArt, { defeatedOf } from './BossArt';
+import { laterIntroPictures } from './LaterBossArt';
+import { SecondBossShadow, secondIntroPictures } from './SecondBossArt';
+import styles from './NextFormIntro.module.css';
 
 /** 倒れたボス → ひびが入る → 静まる → 割れる → 中から出てくる */
 type Scene = 'fallen' | 'crack' | 'hush' | 'burst' | 'rise';
@@ -52,8 +54,8 @@ const SHARDS = Array.from({ length: 16 }, (_, i) => {
   } as CSSProperties;
 });
 
-/** 倒した鏡餅が割れて、中から第二形態が出てくる演出。押せば飛ばせて、最後はボタンで閉じる。 */
-export default function SecondFormIntro({
+/** 倒した鏡餅が割れて、中から次の形態が出てくる演出。押せば飛ばせて、最後はボタンで閉じる。 */
+export default function NextFormIntro({
   state,
   onSeen,
   onClose,
@@ -63,6 +65,10 @@ export default function SecondFormIntro({
   onSeen: () => void;
   onClose: () => void;
 }) {
+  const { round } = state;
+  const boss = laterBossOf(round);
+  const kill = state.kills.find((k) => k.round === round - 1);
+  const defeated = defeatedOf((round - 1) as FreeRaidRound);
   const [ready, setReady] = useState(false);
   const [at, setAt] = useState(() =>
     window.matchMedia('(prefers-reduced-motion: reduce)').matches ? STEPS.length : 0,
@@ -73,7 +79,8 @@ export default function SecondFormIntro({
 
   useEffect(() => {
     let live = true;
-    const srcs = [defeatedPicture, ...secondIntroPictures].filter((s): s is string => !!s);
+    const next = round > 2 ? laterIntroPictures(round as 3 | 4) : secondIntroPictures;
+    const srcs = [defeated?.src, ...next].filter((s): s is string => !!s);
     const start = () => live && setReady(true);
     Promise.all(srcs.map(loaded)).then(start);
     const id = window.setTimeout(start, LOAD_LIMIT_MS);
@@ -100,10 +107,10 @@ export default function SecondFormIntro({
   const broken = scene === 'burst' || scene === 'rise' || scene === 'end';
   return createPortal(
     <div
-      className={`${styles.overlay} ${styles[scene]}`}
+      className={`${styles.overlay} ${styles[scene]} ${styles[`form${round}`] ?? ''}`}
       role="dialog"
       aria-modal="true"
-      aria-label={`第二形態 ${FREE_RAID_SECOND_NAME}`}
+      aria-label={`${boss?.label} ${boss?.name}`}
       // 途中で押したら最後へ。続けて押しても閉じないよう、閉じるのはボタンだけ
       onClick={() => step && setAt(STEPS.length)}
     >
@@ -112,16 +119,16 @@ export default function SecondFormIntro({
           {broken && <span className={styles.beam} />}
           {broken && (
             <div className={styles.second}>
-              <SecondBossArt form={1} pose="stand" className={styles.picture} />
-              {step && <SecondBossShadow className={`${styles.picture} ${styles.shadow}`} />}
+              <BossArt round={round} form={1} pose="stand" className={styles.picture} />
+              {step && round === 2 && <SecondBossShadow className={`${styles.picture} ${styles.shadow}`} />}
             </div>
           )}
-          {scene !== 'rise' && scene !== 'end' && defeatedPicture && (
-            <div className={styles.shell} style={{ scale: String(DEFEATED_SCALE) }}>
+          {scene !== 'rise' && scene !== 'end' && defeated && (
+            <div className={styles.shell} style={{ scale: String(defeated.scale) }}>
               {HALVES.map((clipPath, i) => (
                 <img
                   key={clipPath}
-                  src={defeatedPicture}
+                  src={defeated.src}
                   alt=""
                   className={`${styles.picture} ${i ? styles.right : styles.left}`}
                   style={{ clipPath }}
@@ -148,13 +155,13 @@ export default function SecondFormIntro({
         </div>
       )}
       <div className={styles.words}>
-        {ready && scene === 'fallen' && state.first && (
-          <p className={styles.caption}>とどめ: {state.first.finisher}</p>
+        {ready && scene === 'fallen' && kill && (
+          <p className={styles.caption}>とどめ: {kill.finisher}</p>
         )}
         {scene === 'end' && (
           <div className={styles.title}>
-            <p>第二形態</p>
-            <h2>{FREE_RAID_SECOND_NAME}</h2>
+            <p>{boss?.label}</p>
+            <h2>{boss?.name}</h2>
             <p className={styles.hp}>体力 {formatPoints(state.goal)}pt</p>
             <button type="button" autoFocus onClick={onClose}>
               {state.cleared ? '閉じる' : '挑む'}
