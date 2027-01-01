@@ -156,6 +156,10 @@ export function recapPlayAt(recap: Recap, at: number): number {
   return step.play[0] + (step.play[1] - step.play[0]) * p;
 }
 
+/** その時刻が何日目か（0始まり）。最後の 24:00 は、翌日ではなく最終日に入れる */
+export const recapDayAt = (recap: Recap, at: number): number =>
+  Math.min(recap.keys.length - 1, Math.max(0, Math.floor((at - recap.axis[0]) / (24 * HOUR_MS))));
+
 /** その時刻までに終わった攻撃の数。 */
 export function recapCount(recap: Recap, at: number): number {
   let lo = 0;

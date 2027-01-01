@@ -24,7 +24,6 @@ import {
   formatDailyCount,
   formatDailyDateLabel,
   getDailyBoundariesJST,
-  getDailyDateKeyJST,
 } from '../../lib/daily-mission';
 import {
   buildRecap,
@@ -32,6 +31,7 @@ import {
   recapBossAt,
   recapClock,
   recapCount,
+  recapDayAt,
   recapPeak,
   recapPlayAt,
   recapRows,
@@ -109,7 +109,7 @@ export default function RaidRecap({
   const latest = recap.events[count - 1];
   const rows = useMemo(() => recapRows(recap, count, unit, slot), [recap, count, unit, slot]);
   const peak = useMemo(() => recapPeak(recap, unit, slot), [recap, unit, slot]);
-  const dayAt = Math.min(recap.keys.length - 1, Math.max(0, recap.keys.indexOf(getDailyDateKeyJST(new Date(at)))));
+  const dayAt = recapDayAt(recap, at);
 
   const toggle = useCallback(() => {
     if (ended) setPlay(0);
@@ -427,7 +427,7 @@ function Scrubber({
         aria-valuemin={recap.from}
         aria-valuemax={recap.to}
         aria-valuenow={Math.round(at)}
-        aria-valuetext={`${formatDailyDateLabel(getDailyDateKeyJST(new Date(at)))} ${recapClock(at)}`}
+        aria-valuetext={`${formatDailyDateLabel(recap.keys[recapDayAt(recap, at)])} ${recapClock(at)}`}
         onKeyDown={onKeyDown}
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);
