@@ -22,7 +22,10 @@ import {
   bossName,
   formatPoints,
   raidResultLabel,
+  freeRaidEndAt,
 } from '../lib/free-raid';
+import { isRecapOnHome } from '../lib/raid-recap';
+import RecapEntry from '../features/raid/RecapEntry';
 import type { NavKey } from '../shell/BottomNav';
 import { Skeleton } from '../components/ui';
 import styles from './HomeView.module.css';
@@ -93,6 +96,11 @@ export default function HomeView({
           <span className={styles.weeklyBannerNew}>NEW</span>
           <i className="fa-solid fa-chevron-right" />
         </button>
+      )}
+
+      {/* 開催中は、画面が読み終えた記録を使う（読む前に押して、もう一度読むことがないように） */}
+      {isRecapOnHome(Date.now()) && (dailyMission?.freeRaid || Date.now() >= freeRaidEndAt()) && (
+        <RecapEntry state={dailyMission?.freeRaid ?? null} />
       )}
 
       {yearReady && (
