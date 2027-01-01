@@ -8,7 +8,9 @@ import {
   bossName,
   buildFreeRaidState,
   defaultFreeRaidConfig,
+  freeRaidHpAt,
   freeRaidRegenAt,
+  freeRaidSurgeUntil,
   raidResultLabel,
   resolveFreeRaidExercises,
   type FreeRaidConfig,
@@ -156,6 +158,86 @@ describe('第三形態と最終形態', () => {
     const healed = s.hpLog.reduce((n, p, i, a) => n + (i && !p.born ? Math.max(0, p.hp - a[i - 1].hp) : 0), 0);
     const perDay = (10000 + healed) / ((ms('2026-12-31T17:00:00') - ms('2026-12-26T07:00:00')) / 86400000);
     expect(s.goal).toBe(Math.round((perDay * (79 / 24) * 0.6) / 100) * 100);
+  });
+});
+
+describe('残り4分の1からの超回復', () => {
+  const g3 = build(upTo2, '2027-01-01T20:00:01').goal;
+  const heal = g3 * 0.25;
+  const on = '2027-01-02T09:00:00';
+  // 懸垂が弱点の日。9:00 に残りを g3 の 20% にする（それまでの13時間で満タンのまま）
+  const low = [...upTo2, post('me', g3 * 0.8, on)];
+  const off = { ...CONFIG, surgeFrom: Infinity };
+
+  it('第三形態が4分の1を切ると、1時間かけて最大体力の4分の1を足して回復し、そこで止まる', () => {
+    const s = build(low, on);
+    expect(s.surge).toEqual({ from: ms(on), until: ms(on) + 3600000, perHour: heal });
+    expect(s.remaining).toBeCloseTo(g3 * 0.2, 1);
+    expect(freeRaidSurgeUntil(s, s.asOf)).toBe(ms('2027-01-02T10:00:00'));
+    // 画面を開いたままの計算と、読み直した計算が同じ。ふだんの超回復（12pt）も続く
+    for (const [at, back] of [['09:30:00', heal / 2 + 6], ['10:00:00', heal + 12], ['11:00:00', heal + 24]] as const) {
+      const now = `2027-01-02T${at}`;
+      expect(build(low, now).remaining).toBeCloseTo(g3 * 0.2 + back, 1);
+      expect(freeRaidHpAt(s, ms(now))).toBeCloseTo(g3 * 0.2 + back, 1);
+    }
+    expect(freeRaidSurgeUntil(s, ms('2027-01-02T10:00:00'))).toBe(null);
+  });
+  it('回復は1回だけ。半分より上に戻っても、反撃も2回目は起きない', () => {
+    const posts = [
+      ...low,
+      post('me', 10, '2027-01-02T09:20:00'),
+      // 終わった後にもう一度、半分と4分の1を切る
+      post('other', g3 * 0.3, '2027-01-02T12:00:00'),
+    ];
+    const s = build(posts, '2027-01-02T13:00:00');
+    expect(s.round).toBe(3);
+    expect(s.remaining).toBeLessThan(g3 * 0.25);
+    expect(s.surge!.from).toBe(ms(on));
+    expect(freeRaidSurgeUntil(s, s.asOf)).toBe(null);
+    expect(s.days[s.days.length - 1].counters).toBe(1);
+  });
+  it('回復の途中でも攻撃は効き、倒せばそこで終わる', () => {
+    const s = build([...low, post('other', g3, '2027-01-02T09:30:00')], '2027-01-02T09:30:01');
+    expect(s.kills.map((k) => [k.round, k.at])).toContainEqual([3, ms('2027-01-02T09:30:00')]);
+    expect([s.round, s.surge, freeRaidSurgeUntil(s, s.asOf)]).toEqual([4, null, null]);
+  });
+  it('一撃で倒したときと、第二形態・最終形態では起きない', () => {
+    const killed = build([...upTo2, post('me', 9000, on)], on.replace('09:00:00', '09:00:01'));
+    expect([killed.round, killed.surge]).toEqual([4, null]);
+    const g4 = killed.goal;
+    const last = build(
+      [...upTo2, post('me', 9000, on), post('other', g4 * 0.85, '2027-01-03T09:00:00')],
+      '2027-01-03T09:30:00',
+    );
+    expect([last.round, last.surge]).toEqual([4, null]);
+    expect(last.remaining).toBeLessThan(g4 * 0.25);
+  });
+  it('決まりが始まる時刻より前は変えず、もう切っていたらその時刻から1時間。開いたままの画面も同じ', () => {
+    const config = { ...CONFIG, surgeFrom: ms('2027-01-02T09:30:00') };
+    const s = build(low, '2027-01-02T09:10:00', { config });
+    const was = build(low, '2027-01-02T09:10:00', { config: off });
+    expect([s.surge, s.hpLog]).toEqual([null, was.hpLog]);
+    const after = build(low, '2027-01-02T10:00:00', { config });
+    expect(after.surge).toMatchObject({ from: config.surgeFrom, until: ms('2027-01-02T10:30:00') });
+    expect(after.remaining).toBeCloseTo(g3 * 0.2 + 12 + heal / 2, 1);
+    expect(freeRaidHpAt(s, ms('2027-01-02T10:00:00'))).toBeCloseTo(after.remaining, 1);
+    expect(freeRaidSurgeUntil(s, ms('2027-01-02T10:00:00'))).toBe(ms('2027-01-02T10:30:00'));
+  });
+  it('始まる前に倒していたら、討伐は取り消さない', () => {
+    const posts = [...low, post('other', g3, '2027-01-02T09:10:00')];
+    const config = { ...CONFIG, surgeFrom: ms('2027-01-02T09:30:00') };
+    const s = build(posts, '2027-01-02T11:00:00', { config });
+    const was = build(posts, '2027-01-02T11:00:00', { config: off });
+    expect([s.kills, s.hpLog, s.goal]).toEqual([was.kills, was.hpLog, was.goal]);
+  });
+  it('第三形態の間は、点もコインも変わらない', () => {
+    const posts = [...low, post('other', 20, '2027-01-02T09:40:00', 'dips'), post('me', 50, '2027-01-02T12:00:00')];
+    const a = build(posts, '2027-01-02T13:00:00');
+    const b = build(posts, '2027-01-02T13:00:00', { config: off });
+    expect([a.round, b.round]).toEqual([3, 3]);
+    expect(a.remaining - b.remaining).toBeGreaterThan(heal * 0.9);
+    expect([a.members, a.history]).toEqual([b.members, b.history]);
+    expect(a.coins).toEqual(b.coins);
   });
 });
 

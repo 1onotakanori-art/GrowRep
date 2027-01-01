@@ -314,6 +314,14 @@
   font-weight: 700;
   color: var(--raid-gold);
 }
+/* 残り4分の1からの超回復の間だけ、姿の説明の場所に出す */
+.surge {
+  font-size: 12px;
+  font-weight: 900;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--raid-buff);
+}
 .hpBar {
   position: relative;
   height: 12px;
