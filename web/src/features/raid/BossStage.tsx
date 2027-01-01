@@ -8,6 +8,7 @@ import {
   formatRate,
   freeRaidChainAt,
   freeRaidHpAt,
+  freeRaidSurgeUntil,
   type FreeRaidRound,
   type FreeRaidState,
 } from '../../lib/free-raid';
@@ -52,6 +53,7 @@ export default function BossStage({
   const hp = freeRaidHpAt(state, now);
   const { round } = state;
   const form = bossForm(hp, state.goal, round);
+  const surgeUntil = freeRaidSurgeUntil(state, now);
 
   const [pose, setPose] = useState<BossPose>('stand');
   useEffect(() => {
@@ -110,7 +112,14 @@ export default function BossStage({
       </div>
       <div className={styles.bossHead}>
         <span className={styles.bossName}>{bossName(round)}</span>
-        <span className={styles.bossMood}>{bossMood(round, form)}</span>
+        {surgeUntil !== null ? (
+          <span className={styles.surge}>
+            <i className="fa-solid fa-heart-pulse" aria-hidden="true" /> 超回復中 残り
+            {formatSpan(Math.max(1, Math.ceil((surgeUntil - now) / 60000)))}
+          </span>
+        ) : (
+          <span className={styles.bossMood}>{bossMood(round, form)}</span>
+        )}
       </div>
       <div className={styles.hpBar}>
         <span className={styles.hpGhost} style={{ width }} />

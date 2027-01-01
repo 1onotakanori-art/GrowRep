@@ -309,6 +309,8 @@ export default function FreeRaidPanel({ state }: { state: FreeRaidState }) {
             {boss.snackBlock === 1
               ? '差し入れが効いている間は、反撃を受けません。'
               : '差し入れが効いている間は、下がるぶんが半分になります。'}
+            {boss.surge &&
+              `${formatPoints(state.goal * boss.surge.edge)}ptを切ると1回だけ、${boss.surge.hours}時間かけて${formatPoints(state.goal * boss.surge.heal)}pt回復します。`}
           </p>
         )}
         {state.stageOn && state.round === 1 && (
