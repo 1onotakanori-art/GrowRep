@@ -18,6 +18,9 @@ import { DropsetProvider } from './context/DropsetContext';
 import { SpecialEventProvider } from './context/SpecialEventContext';
 import { ShellInner } from './shell/AppShell';
 import MultiSetInput from './features/daily/MultiSetInput';
+import FreeRaidScore from './features/raid/FreeRaidScore';
+import RaidRecap from './features/raid/RaidRecap';
+import { sampleRecapState } from './raid-recap-sample';
 import raid from './features/raid/FreeRaid.module.css';
 import {
   FREE_RAID_SLOTS,
@@ -347,6 +350,24 @@ function Tryout() {
   );
 }
 
+/** ?recap=1 で、作り物の記録の振り返りを開く。閉じると「記録」のタブの入口が見られる */
+function RecapTryout() {
+  const [state] = useState(() => sampleRecapState());
+  const [open, setOpen] = useState(true);
+  return (
+    <AuthContext.Provider value={{ user: { uid: 'ringo' } } as unknown as AuthCtx}>
+      <DataContext.Provider
+        value={{ freeExercises: EXERCISES, usersMap: USERS } as unknown as DataCtx}
+      >
+        <div className="app-shell" style={{ padding: 16 }}>
+          <FreeRaidScore state={state} />
+        </div>
+        {open && <RaidRecap state={state} onClose={() => setOpen(false)} />}
+      </DataContext.Provider>
+    </AuthContext.Provider>
+  );
+}
+
 const SHOWS: [string, GachaShow][] = [
   ['N プロテイン', showOf('protein')],
   ['N 水分補給', showOf('water')],
@@ -447,6 +468,8 @@ createRoot(document.getElementById('root')!).render(
       <ToastProvider>
         {frame ? (
           <Frames sizes={frame} />
+        ) : query.get('recap') ? (
+          <RecapTryout />
         ) : query.get('gacha') ? (
           <div className="app-shell">
             <GachaTryout />
