@@ -59,13 +59,21 @@ export function readAllPosts(): Promise<Post[]> {
   return reading;
 }
 
+const between = (start: Date, end: Date) =>
+  query(
+    posts(),
+    where('timestamp', '>=', Timestamp.fromDate(start)),
+    where('timestamp', '<', Timestamp.fromDate(end)),
+  );
+
 /** もう増えない範囲（昨日までなど）の投稿。start 以上 end 未満。 */
 export function readClosedPosts(start: Date, end: Date): Promise<Post[]> {
-  const q = () =>
-    query(
-      posts(),
-      where('timestamp', '>=', Timestamp.fromDate(start)),
-      where('timestamp', '<', Timestamp.fromDate(end)),
-    );
-  return readCheaply<Post>(reader(`${start.getTime()}_${end.getTime()}`, q));
+  return readCheaply<Post>(
+    reader(`${start.getTime()}_${end.getTime()}`, () => between(start, end)),
+  );
+}
+
+/** その範囲の投稿の件数（サーバー）。1000件につき1件ぶんで済む。 */
+export async function countPosts(start: Date, end: Date): Promise<number> {
+  return (await getCountFromServer(between(start, end))).data().count;
 }

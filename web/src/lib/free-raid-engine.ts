@@ -6,10 +6,11 @@ import {
   getDoc,
   getDocs,
   query,
+  setDoc,
   where,
 } from 'firebase/firestore';
 import { db } from './firebase';
-import { readClosedPosts } from './cheap-posts';
+import { countPosts, readClosedPosts } from './cheap-posts';
 import { getDailyBoundariesJST, getDailyDateKeyJST } from './daily-mission';
 import {
   FREE_RAID_CONFIG_DOC,
@@ -27,6 +28,7 @@ import {
 } from './free-raid';
 import { isPreviewRequested, previewInput } from './free-raid-preview';
 import { loadRaidItems } from './raid-items-engine';
+import { readRaidResult } from './raid-result';
 import type { FreeExerciseMap, Post, UserData } from './types';
 
 /**
@@ -46,6 +48,9 @@ async function loadFreeRaidConfig(): Promise<FreeRaidConfig> {
   }
   return lastConfig as FreeRaidConfig;
 }
+
+/** 終わった後に、全員の記録をまとめて置く場所 */
+const FREE_RAID_RESULT_DOC = 'free_raid_result';
 
 async function fetchPosts(start: Date, end: Date): Promise<FreeRaidPost[]> {
   const snap = await getDocs(
@@ -97,6 +102,17 @@ async function loadPosts(dateKey: string): Promise<FreeRaidPost[]> {
   return [...before, ...current];
 }
 
+/** 終わった後の投稿。全員ぶんを1つにまとめたデータから読む（raid-result.ts）。 */
+function loadResultPosts(): Promise<FreeRaidPost[]> {
+  const ref = doc(db, 'settings_free', FREE_RAID_RESULT_DOC);
+  return readRaidResult({
+    saved: async () => (await getDoc(ref)).data(),
+    count: () => countPosts(freeRaidStartAt(), freeRaidEndAt()),
+    posts: () => loadPosts(FREE_RAID_END_DATE_KEY),
+    save: (packed) => setDoc(ref, packed),
+  });
+}
+
 /**
  * 年末年始レイドの状態。期間外は null。
  * includeFinished を渡すと、終了後も最終日時点の結果を返す（得点の画面用）。
@@ -126,7 +142,7 @@ export async function loadFreeRaidState(
   const [config, items, posts] = await Promise.all([
     loadFreeRaidConfig(),
     loadRaidItems(),
-    notYet ? Promise.resolve([]) : loadPosts(dateKey),
+    notYet ? Promise.resolve([]) : finished ? loadResultPosts() : loadPosts(dateKey),
   ]);
   return buildFreeRaidState({
     dateKey,
