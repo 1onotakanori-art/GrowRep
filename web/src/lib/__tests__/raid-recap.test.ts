@@ -68,7 +68,9 @@ describe('レイドの振り返り', () => {
     state.members.forEach((m) => {
       const p = points.find((r) => r.member.userId === m.userId)!;
       const r = reps.find((x) => x.member.userId === m.userId)!;
-      expect(Math.abs(p.total - m.points)).toBeLessThan(0.01);
+      expect(p.total).toBe(m.points);
+      const sums = recapSums(recapPicked(recap, { userId: m.userId, day: null }));
+      expect(sums).toEqual({ reps: m.reps, points: m.slotPoints });
       FREE_RAID_SLOTS.forEach(({ id }) => {
         expect(r.days.reduce((s, d) => s + d[id], 0)).toBe(m.reps[id]);
       });

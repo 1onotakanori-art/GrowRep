@@ -12,6 +12,8 @@ import {
   bossForm,
   freeRaidDateKeys,
   freeRaidStartAt,
+  roundPoints,
+  splitPoints,
   type FreeRaidAttack,
   type FreeRaidBossForm,
   type FreeRaidHpPoint,
@@ -211,6 +213,10 @@ export function recapRows(
     row.total += v;
     row.days[e.day][e.slotId] += v;
   });
+  // 「記録」の画面と同じ丸め方にそろえる
+  rows.forEach((r) => {
+    r.total = roundPoints(r.total);
+  });
   [...rows].sort((a, b) => b.total - a.total).forEach((r, i) => {
     r.order = i;
   });
@@ -259,7 +265,7 @@ export const recapPicked = (recap: Recap, { userId, day }: RecapPick): RecapEven
     (e) => (userId === null || e.userId === userId) && (day === null || e.day === day),
   );
 
-/** 種目ごとの回数と点。 */
+/** 種目ごとの回数と点。点は「記録」の画面と同じく、足すと合計の表示と合うようにそろえる */
 export function recapSums(events: RecapEvent[]): { reps: RecapCell; points: RecapCell } {
   const reps = emptyCell();
   const points = emptyCell();
@@ -267,7 +273,7 @@ export function recapSums(events: RecapEvent[]): { reps: RecapCell; points: Reca
     reps[e.slotId] += e.reps;
     points[e.slotId] += e.points;
   });
-  return { reps, points };
+  return { reps, points: splitPoints(points, roundPoints(cellTotal(points))) };
 }
 
 /** 時刻の表示（21:34）。 */
