@@ -3,7 +3,6 @@ import { useTheme } from '../../context/ThemeContext';
 import {
   formatPoints,
   freeRaidDateKeys,
-  laterBossOf,
   raidResultLabel,
   type FreeRaidHpPoint,
   type FreeRaidState,
@@ -39,12 +38,8 @@ export default function HpChart({ state }: { state: FreeRaidState }) {
 
   const log = state.hpLog;
   const last = log[log.length - 1];
-  // 出てきた形態の札。線の右上に置き、右端に近ければ左へ逃がす。
-  // 1日おきに並ぶこともあるので、重ならないように「第三」「最終」と短く出す
-  const births = log.flatMap((p) => {
-    const boss = p.born && laterBossOf(p.born);
-    return boss ? [{ p, label: boss.label.slice(0, 2), left: x(p.at) > RIGHT - 30 }] : [];
-  });
+  // 次の形態が出てきたところ。縦の点線だけを引き、名前は出さない
+  const births = log.filter((p) => p.born);
   const segments = log.slice(1).flatMap((p, i) => (p.born ? [] : [{
     d: `M${xy(log[i])}L${xy(p)}`,
     attack: p.at === log[i].at,
@@ -56,10 +51,6 @@ export default function HpChart({ state }: { state: FreeRaidState }) {
       .join('');
   const colW = (RIGHT - LEFT) / keys.length;
   const dayIndex = keys.indexOf(day.dateKey);
-  // 札は、線が通らない右下に置く。右端に近ければ左下、底に近ければ点の上へ逃がす
-  const nowLabel = state.cleared ? '討伐' : '今';
-  const onLeft = x(last.at) > RIGHT - 10 - nowLabel.length * 11;
-  const onTop = y(last.hp) > BOTTOM - 16;
 
   return (
     <div
@@ -110,33 +101,13 @@ export default function HpChart({ state }: { state: FreeRaidState }) {
             d={`M${x(log[0].at)} ${BOTTOM}${log.map((p) => `L${xy(p)}`).join('')}L${x(last.at)} ${BOTTOM}Z`}
             className={styles.area}
           />
-          {births.map(({ p, label, left }) => (
-            <g key={p.born}>
-              <path d={`M${x(p.at)} ${y(0)}L${xy(p)}`} className={styles.born} />
-              <text
-                x={x(p.at) + (left ? -5 : 5)}
-                y={y(p.hp) - 5}
-                textAnchor={left ? 'end' : 'start'}
-                className={styles.nowText}
-              >
-                {label}
-              </text>
-            </g>
+          {births.map((p) => (
+            <path key={p.born} d={`M${x(p.at)} ${y(0)}L${xy(p)}`} className={styles.born} />
           ))}
           <path d={lineOf(false)} className={styles.heal} />
           <path d={lineOf(true)} className={styles.attack} />
           {!state.waiting && (
-            <>
-              <circle cx={x(last.at)} cy={y(last.hp)} r={4} className={styles.now} />
-              <text
-                x={x(last.at) + (onLeft ? -8 : 8)}
-                y={y(last.hp) + (onTop ? -6 : 13)}
-                textAnchor={onLeft ? 'end' : 'start'}
-                className={styles.nowText}
-              >
-                {nowLabel}
-              </text>
-            </>
+            <circle cx={x(last.at)} cy={y(last.hp)} r={4} className={styles.now} />
           )}
         </svg>
         {/* 日ごとの当たり判定と日付。図の上に重ねる */}
