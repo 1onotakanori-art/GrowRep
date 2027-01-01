@@ -174,6 +174,11 @@ export const FREE_RAID_COIN_DAY = 1;
 export const FREE_RAID_COIN_KINDS = 1;
 /** ガチャの解禁記念。この日のログインボーナスだけ、上乗せで配る */
 export const FREE_RAID_COIN_GIFT = { dateKey: '2026-12-28', coins: 10 };
+/**
+ * 討伐ボーナス。その形態を倒すと、攻撃していない人も含めて全員が1回だけもらえる枚数。
+ * 倒した記録から毎回数えるので、あとから枚数を決めても、もう倒していれば付く。
+ */
+export const FREE_RAID_COIN_KILL: Partial<Record<FreeRaidRound, number>> = { 2: 10 };
 /** もう1枚もらえる、1日の種目数。画面の文もこの数に合わせて変わる */
 export const FREE_RAID_COIN_KINDS_GOAL = 3;
 
@@ -600,6 +605,8 @@ export interface FreeRaidCoins {
   /** 今日やった種目の数と、種目数のぶんをもうもらったか */
   todayKinds: number;
   kindsDone: boolean;
+  /** もらった討伐ボーナスの合計 */
+  killBonus: number;
 }
 
 export interface FreeRaidSlotState {
@@ -1194,7 +1201,9 @@ export function buildFreeRaidState({
   const kindsDays = Object.values(myKinds).filter(
     (kinds) => kinds.size >= FREE_RAID_COIN_KINDS_GOAL,
   ).length;
+  const killBonus = kills.reduce((sum, k) => sum + (FREE_RAID_COIN_KILL[k.round] ?? 0), 0);
   const earned =
+    killBonus +
     loginDays.reduce((sum, k) => sum + loginCoins(k), 0) +
     members[userId].dayKeys.size * FREE_RAID_COIN_DAY +
     kindsDays * FREE_RAID_COIN_KINDS;
@@ -1208,6 +1217,7 @@ export function buildFreeRaidState({
     todayDone: members[userId].dayKeys.has(dateKey),
     todayKinds,
     kindsDone: todayKinds >= FREE_RAID_COIN_KINDS_GOAL,
+    killBonus,
   };
 
   Object.values(cooling).forEach(({ uid, slot }) => {

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  FREE_RAID_COIN_KILL,
   FREE_RAID_LATER_BOSSES,
   FREE_RAID_SLOTS,
   attackPoints,
@@ -14,7 +15,7 @@ import {
   type FreeRaidPost,
   type FreeRaidState,
 } from '../free-raid';
-import { emptyRaidItems, type RaidItemsData } from '../raid-items';
+import { checkPull, emptyRaidItems, type RaidItemsData } from '../raid-items';
 import type { FreeExerciseMap } from '../types';
 
 const jst = (s: string) => new Date(`${s}+09:00`);
@@ -193,5 +194,32 @@ describe('形態を足しても、付いた点と過去の体力は動かない'
       }
     }
     expect([...seen].sort()).toEqual([1, 2, 3, 4]);
+  });
+  it('第二形態を倒すと、攻撃していない人にも討伐ボーナスが1回だけ付く', () => {
+    const bonus = FREE_RAID_COIN_KILL[2]!;
+    const coinsOf = (userId: string, posts: FreeRaidPost[], now: string) =>
+      buildFreeRaidState({
+        dateKey: now.slice(0, 10),
+        now: jst(now),
+        userId,
+        config: CONFIG,
+        exercises: resolveFreeRaidExercises(EXERCISES, CONFIG),
+        posts: posts.filter((p) => p.date <= jst(now)),
+        usersMap: { me: { userName: 'わたし' }, other: { userName: 'なかま' }, rest: { userName: 'おやすみ' } },
+        items: {},
+      }).coins;
+    const before = coinsOf('rest', upTo2, '2027-01-01T19:59:59');
+    expect([before.earned, before.killBonus]).toEqual([0, 0]);
+    const after = coinsOf('rest', upTo2, '2027-01-01T20:00:01');
+    expect([after.earned, after.total, after.killBonus]).toEqual([bonus, bonus, bonus]);
+    // 攻撃した人は、記録のぶんに足される。第三形態を倒しても増えない
+    expect(coinsOf('me', upTo2, '2027-01-02T08:00:00').earned).toBe(1 + bonus);
+    const posts = [...upTo2, post('other', 9000, '2027-01-02T20:00:00')];
+    expect(coinsOf('me', posts, '2027-01-03T08:00:00').earned).toBe(1 + bonus);
+    // ボーナスで引ける回数は、引くときの検査とも合う
+    const pulled = { ...emptyRaidItems(), pulled: bonus / 2, nextPull: bonus / 2 + 1 };
+    const at = ms('2027-01-02T08:00:00');
+    expect(checkPull({ ...pulled, pulled: bonus / 2 - 1, nextPull: bonus / 2 }, bonus / 2, after.earned, at)).toBeNull();
+    expect(checkPull(pulled, bonus / 2 + 1, after.earned, at)).toBe('coins');
   });
 });
