@@ -96,6 +96,21 @@ describe('第三形態と最終形態', () => {
     const later = build([...upTo2, post('me', 50, '2027-01-02T09:00:00')], '2027-01-03T09:00:00');
     expect([later.round, later.goal]).toEqual([3, s.goal]);
   });
+  it('最終形態の体力は、1/4の昼までの日数で決まる。遅く出てきても、残り時間の半分ぶんはある', () => {
+    const goalAt = (at: string) => {
+      const s = build([...upTo2, post('me', 9000, at)], `${at.slice(0, 17)}01`);
+      const from = ms(at) - 3 * 86400000;
+      const damage = s.hpLog.reduce(
+        (n, p, i, log) => n + (i && !p.born && p.at === log[i - 1].at && p.at > from ? log[i - 1].hp - p.hp : 0),
+        0,
+      );
+      return [s.round, s.goal, damage / 3] as const;
+    };
+    const [round, goal, perDay] = goalAt('2027-01-01T22:00:00');
+    expect([round, goal]).toEqual([4, Math.round((perDay * (62 / 24) * 0.85) / 100) * 100]);
+    const [late, lateGoal, latePerDay] = goalAt('2027-01-04T10:00:00');
+    expect([late, lateGoal]).toEqual([4, Math.round((latePerDay * (7 / 24) * 0.85) / 100) * 100]);
+  });
   it('出す前に第二形態を倒していたら、出した時刻に満タンで出てくる。その間の攻撃は点だけ', () => {
     const early = [...upTo2.slice(0, 3), post('other', 9000, '2027-01-01T15:00:00'), post('me', 70, '2027-01-01T16:00:00')];
     const wait = build(early, '2027-01-01T17:59:59');
