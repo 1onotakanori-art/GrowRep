@@ -236,6 +236,8 @@ if (formStep) {
   }
   // 途中の形態の演出は見た後にする（いま出ている形態の演出だけを流す）
   localStorage.setItem('growrep_raid_second_seen', '1');
+  // ?miss=1 なら、第二形態が倒れてから一度も開いていない人として、途中の演出も流す
+  if (target === 4 && !params.get('miss')) localStorage.setItem('growrep_raid_form3_seen', '1');
 }
 
 /** いつものデイリーの入力欄だけを、見本の数字で試す */
