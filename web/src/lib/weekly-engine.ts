@@ -18,6 +18,9 @@ import {
   type DocumentReference,
 } from 'firebase/firestore';
 import { auth, db } from './firebase';
+import { readAllPosts } from './cheap-posts';
+import { localMemo } from './local-memo';
+import { getDailyBoundariesJST, getDailyDateKeyJST } from './daily-mission';
 import { getExerciseRatingSummaries } from './ratings';
 import {
   getWeekBoundaries,
@@ -812,8 +815,7 @@ export async function finalizeWeeklyChampion(
     let posts = options.posts;
     let usersData = options.usersData;
     if (!posts) {
-      const psnap = await getDocs(collection(db, 'posts_free'));
-      posts = psnap.docs.map((d) => ({ ...(d.data() as Post), id: d.id }));
+      posts = await readAllPosts();
     }
     if (!usersData) {
       const usnap = await getDocs(collection(db, 'users'));
@@ -973,104 +975,112 @@ export async function checkAndFinalizePassedWeeks(
   freeExercises: FreeExerciseMap,
 ): Promise<void> {
   try {
-    const historySnap = await getDocs(
-      query(
-        collection(db, 'weekly_challenge_history'),
-        orderBy(documentId(), 'asc'),
-      ),
-    );
-    if (historySnap.empty) return;
-
-    const champsSnap = await getDocs(collection(db, 'weekly_champions'));
-    const champMap = new Map<string, Record<string, unknown>>();
-    champsSnap.forEach((d) => champMap.set(d.id, d.data()));
-
-    let posts: Post[] | null = null;
-    let usersData: Record<string, string> | null = null;
-
-    for (const historyDoc of historySnap.docs) {
-      const historyData = historyDoc.data() as {
-        weekStart?: Timestamp;
-        weekEnd?: Timestamp;
-        exercises?: string[];
-      };
-      const champData = champMap.get(historyDoc.id) || null;
-      const weekStartDate = historyData.weekStart?.toDate?.() || null;
-      if (!weekStartDate || !isChampionWeekDecided(weekStartDate)) continue;
-
-      // 履歴の種目ズレ自己修復
-      const cd = champData as {
-        exercises?: Record<string, unknown>;
-        schemaVersion?: number;
-        exerciseTop5?: unknown;
-      } | null;
-      if (cd && cd.exercises && typeof cd.exercises === 'object') {
-        const champKeys = Object.keys(cd.exercises);
-        const histKeys = Array.isArray(historyData.exercises)
-          ? historyData.exercises
-          : [];
-        const differs =
-          champKeys.length > 0 &&
-          (histKeys.length !== champKeys.length ||
-            champKeys.some((k) => !histKeys.includes(k)));
-        if (differs) {
-          try {
-            await setDoc(
-              doc(db, 'weekly_challenge_history', historyDoc.id),
-              {
-                exercises: champKeys,
-                reconciledFromChampion: true,
-                updatedAt: serverTimestamp(),
-              },
-              { merge: true },
-            );
-            historyData.exercises = champKeys;
-          } catch (e) {
-            console.warn('[歴代チャンプ] 履歴補正失敗:', historyDoc.id, e);
-          }
-        }
-      }
-
-      const hasDetail = !!(cd && (cd.schemaVersion || 0) >= 2 && cd.exerciseTop5);
-      if (hasDetail) continue;
-      if (
-        !historyData.weekStart ||
-        !historyData.weekEnd ||
-        !Array.isArray(historyData.exercises) ||
-        historyData.exercises.length === 0
-      )
-        continue;
-
-      if (!posts) {
-        const psnap = await getDocs(collection(db, 'posts_free'));
-        posts = psnap.docs.map((d) => ({ ...(d.data() as Post), id: d.id }));
-      }
-      if (!usersData) {
-        const usnap = await getDocs(collection(db, 'users'));
-        usersData = {};
-        usnap.forEach((d) => {
-          const data = d.data() as UserData;
-          usersData![d.id] = data.userName || data.email || '';
-        });
-      }
-
-      await finalizeWeeklyChampion(
-        {
-          weekStart: weekStartDate,
-          weekEnd: historyData.weekEnd.toDate(),
-          exercises: historyData.exercises,
-        },
-        freeExercises,
-        {
-          upsertDetails: true,
-          posts,
-          usersData,
-          detailSource: 'backfill_v1',
-        },
-      );
-    }
+    // 過ぎた週の詳細は1度書けば変わらないので、端末ごとに1日1回だけ確かめる
+    const today = getDailyBoundariesJST(getDailyDateKeyJST()).start.getTime();
+    await localMemo('growrep_passed_weeks', Date.now() - today, async () => {
+      await backfillPassedWeeks(freeExercises);
+      return true;
+    });
   } catch (error) {
     console.error('[歴代チャンプ] 過去週チェックエラー:', error);
+  }
+}
+
+async function backfillPassedWeeks(freeExercises: FreeExerciseMap): Promise<void> {
+  const historySnap = await getDocs(
+    query(
+      collection(db, 'weekly_challenge_history'),
+      orderBy(documentId(), 'asc'),
+    ),
+  );
+  if (historySnap.empty) return;
+
+  const champsSnap = await getDocs(collection(db, 'weekly_champions'));
+  const champMap = new Map<string, Record<string, unknown>>();
+  champsSnap.forEach((d) => champMap.set(d.id, d.data()));
+
+  let posts: Post[] | null = null;
+  let usersData: Record<string, string> | null = null;
+
+  for (const historyDoc of historySnap.docs) {
+    const historyData = historyDoc.data() as {
+      weekStart?: Timestamp;
+      weekEnd?: Timestamp;
+      exercises?: string[];
+    };
+    const champData = champMap.get(historyDoc.id) || null;
+    const weekStartDate = historyData.weekStart?.toDate?.() || null;
+    if (!weekStartDate || !isChampionWeekDecided(weekStartDate)) continue;
+
+    // 履歴の種目ズレ自己修復
+    const cd = champData as {
+      exercises?: Record<string, unknown>;
+      schemaVersion?: number;
+      exerciseTop5?: unknown;
+    } | null;
+    if (cd && cd.exercises && typeof cd.exercises === 'object') {
+      const champKeys = Object.keys(cd.exercises);
+      const histKeys = Array.isArray(historyData.exercises)
+        ? historyData.exercises
+        : [];
+      const differs =
+        champKeys.length > 0 &&
+        (histKeys.length !== champKeys.length ||
+          champKeys.some((k) => !histKeys.includes(k)));
+      if (differs) {
+        try {
+          await setDoc(
+            doc(db, 'weekly_challenge_history', historyDoc.id),
+            {
+              exercises: champKeys,
+              reconciledFromChampion: true,
+              updatedAt: serverTimestamp(),
+            },
+            { merge: true },
+          );
+          historyData.exercises = champKeys;
+        } catch (e) {
+          console.warn('[歴代チャンプ] 履歴補正失敗:', historyDoc.id, e);
+        }
+      }
+    }
+
+    const hasDetail = !!(cd && (cd.schemaVersion || 0) >= 2 && cd.exerciseTop5);
+    if (hasDetail) continue;
+    if (
+      !historyData.weekStart ||
+      !historyData.weekEnd ||
+      !Array.isArray(historyData.exercises) ||
+      historyData.exercises.length === 0
+    )
+      continue;
+
+    if (!posts) {
+      posts = await readAllPosts();
+    }
+    if (!usersData) {
+      const usnap = await getDocs(collection(db, 'users'));
+      usersData = {};
+      usnap.forEach((d) => {
+        const data = d.data() as UserData;
+        usersData![d.id] = data.userName || data.email || '';
+      });
+    }
+
+    await finalizeWeeklyChampion(
+      {
+        weekStart: weekStartDate,
+        weekEnd: historyData.weekEnd.toDate(),
+        exercises: historyData.exercises,
+      },
+      freeExercises,
+      {
+        upsertDetails: true,
+        posts,
+        usersData,
+        detailSource: 'backfill_v1',
+      },
+    );
   }
 }
 
