@@ -187,7 +187,6 @@ if (formStep) {
       .filter((k) => /^growrep_raid_form\d_/.test(k))
       .forEach((k) => localStorage.removeItem(k));
   }
-  if (!sampleDays) for (let i = 0; i < 19; i++) runPreviewAction('sleep', EXERCISES);
   USERS[ME].freeRaidLogins = freeRaidDateKeys();
   const pause = () => {
     const until = Date.now() + 5;
@@ -205,12 +204,24 @@ if (formStep) {
   };
   const killTo = (round: number) => {
     while (build().round < round) {
-      addPreviewPosts('preview_a', 'pushup', [400]);
+      addPreviewPosts('preview_a', 'pushup', [120]);
       pause();
+    }
+  };
+  /** 本番に近い日取り: 8時間ごとに少しずつ削り、12/31 の午後、1/1 の夜、1/2 の午後に倒していく */
+  const KILL_STEPS: Record<number, number> = { 16: 2, 20: 3, 22: 4 };
+  const walk = (from: number, to: number) => {
+    for (let i = from; i < to; i++) {
+      if (KILL_STEPS[i]) killTo(KILL_STEPS[i]);
+      const s = build();
+      hitTo(Math.max(s.goal * 0.12, s.remaining - (i > 15 ? 1100 : 640)));
+      runPreviewAction('sleep', EXERCISES);
     }
   };
   const target = formStep === 'done' ? 4 : Number(formStep[0]);
   const how = formStep.slice(1);
+  const stop = formStep === 'done' ? 27 : target === 3 ? 20 : 22;
+  walk(0, stop);
   killTo(how === 'kill' ? target - 1 : target);
   const g = build().goal;
   if (how === 'kill') hitTo(60);
