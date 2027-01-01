@@ -79,7 +79,7 @@ const params = new URLSearchParams(window.location.search);
 // ?chain=30 などで、連鎖攻撃がつながる時間（分）を変えて試せる
 const chainMinutes = Number(params.get('chain'));
 if (chainMinutes >= 10 && chainMinutes <= 720) CONFIG.chainMinutes = chainMinutes;
-const sampleDays = Math.min(9, Number(params.get('day')) || 0);
+const sampleDays = Math.min(10, Number(params.get('day')) || 0);
 // ?power=1 なら、仲間ごとの倍率（架空）を入れる。無ければ本番と同じ全員1.0倍
 if (params.get('power') === '1') {
   const row = (...v: number[]) =>
@@ -149,6 +149,7 @@ if (sampleDays > 0) {
  * ?second=1 で、閉じている間に倒された後。half は第二形態が半分の手前、last は倒れる手前、over は逃げられた後。
  */
 const second = params.get('second');
+if (!params.get('form')) CONFIG.thirdFrom = Infinity;
 if (second) {
   CONFIG.secondFrom = freeRaidStartAt().getTime();
   // ?keep=1 なら、演出を見た記録を消さない（2回目に開いたときの確認用）
@@ -171,6 +172,59 @@ if (second) {
     if (second === 'half') hitTo(build().goal * 0.5 + 40);
     if (second === 'last') hitTo(40);
   }
+}
+
+/**
+ * ?form=3kill で、第二形態を倒す手前から。3 は第三形態が出た直後に開いたところ、3half は半分の手前、
+ * 3strike は反撃を受けた後。4kill / 4 / 4half / 4strike / 4last / done も同じ（4 は最終形態）。
+ */
+const formStep = params.get('form');
+if (formStep) {
+  CONFIG.secondFrom = freeRaidStartAt().getTime();
+  CONFIG.thirdFrom = freeRaidStartAt().getTime();
+  if (!params.get('keep')) {
+    Object.keys(localStorage)
+      .filter((k) => /^growrep_raid_form\d_/.test(k))
+      .forEach((k) => localStorage.removeItem(k));
+  }
+  if (!sampleDays) for (let i = 0; i < 19; i++) runPreviewAction('sleep', EXERCISES);
+  USERS[ME].freeRaidLogins = freeRaidDateKeys();
+  const pause = () => {
+    const until = Date.now() + 5;
+    while (Date.now() < until);
+  };
+  const hitTo = (left: number) => {
+    const { round } = build();
+    for (let i = 0; i < 80; i++) {
+      const s = build();
+      const gap = s.remaining - left;
+      if (gap < 5 || s.round !== round) return;
+      addPreviewPosts('preview_b', 'squat', [Math.ceil(gap / 1.6)]);
+      pause();
+    }
+  };
+  const killTo = (round: number) => {
+    while (build().round < round) {
+      addPreviewPosts('preview_a', 'pushup', [400]);
+      pause();
+    }
+  };
+  const target = formStep === 'done' ? 4 : Number(formStep[0]);
+  const how = formStep.slice(1);
+  killTo(how === 'kill' ? target - 1 : target);
+  const g = build().goal;
+  if (how === 'kill') hitTo(60);
+  if (how === 'half') hitTo(g * 0.5 + 40);
+  if (how === 'strike') hitTo(g * 0.5 - 60);
+  if (how === 'last') hitTo(40);
+  if (formStep === 'done') {
+    while (!build().cleared) {
+      addPreviewPosts('preview_a', 'pushup', [300]);
+      pause();
+    }
+  }
+  // 途中の形態の演出は見た後にする（いま出ている形態の演出だけを流す）
+  localStorage.setItem('growrep_raid_second_seen', '1');
 }
 
 /** いつものデイリーの入力欄だけを、見本の数字で試す */

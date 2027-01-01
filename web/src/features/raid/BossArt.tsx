@@ -4,7 +4,8 @@ import {
   type FreeRaidBossForm,
   type FreeRaidRound,
 } from '../../lib/free-raid';
-import SecondBossArt, { hasSecondDefeated, hasSecondPose } from './SecondBossArt';
+import SecondBossArt, { hasSecondDefeated, hasSecondPose, secondDefeated } from './SecondBossArt';
+import LaterBossArt, { hasLaterPose, isShadow, laterDefeated } from './LaterBossArt';
 
 /** 立ち姿、攻撃を受けた瞬間、超回復でプロテインを飲むところ。 */
 export type BossPose = 'stand' | 'damage' | 'recovery';
@@ -45,17 +46,28 @@ function pictureOf(form: FreeRaidBossForm, pose: BossPose): string | undefined {
 /** その姿の攻撃・超回復の絵があるか。無いときは立ち姿のまま動きだけ付ける。 */
 export function hasPose(round: FreeRaidRound, form: FreeRaidBossForm, pose: BossPose): boolean {
   if (round === 2) return form !== 0 && hasSecondPose(pose);
+  if (round !== 1) return form !== 0 && hasLaterPose(round, pose);
   return hasPictures && form !== 0 && !!pictureOf(form, pose);
 }
 
 /** 倒した姿の専用の絵があるか。あれば暗くも傾けもせず、そのまま見せる。 */
 const hasFirstDefeated = hasPictures && !!pictures[DEFEATED];
-export const hasDefeatedPicture = (round: FreeRaidRound): boolean =>
-  round === 2 ? hasSecondDefeated : hasFirstDefeated;
-/** 倒した最初のボスの絵。割れる演出で使う */
-export const defeatedPicture = pictures[DEFEATED];
+export function hasDefeatedPicture(round: FreeRaidRound): boolean {
+  if (round === 1) return hasFirstDefeated;
+  return round === 2 ? hasSecondDefeated : !!laterDefeated(round);
+}
+const DEFEATED_SCALE = 0.82;
 
-export const DEFEATED_SCALE = 0.82;
+/** 倒したボスの絵と大きさ。割れる演出で使う。絵がまだ無い形態は null */
+export function defeatedOf(round: FreeRaidRound): { src: string; scale: number } | null {
+  if (round === 2) return secondDefeated;
+  if (round !== 1) return laterDefeated(round);
+  const src = pictures[DEFEATED];
+  return src ? { src, scale: DEFEATED_SCALE } : null;
+}
+/** 宙に浮いて見せる形態か（第二形態と、絵が届く前の影） */
+export const isFloating = (round: FreeRaidRound): boolean =>
+  round === 2 || (round !== 1 && isShadow(round));
 
 const LINE = '#b9ae95';
 const INK = '#3a2f2a';
@@ -120,7 +132,8 @@ interface ArtProps {
 
 /** いま戦っているボスの絵。 */
 export default function BossArt({ round, ...art }: ArtProps & { round: FreeRaidRound }) {
-  return round === 2 ? <SecondBossArt {...art} /> : <FirstBossArt {...art} />;
+  if (round === 1) return <FirstBossArt {...art} />;
+  return round === 2 ? <SecondBossArt {...art} /> : <LaterBossArt round={round} {...art} />;
 }
 
 /** ボス「マッスル鏡餅」。体力が減るほど傷つきながらムキムキになる。 */

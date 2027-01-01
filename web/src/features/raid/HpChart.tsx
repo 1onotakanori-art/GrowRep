@@ -3,6 +3,7 @@ import { useTheme } from '../../context/ThemeContext';
 import {
   formatPoints,
   freeRaidDateKeys,
+  laterBossOf,
   raidResultLabel,
   type FreeRaidHpPoint,
   type FreeRaidState,
@@ -31,16 +32,18 @@ export default function HpChart({ state }: { state: FreeRaidState }) {
   const from = getDailyBoundariesJST(keys[0]).start.getTime();
   const to = getDailyBoundariesJST(keys[keys.length - 1]).end.getTime();
   const x = (at: number) => LEFT + ((at - from) / (to - from)) * (RIGHT - LEFT);
-  // 縦軸は、最初のボスの最大体力のまま（第二形態のほうが小さい）
-  const top = Math.max(state.goal, state.first?.goal ?? 0);
+  // 縦軸は、最初のボスの最大体力のまま（後の形態のほうが小さい）
+  const top = Math.max(state.goal, state.kills[0]?.goal ?? 0);
   const y = (hp: number) => BOTTOM - (hp / top) * (BOTTOM - TOP);
   const xy = (p: FreeRaidHpPoint) => `${x(p.at).toFixed(2)} ${y(p.hp).toFixed(2)}`;
 
   const log = state.hpLog;
   const last = log[log.length - 1];
-  const born = log.find((p) => p.born);
-  // 札は線の右上に置く。右端に近ければ左へ逃がす
-  const bornLeft = !!born && x(born.at) > RIGHT - 52;
+  // 出てきた形態の札。線の右上に置き、右端に近ければ左へ逃がす
+  const births = log.flatMap((p) => {
+    const boss = p.born && laterBossOf(p.born);
+    return boss ? [{ p, label: boss.label, left: x(p.at) > RIGHT - 52 }] : [];
+  });
   const segments = log.slice(1).flatMap((p, i) => (p.born ? [] : [{
     d: `M${xy(log[i])}L${xy(p)}`,
     attack: p.at === log[i].at,
@@ -106,19 +109,19 @@ export default function HpChart({ state }: { state: FreeRaidState }) {
             d={`M${x(log[0].at)} ${BOTTOM}${log.map((p) => `L${xy(p)}`).join('')}L${x(last.at)} ${BOTTOM}Z`}
             className={styles.area}
           />
-          {born && (
-            <>
-              <path d={`M${x(born.at)} ${y(0)}L${xy(born)}`} className={styles.born} />
+          {births.map(({ p, label, left }) => (
+            <g key={p.born}>
+              <path d={`M${x(p.at)} ${y(0)}L${xy(p)}`} className={styles.born} />
               <text
-                x={x(born.at) + (bornLeft ? -5 : 5)}
-                y={y(born.hp) - 5}
-                textAnchor={bornLeft ? 'end' : 'start'}
+                x={x(p.at) + (left ? -5 : 5)}
+                y={y(p.hp) - 5}
+                textAnchor={left ? 'end' : 'start'}
                 className={styles.nowText}
               >
-                第二形態
+                {label}
               </text>
-            </>
-          )}
+            </g>
+          ))}
           <path d={lineOf(false)} className={styles.heal} />
           <path d={lineOf(true)} className={styles.attack} />
           {!state.waiting && (

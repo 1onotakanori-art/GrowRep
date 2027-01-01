@@ -31,8 +31,7 @@ import {
   restoreOrphanExercise,
 } from '../lib/exercise-archive-engine';
 import {
-  getExerciseRatingSummaries,
-  getUserExerciseRatings,
+  loadRatingsForList,
 } from '../lib/ratings';
 import {
   EMPTY_EXERCISE_FILTER,
@@ -111,14 +110,11 @@ export default function ExercisesView({
   useEffect(() => {
     (async () => {
       if (keys.length === 0) return;
-      const [sum, mine] = await Promise.all([
-        getExerciseRatingSummaries(keys),
-        getUserExerciseRatings(keys),
-      ]);
+      const { summaries: sum, mine } = await loadRatingsForList();
       setSummaries(sum);
       setRatingsReady(true);
       const mineMap: Record<string, boolean> = {};
-      Object.keys(mine).forEach((k) => (mineMap[k] = true));
+      mine.forEach((k) => (mineMap[k] = true));
       setMyRatings(mineMap);
     })();
   }, [keys, ratingsVersion]);

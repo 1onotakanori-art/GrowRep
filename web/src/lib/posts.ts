@@ -148,19 +148,26 @@ export async function getPosts(
   return { posts: merged.slice(0, limitCount), hasMore };
 }
 
-/** 今週分の投稿を取得（週間集計用）。timestamp で範囲絞り込み。 */
+/** 今週分の投稿を取得（週間集計用）。 */
 export async function getWeeklyPosts(
   weekStart: Date,
   weekEnd: Date,
 ): Promise<Post[]> {
-  const snap = await getDocs(
-    query(
-      collection(db, COL),
-      where('timestamp', '>=', Timestamp.fromDate(weekStart)),
-      where('timestamp', '<', Timestamp.fromDate(weekEnd)),
-    ),
-  );
-  return snap.docs.map((d) => ({ ...(d.data() as Post), id: d.id }));
+  return postsBetween(await readAllPosts(), weekStart.getTime(), weekEnd.getTime());
+}
+
+/** start 以上 end 未満の投稿。時刻がまだ決まっていない送信中の投稿は、いまの投稿として扱う。 */
+export function postsBetween(
+  posts: Post[],
+  start: number,
+  end: number,
+  now: number = Date.now(),
+): Post[] {
+  return posts.filter((p) => {
+    if (p.timestamp === undefined) return false;
+    const t = p.timestamp?.toMillis?.() ?? now;
+    return start <= t && t < end;
+  });
 }
 
 /** since 以降の投稿だけを取る query（承認者候補などの「直近の投稿者」判定用）。 */
@@ -173,8 +180,7 @@ function postsSinceQuery(since: Date): Query {
 
 /** since 以降の投稿を取得（サーバー）。 */
 export async function getPostsSince(since: Date): Promise<Post[]> {
-  const snap = await getDocs(postsSinceQuery(since));
-  return snap.docs.map((d) => ({ ...(d.data() as Post), id: d.id }));
+  return postsBetween(await readAllPosts(), since.getTime(), Infinity);
 }
 
 /**

@@ -24,8 +24,8 @@ import RaidScoreView from '../views/RaidScoreView';
 import ExchangePanel from '../features/raid/ExchangePanel';
 import RaidStatusPanel from '../features/raid/RaidStatusPanel';
 import LoginBonus from '../features/raid/LoginBonus';
-import SecondFormIntro from '../features/raid/SecondFormIntro';
-import { useSecondIntro } from '../features/raid/second-intro';
+import NextFormIntro from '../features/raid/NextFormIntro';
+import { useBossIntro } from '../features/raid/boss-intro';
 import UpdateNotice from './UpdateNotice';
 import DropsetHomeView from '../views/DropsetHomeView';
 import DropsetExercisesView from '../views/DropsetExercisesView';
@@ -56,7 +56,7 @@ export function ShellInner() {
   };
   const [profileOpen, setProfileOpen] = useState(false);
   const raidState = dailyMission?.freeRaid || null;
-  const second = useSecondIntro(raidState);
+  const intro = useBossIntro(raidState);
   /** 答えが要るお知らせを出しているか、まだ読み込み中か */
   const asking = dataLoading || pending.length > 0 || results.length > 0;
   // 「種目詳細」で開く種目。種目一覧が該当カードまでスクロールしたら null に戻す
@@ -192,14 +192,15 @@ export function ShellInner() {
       )}
 
       {/* 答えが要るお知らせが先。無ければ、その日最初に開いたときのボーナスを見せる */}
-      <LoginBonus hold={asking || second.pending} />
-      {/* 鏡餅が割れて第二形態が出てくる演出。倒された後に開いた人に、この端末で1回だけ流す */}
-      {raidState && second.pending && !asking && nav !== 'timer' && nav !== 'post' && (
-        <SecondFormIntro
+      <LoginBonus hold={asking || intro.pending} />
+      {/* 鏡餅が割れて次の形態が出てくる演出。倒された後に開いた人に、この端末で1回だけ流す */}
+      {raidState && intro.pending && !asking && nav !== 'timer' && nav !== 'post' && (
+        <NextFormIntro
+          key={raidState.round}
           state={raidState}
-          onSeen={second.markSeen}
+          onSeen={intro.markSeen}
           onClose={() => {
-            second.finish();
+            intro.finish();
             setNav('daily');
           }}
         />
