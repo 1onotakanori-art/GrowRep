@@ -8,6 +8,8 @@ import {
 } from '../../lib/free-raid';
 import { formatDailyCount, formatDailyDateLabel } from '../../lib/daily-mission';
 import { ViewHeader } from '../../components/ui';
+import { isRecapOpen, isRecapPeek } from '../../lib/raid-recap';
+import RecapEntry from './RecapEntry';
 import ShareList from './ShareList';
 import SlotDot from './SlotDot';
 import styles from '../../views/RaidScoreView.module.css';
@@ -29,6 +31,7 @@ export default function FreeRaidScore({ state }: { state: FreeRaidState }) {
           </span>
         }
       />
+      {(isRecapOpen(state.asOf) || isRecapPeek()) && <RecapEntry state={state} />}
       {state.kills.length > 0 && (
         <p className={styles.lead}>
           {state.kills.map((k) => (

@@ -1,0 +1,20 @@
+.entry {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: var(--sp-4);
+  padding: 13px 16px;
+  border-radius: var(--radius);
+  background: var(--accent-grad);
+  color: var(--text-on-accent);
+  box-shadow: var(--shadow-accent);
+  font-size: 15px;
+  text-align: left;
+}
+.entry strong {
+  flex: 1;
+}
+.entry i:first-child {
+  font-size: 24px;
+}

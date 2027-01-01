@@ -645,6 +645,7 @@ export interface FreeRaidDay {
 /** 戦闘記録の1行（同時に投稿した複数セットは1回の攻撃にまとめる）。 */
 export interface FreeRaidAttack {
   id: string;
+  userId: string;
   userName: string;
   isMe: boolean;
   slotId: FreeRaidSlotId;
@@ -737,7 +738,10 @@ export interface FreeRaidState {
   clearedAt: Date | null;
   finisher: string | null;
   today: FreeRaidDay;
+  /** 新しい順に、最近のぶんだけ */
   attacks: FreeRaidAttack[];
+  /** 期間の最初からの全部（古い順）。振り返りのグラフに使う */
+  history: FreeRaidAttack[];
   slots: FreeRaidSlotState[];
   members: FreeRaidMember[];
   activeCount: number;
@@ -1165,6 +1169,7 @@ export function buildFreeRaidState({
     } else {
       attacks.push({
         id,
+        userId: uid,
         userName: m.userName,
         isMe: m.isMe,
         slotId: slot.id,
@@ -1278,6 +1283,7 @@ export function buildFreeRaidState({
     finisher,
     today: dayOf(dateKey),
     attacks: attacks.slice(-ATTACK_LOG_SIZE).reverse(),
+    history: attacks,
     slots: FREE_RAID_SLOTS.map((slot) => ({
       slot,
       exerciseKey: exercises[slot.id] || null,
