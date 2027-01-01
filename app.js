@@ -8029,7 +8029,7 @@ const WEEKLY_PAUSE_RESUME_NOTE = '再開は 1/4(月) の週から。';
 const FREE_RAID_LABEL = '年末年始レイド';
 const FREE_RAID_START_DATE_KEY = '2026-12-26';
 const FREE_RAID_START_HOUR = 7; // 初日の開始時刻（JST）
-const FREE_RAID_END_DATE_KEY = '2027-01-03';
+const FREE_RAID_END_DATE_KEY = '2027-01-04';
 const FREE_RAID_APP_URL = 'https://grow-rep.vercel.app/';
 
 /**

@@ -5,6 +5,7 @@ import {
   bossMood,
   bossName,
   formatPoints,
+  formatRate,
   freeRaidChainAt,
   freeRaidHpAt,
   type FreeRaidRound,
@@ -12,10 +13,10 @@ import {
 } from '../../lib/free-raid';
 import { RAID_CHEAT_BONUS, cheatAt, itemClock } from '../../lib/raid-items';
 import { formatDailyDateLabel } from '../../lib/daily-mission';
-import BossArt, { hasDefeatedPicture, hasPose, type BossPose } from './BossArt';
+import BossArt, { hasDefeatedPicture, hasPose, isFloating, type BossPose } from './BossArt';
 import ChainMeter, { formatSpan } from './ChainMeter';
 import CoinDrop, { COIN_DROP_MS, freshCoins } from './CoinDrop';
-import { isSecondIntroPending } from './second-intro';
+import { isIntroPending } from './boss-intro';
 import styles from './FreeRaid.module.css';
 
 /** 投稿した直後の一撃。id が変わるたびに演出をやり直す。 */
@@ -91,8 +92,8 @@ export default function BossStage({
     const id = window.setTimeout(() => setStriking(false), COUNTER_MS);
     return () => window.clearTimeout(id);
   }, [striking]);
-  const covered = isSecondIntroPending(state);
-  // 倒した一撃は最初のボスに当たったもの。第二形態には出さない
+  const covered = isIntroPending(state);
+  // 倒した一撃は前のボスに当たったもの。次の形態には出さない
   const shown = hit && hit.round === round ? hit : null;
   const width = `${(hp / state.goal) * 100}%`;
   const chain = freeRaidChainAt(state, now);
@@ -143,7 +144,7 @@ export default function BossStage({
                 ? hasDefeatedPicture(round)
                   ? ''
                   : styles.bossDown
-                : round === 2
+                : isFloating(round)
                   ? styles.bossFloat
                   : styles.bossIdle
             }`}
@@ -169,11 +170,11 @@ export default function BossStage({
             <small>
               {counter.blocked
                 ? 'ダメージは下がりません'
-                : '今日は全員のダメージが下がる'}
+                : `今日は全員のダメージが${formatRate(counter.now)}倍${counter.halved ? '（差し入れで半分防いだ）' : ''}`}
             </small>
           </span>
         )}
-        {/* 第二形態が出てくる演出が重なっている間は待つ */}
+        {/* 次の形態が出てくる演出が重なっている間は待つ */}
         {!covered && <CoinDrop state={state} delay={COIN_DELAY_MS} />}
         {chain && <ChainMeter chain={chain} now={now} minutes={state.chainMinutes} />}
         {chain?.on && (

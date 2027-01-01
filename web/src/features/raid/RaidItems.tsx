@@ -3,8 +3,8 @@ import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { useToast } from '../../context/ToastContext';
 import {
-  FREE_RAID_COUNTER_RATE,
   FREE_RAID_SLOTS,
+  formatRate,
   type FreeRaidSlotId,
   type FreeRaidState,
 } from '../../lib/free-raid';
@@ -82,7 +82,7 @@ export function ItemCard({ state }: { state: FreeRaidState }) {
   );
 
   const snackBy = snackOn(items, now);
-  const countered = !!state.counter && !state.counter.blocked;
+  const { counter } = state;
   const cheat = cheatAt(items, me, now);
   const active: { text: string; until: number; note?: string }[] = [
     ...(cheat
@@ -186,11 +186,11 @@ export function ItemCard({ state }: { state: FreeRaidState }) {
           ))}
         </ul>
       )}
-      {countered && (
+      {counter && !counter.blocked && (
         <p className={styles.countered}>
           <i className="fa-solid fa-burst" aria-hidden="true" /> ボスの反撃で、全員のダメージが
-          {FREE_RAID_COUNTER_RATE}倍
-          <span>今日の24:00まで</span>
+          {formatRate(counter.now)}倍
+          <span>今日の24:00まで{counter.halved && '（差し入れで半分防いでいます）'}</span>
         </p>
       )}
       {owned.length === 0 ? (

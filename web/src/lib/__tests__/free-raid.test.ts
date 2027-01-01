@@ -82,22 +82,22 @@ const build = (posts: FreeRaidPost[], now = '2026-12-27T23:59:59') =>
   });
 
 describe('期間', () => {
-  it('12/26〜1/3 の9日間', () => {
+  it('12/26〜1/4 の10日間', () => {
     const keys = freeRaidDateKeys();
-    expect(keys).toHaveLength(9);
-    expect([keys[0], keys[8]]).toEqual(['2026-12-26', '2027-01-03']);
+    expect(keys).toHaveLength(10);
+    expect([keys[0], keys[9]]).toEqual(['2026-12-26', '2027-01-04']);
     expect(isFreeRaidDay('2026-12-25')).toBe(false);
     expect(isFreeRaidDay('2026-12-26')).toBe(true);
-    expect(isFreeRaidDay('2027-01-03')).toBe(true);
-    expect(isFreeRaidDay('2027-01-04')).toBe(false);
+    expect(isFreeRaidDay('2027-01-04')).toBe(true);
+    expect(isFreeRaidDay('2027-01-05')).toBe(false);
   });
 
   it('初日は朝7:00から、最終日は24:00まで', () => {
     expect(isFreeRaidOpen(jst('2026-12-26T06:59:59'))).toBe(false);
     expect(isFreeRaidOpen(jst('2026-12-26T07:00:00'))).toBe(true);
     expect(isFreeRaidOpen(jst('2026-12-27T00:00:00'))).toBe(true);
-    expect(isFreeRaidOpen(jst('2027-01-03T23:59:59'))).toBe(true);
-    expect(isFreeRaidOpen(jst('2027-01-04T00:00:00'))).toBe(false);
+    expect(isFreeRaidOpen(jst('2027-01-04T23:59:59'))).toBe(true);
+    expect(isFreeRaidOpen(jst('2027-01-05T00:00:00'))).toBe(false);
   });
 
   it('旧版 app.js の案内と期間が一致する', () => {
@@ -154,7 +154,7 @@ describe('buildFreeRaidState', () => {
     ]);
     expect(s.points).toBe(75.2);
     expect(s.todayPoints).toBe(56);
-    expect([s.day, s.dayCount]).toEqual([2, 9]);
+    expect([s.day, s.dayCount]).toEqual([2, 10]);
     expect(s.me).toMatchObject({ points: 55.2, todayPoints: 36, activeDays: 2 });
     expect(s.me.reps).toMatchObject({ pushup: 10, dips: 10 });
     expect(s.days.map((d) => d.points)).toEqual([19.2, 56]);
@@ -165,7 +165,7 @@ describe('buildFreeRaidState', () => {
   it('弱点は5種目を順番に回し、自分の1回の点にも入る', () => {
     expect(freeRaidDateKeys().map((k) => weakSlotOf(k).id)).toEqual([
       'pushup', 'dips', 'pullup', 'kneeroll', 'squat',
-      'pushup', 'dips', 'pullup', 'kneeroll',
+      'pushup', 'dips', 'pullup', 'kneeroll', 'squat',
     ]);
     const s = build([]);
     expect(s.slots.map((x) => [x.slot.id, x.weak, x.rate])).toEqual([
@@ -727,6 +727,7 @@ describe('sanitizeFreeRaidConfig', () => {
       chainFrom: defaultFreeRaidConfig().chainFrom,
       stageFrom: defaultFreeRaidConfig().stageFrom,
       secondFrom: defaultFreeRaidConfig().secondFrom,
+      thirdFrom: defaultFreeRaidConfig().thirdFrom,
       chainMinutes: 180,
     });
   });

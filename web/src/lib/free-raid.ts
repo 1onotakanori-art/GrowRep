@@ -12,7 +12,7 @@
 //   反撃   … ボスの姿が変わるたびに1回だけ、その日の終わりまで全員のダメージが下がる。差し入れで防げる
 //   アイテム … コインのガチャで出る。使った時刻より後の攻撃だけに効く（raid-items.ts）
 //   リキャスト … 同じ種目をやるほど、その人のその種目の倍率が下がり、時間で戻る
-//   第二形態 … 倒すと中から出てくる。体力は、残り日数とそれまでの勢いから決まる
+//   形態   … 倒すと次の形態が出てくる（第二→第三→最終）。体力は、残り日数とそれまでの勢いから決まる
 // 体力は保存しない。投稿の時刻と現在時刻から毎回計算するので、どの端末でも同じになる。
 //
 // 個人倍率はメンバーごとの記録から決めた値で、Firestore の
@@ -46,7 +46,7 @@ export const FREE_RAID_LABEL = '年末年始レイド';
 export const FREE_RAID_START_DATE_KEY = '2026-12-26';
 /** 初日だけは朝のこの時刻（JST）から。それまでの投稿は点に入らず、超回復も始まらない */
 export const FREE_RAID_START_HOUR = 7;
-export const FREE_RAID_END_DATE_KEY = '2027-01-03';
+export const FREE_RAID_END_DATE_KEY = '2027-01-04';
 export const FREE_RAID_BOSS_NAME = 'マッスル鏡餅';
 /** ボスの最大体力（ポイント）。free_raid.goal があればそちらを使う */
 export const FREE_RAID_DEFAULT_GOAL = 10000;
@@ -90,12 +90,74 @@ export const FREE_RAID_SECOND_NAME = '真・鏡餅';
  * それまでと同じ勢いなら最終日の昼ごろ、1〜2割落ちてもだいたい倒しきれる強さ。
  */
 export const FREE_RAID_SECOND_RATIO = 0.6;
-const SECOND_GOAL_MIN = 300;
-const SECOND_GOAL_MAX = 6000;
-/** 第二形態の超回復の速さの倍率（基準が1時間 5pt なら 10pt）。姿が変わっても同じ */
-export const FREE_RAID_SECOND_REGEN = 2;
-/** 第二形態は、体力がこの割合以下になると本気の姿になり、1回だけ反撃する */
-export const FREE_RAID_SECOND_EDGE = 0.5;
+const LATER_GOAL_MIN = 300;
+const LATER_GOAL_MAX = 6000;
+/**
+ * 第二形態の体力を決めるときの「終わり」。出てきたときは 1/3 の終わりまでの予定だった。
+ * 期間を延ばしても、もう戦っている第二形態の体力を後から変えないように固定する。
+ */
+const SECOND_GOAL_END = Date.parse('2027-01-04T00:00:00+09:00');
+/**
+ * 第三形態。第二形態を倒すと出てくる。この時刻（JST）より前に倒していたら、この時刻に出てくる。
+ * それまでの攻撃は点とコインに入り、体力には響かない。
+ */
+export const FREE_RAID_THIRD_FROM = '2027-01-01T12:20:00+09:00';
+/** 第三形態と最終形態の体力は、倒す直前のこの時間に削った勢いから決める */
+const PACE_MS = 3 * DAY_MS;
+
+/** 1 は最初のボス、2 は第二形態、3 は第三形態、4 は最終形態 */
+export type FreeRaidRound = 1 | 2 | 3 | 4;
+
+/** 第二形態より後のボスの決まり。 */
+export interface FreeRaidLaterBoss {
+  name: string;
+  /** 「第二形態」などの呼び名 */
+  label: string;
+  /** 体力の割合がこれ以下になるたびに、姿が変わって1回だけ反撃する */
+  edges: number[];
+  /** その反撃を受けている間の、全員のダメージの倍率（重なったら、いちばん強いもの） */
+  counterRates: number[];
+  /** 超回復の速さの倍率。姿が変わる前から順に（基準が1時間 5pt なら 2 は 10pt） */
+  regen: number[];
+  /** 差し入れで防げる反撃の割合（1 なら全部、0.5 なら半分） */
+  snackBlock: number;
+  /** 体力は「1日に削った量 × 残り日数」のこの割合 */
+  ratio: number;
+}
+/** 形態が進むほど、反撃と超回復が少しずつ強くなる */
+export const FREE_RAID_LATER_BOSSES: Record<Exclude<FreeRaidRound, 1>, FreeRaidLaterBoss> = {
+  2: {
+    name: FREE_RAID_SECOND_NAME,
+    label: '第二形態',
+    edges: [0.5],
+    counterRates: [FREE_RAID_COUNTER_RATE],
+    regen: [2, 2],
+    snackBlock: 1,
+    ratio: FREE_RAID_SECOND_RATIO,
+  },
+  3: {
+    name: '鋼・鏡餅',
+    label: '第三形態',
+    edges: [0.5],
+    counterRates: [0.9],
+    regen: [2, 2.4],
+    snackBlock: 0.5,
+    ratio: 0.25,
+  },
+  4: {
+    name: '極・鏡餅',
+    label: '最終形態',
+    edges: [0.5, 0.25],
+    counterRates: [0.85, 0.8],
+    regen: [2.8, 3, 3.2],
+    snackBlock: 0.5,
+    ratio: 0.5,
+  },
+};
+export const laterBossOf = (round: FreeRaidRound): FreeRaidLaterBoss | null =>
+  round === 1 ? null : FREE_RAID_LATER_BOSSES[round];
+/** 最後のボスか。これを倒すと完全討伐 */
+export const isLastRound = (round: FreeRaidRound): boolean => round === 4;
 /**
  * リキャスト。種目倍率を掛けた 100pt ぶん（スクワット100回、腕立て50回など）で 0.1 下がり、
  * 4時間で 0.1 戻る。0.7 より下には下がらず、下がりきっても12時間で元どおり。
@@ -212,6 +274,8 @@ export interface FreeRaidConfig {
   stageFrom: number;
   /** 第二形態が出てくるようになる時刻（ミリ秒） */
   secondFrom: number;
+  /** 第三形態が出てくるようになる時刻（ミリ秒） */
+  thirdFrom: number;
 }
 
 export function defaultFreeRaidConfig(): FreeRaidConfig {
@@ -225,6 +289,7 @@ export function defaultFreeRaidConfig(): FreeRaidConfig {
     chainMinutes: FREE_RAID_CHAIN_MINUTES,
     stageFrom: Date.parse(FREE_RAID_STAGE_FROM),
     secondFrom: Date.parse(FREE_RAID_SECOND_FROM),
+    thirdFrom: Date.parse(FREE_RAID_THIRD_FROM),
   };
 }
 
@@ -284,7 +349,7 @@ export function freeRaidStartAt(): Date {
   return new Date(day + FREE_RAID_START_HOUR * HOUR_MS);
 }
 
-/** 終了時刻（1/3 24:00 JST）。 */
+/** 終了時刻（1/4 24:00 JST）。 */
 export function freeRaidEndAt(): number {
   return getDailyBoundariesJST(FREE_RAID_END_DATE_KEY).end.getTime();
 }
@@ -305,9 +370,6 @@ export function regenPerHourAt(steps: FreeRaidRegenStep[], at: number): number {
 /** 姿が替わる体力の割合。これ以下になると 2・3・4・5 番目の姿になる */
 const FORM_EDGES = [0.8, 0.6, 0.4, 0.2];
 
-/** 1 は最初のボス、2 は第二形態 */
-export type FreeRaidRound = 1 | 2;
-
 interface RegenRule {
   round: FreeRaidRound;
   steps: FreeRaidRegenStep[];
@@ -322,7 +384,8 @@ function regenRate(
   hp: number,
 ): number {
   const base = regenPerHourAt(steps, at);
-  if (round === 2) return base * FREE_RAID_SECOND_REGEN;
+  const boss = laterBossOf(round);
+  if (boss) return base * boss.regen[boss.edges.filter((r) => hp < goal * r).length];
   if (at < stageFrom) return base;
   return base * FREE_RAID_STAGE_REGEN[FORM_EDGES.filter((r) => hp < goal * r).length];
 }
@@ -511,8 +574,8 @@ export interface FreeRaidMember {
 export interface FreeRaidHpPoint {
   at: number;
   hp: number;
-  /** 第二形態が出てきて、体力が満タンになった点（攻撃でも超回復でもない） */
-  born?: boolean;
+  /** 次の形態が出てきて、体力が満タンになった点（攻撃でも超回復でもない）。何番目の形態か */
+  born?: FreeRaidRound;
 }
 
 /** 1日ぶんの体力の増減。 */
@@ -603,10 +666,22 @@ export interface FreeRaidCounter {
   round: FreeRaidRound;
   /** 変わったあとの姿 */
   form: FreeRaidBossForm;
+  /** 受けている間のダメージの倍率（差し入れで防ぐ前） */
+  rate: number;
 }
 
-/** 最初のボスを倒した記録。 */
-export interface FreeRaidFirstKill {
+/** いま受けている反撃。 */
+export interface FreeRaidActiveCounter extends FreeRaidCounter {
+  /** 差し入れで防いだあとの、いまのダメージの倍率 */
+  now: number;
+  /** 差し入れが効いていて全部防いでいるか、半分だけ防いでいるか */
+  blocked: boolean;
+  halved: boolean;
+}
+
+/** 次の形態に替わる前のボスを倒した記録。 */
+export interface FreeRaidKill {
+  round: FreeRaidRound;
   at: number;
   finisher: string;
   goal: number;
@@ -633,10 +708,10 @@ export interface FreeRaidState {
   /** 何日目か（1始まり） */
   day: number;
   dayCount: number;
-  /** いま戦っているのが最初のボスか、第二形態か */
+  /** いま戦っているのが何番目の形態か */
   round: FreeRaidRound;
-  /** 最初のボスを倒した記録（まだなら null）と、第二形態が出てきた時刻 */
-  first: FreeRaidFirstKill | null;
+  /** 倒した記録（倒した順。最終形態も入る）と、いまの形態が出てきた時刻（最初のボスなら null） */
+  kills: FreeRaidKill[];
   bornAt: number | null;
   /** いまのボスの最大体力 */
   goal: number;
@@ -647,7 +722,7 @@ export interface FreeRaidState {
   /** ボスの残り体力（asOf 時点。超回復込み） */
   remaining: number;
   asOf: number;
-  /** いまのボスを倒したか。第二形態が出てくると false に戻る */
+  /** いまのボスを倒したか。次の形態が出てくると false に戻る */
   cleared: boolean;
   /** 期間が終わったか */
   over: boolean;
@@ -680,8 +755,8 @@ export interface FreeRaidState {
   /** 姿ごとの超回復と反撃のルールが効いているか */
   stageOn: boolean;
   stageFrom: number;
-  /** 今日の反撃（無ければ null）。blocked は、差し入れで防いでいる間 true */
-  counter: (FreeRaidCounter & { blocked: boolean }) | null;
+  /** 今日のいちばん新しい反撃（無ければ null）と、いまのダメージの倍率 */
+  counter: FreeRaidActiveCounter | null;
   /** 初日の開始時刻より前か（0:00〜7:00。案内だけで投稿できない） */
   waiting: boolean;
 }
@@ -713,7 +788,8 @@ function regenPath(
     // 次に速さが替わる体力（姿の境目か満タン）までと、次の時刻までの、早いほうへ進む
     while (at < next) {
       const rate = regenRate(rule, at, hp);
-      const edges = round === 2 || at < stageFrom ? [] : FORM_EDGES.map((r) => goal * r);
+      const ratios = laterBossOf(round)?.edges ?? (at < stageFrom ? [] : FORM_EDGES);
+      const edges = ratios.map((r) => goal * r);
       const edge = Math.min(goal, ...edges.filter((e) => e > hp));
       const reach = rate > 0 && hp < goal ? at + ((edge - hp) / rate) * HOUR_MS : Infinity;
       if (reach < next) {
@@ -810,15 +886,35 @@ export function chainTimes(
   return out;
 }
 
+const clampGoal = (raw: number) =>
+  Math.min(LATER_GOAL_MAX, Math.max(LATER_GOAL_MIN, Math.round(raw / 100) * 100));
+
 /** 第二形態の最大体力。最初のボスを倒すまでの折れ線と、残り時間だけで決まるので、どの端末でも同じになる。 */
 export function secondGoal(log: FreeRaidHpPoint[], bornAt: number): number {
   const from = log[0].at;
   const killedAt = log[log.length - 1].at;
   const healed = log.reduce((sum, p, i) => sum + (i ? Math.max(0, p.hp - log[i - 1].hp) : 0), 0);
   const perDay = (log[0].hp + healed) / (Math.max(HOUR_MS, killedAt - from) / DAY_MS);
+  const days = Math.max(0, SECOND_GOAL_END - bornAt) / DAY_MS;
+  return clampGoal(perDay * days * FREE_RAID_SECOND_RATIO);
+}
+
+/** 第三形態と最終形態の最大体力。倒す直前の3日に削った勢いと、残り時間だけで決まる。 */
+export function laterGoal(
+  log: FreeRaidHpPoint[],
+  killedAt: number,
+  bornAt: number,
+  ratio: number,
+): number {
+  const from = Math.max(log[0].at, killedAt - PACE_MS);
+  // 同じ時刻の2点で下がったぶんが攻撃（summarizeHpDays と同じ見分け方）
+  const damage = log.reduce((sum, p, i) => {
+    const hit = i > 0 && !p.born && p.at === log[i - 1].at && p.at > from;
+    return sum + (hit ? Math.max(0, log[i - 1].hp - p.hp) : 0);
+  }, 0);
+  const perDay = damage / (Math.max(HOUR_MS, killedAt - from) / DAY_MS);
   const days = Math.max(0, freeRaidEndAt() - bornAt) / DAY_MS;
-  const goal = Math.round((perDay * days * FREE_RAID_SECOND_RATIO) / 100) * 100;
-  return Math.min(SECOND_GOAL_MAX, Math.max(SECOND_GOAL_MIN, goal));
+  return clampGoal(perDay * days * ratio);
 }
 
 /** 戦闘記録に残す件数 */
@@ -908,7 +1004,7 @@ export function buildFreeRaidState({
 
   let round: FreeRaidRound = 1;
   let goal = config.goal;
-  let first: FreeRaidFirstKill | null = null;
+  const kills: FreeRaidKill[] = [];
   let bornAt: number | null = null;
   let hp = config.goal;
   let last = freeRaidStartAt().getTime();
@@ -923,23 +1019,30 @@ export function buildFreeRaidState({
     hp = path[path.length - 1].hp;
     last = at;
   };
-  /** at までに第二形態が出てきていれば、そこから戦い直す。倒したのと同じ時刻の攻撃は、まだ届かない */
-  const bearSecond = (at: number) => {
-    if (round === 2 || !first || at <= first.at) return;
-    const born = Math.max(first.at, config.secondFrom);
+  /** at までに次の形態が出てきていれば、そこから戦い直す。倒したのと同じ時刻の攻撃は、まだ届かない */
+  const bearNext = (at: number) => {
+    const kill = kills[kills.length - 1];
+    if (!kill || kill.round !== round || isLastRound(round) || at <= kill.at) return;
+    const next = (round + 1) as Exclude<FreeRaidRound, 1>;
+    // 出せる時刻が決まっているのは、遊んでいる途中で足した形態だけ
+    const openAt = { 2: config.secondFrom, 3: config.thirdFrom, 4: config.thirdFrom }[next];
+    const born = Math.max(kill.at, openAt);
     if (at < born || born >= freeRaidEndAt()) return;
-    round = 2;
+    round = next;
     bornAt = born;
-    goal = secondGoal(hpLog, born);
+    goal =
+      next === 2
+        ? secondGoal(hpLog, born)
+        : laterGoal(hpLog, kill.at, born, FREE_RAID_LATER_BOSSES[next].ratio);
     hp = goal;
     last = born;
     worst = 1;
     clearedAt = null;
     finisher = null;
-    // 倒す前の攻撃があとから連鎖で増えても、第二形態の体力は減らさない（点には入る）
+    // 倒す前の攻撃があとから連鎖で増えても、次の形態の体力は減らさない（点には入る）
     pending = [];
-    if (born > first.at) hpLog.push({ at: born, hp: 0 });
-    hpLog.push({ at: born, hp, born: true });
+    if (born > kill.at) hpLog.push({ at: born, hp: 0 });
+    hpLog.push({ at: born, hp, born: round });
   };
 
   // 反撃は、その姿に初めてなったときの1回だけ（超回復で前の姿に戻っても、くり返さない）
@@ -947,11 +1050,18 @@ export function buildFreeRaidState({
   let worst: FreeRaidBossForm = 1;
   /** いまの時刻（使ったばかりのアイテムも効いているものとして見る） */
   const clock = itemClock(items, now.getTime());
-  // 最初のボスの反撃は、第二形態が出てきたら終わる
-  const counterOn = (key: string, at: number, until = at) =>
-    !(round === 2 && clearedAt) &&
-    counters.some((c) => c.round === round && c.dateKey === key && c.at < until) &&
-    !snackOn(items, at);
+  // 前のボスの反撃は、次の形態が出てきたら終わる
+  const counterRate = (key: string, at: number, until = at): number => {
+    if (round !== 1 && clearedAt) return 1;
+    const rate = Math.min(
+      1,
+      ...counters
+        .filter((c) => c.round === round && c.dateKey === key && c.at < until)
+        .map((c) => c.rate),
+    );
+    if (rate === 1 || !snackOn(items, at)) return rate;
+    return 1 - (1 - rate) * (1 - (laterBossOf(round)?.snackBlock ?? 1));
+  };
   /**
    * 先の攻撃が連鎖で増えたぶん。体力は、3人目がそろった時刻に減らす。
    * さかのぼって減らすと、姿が変わった時刻がずれて、ほかの人の付いた点まで動いてしまう。
@@ -981,7 +1091,7 @@ export function buildFreeRaidState({
     const chainAt = chained.get(h) ?? null;
     const chain = chainAt !== null;
     const at = date.getTime();
-    bearSecond(at);
+    bearNext(at);
     regenUntil(at);
     const cheat = cheatAt(items, uid, at);
     const resting = cheat?.phase === 'rest';
@@ -994,7 +1104,7 @@ export function buildFreeRaidState({
       bonusOf(key, slot, date) *
       itemBonus(items, uid, slot.id, at) *
       (slept ? RAID_SLEEP_BONUS : 1) *
-      (counterOn(key, at) ? FREE_RAID_COUNTER_RATE : 1);
+      counterRate(key, at);
     if (recastFrom !== null && at >= recastFrom && !resting) {
       const { factor, down } = applyRecast(
         downAt(uid, slot, at),
@@ -1020,12 +1130,14 @@ export function buildFreeRaidState({
     if (!clearedAt && roundPoints(hp) <= 0) {
       clearedAt = date;
       finisher = memberOf(uid).userName;
-      if (round === 1) first = { at, finisher, goal };
+      kills.push({ round, at, finisher, goal });
     }
     const form = bossForm(hp, goal, round);
     if (!clearedAt && form > worst) {
+      // 1回で2つ先の姿まで進んだら、強いほうの反撃を受ける
+      const rate = laterBossOf(round)?.counterRates[form - 2] ?? FREE_RAID_COUNTER_RATE;
       worst = form;
-      if (at >= config.stageFrom) counters.push({ at, dateKey: key, round, form });
+      if (at >= config.stageFrom) counters.push({ at, dateKey: key, round, form, rate });
     }
     const m = memberOf(uid);
     m.points += pts;
@@ -1060,8 +1172,8 @@ export function buildFreeRaidState({
     }
   });
   // 投稿の時刻が端末の時計より先でも、体力が巻き戻らないようにする
-  // 端末の時計が遅れていても、倒した人にはすぐ第二形態が出るようにする
-  bearSecond(Math.max(now.getTime(), hits.length ? hits[hits.length - 1].date.getTime() + 1 : 0));
+  // 端末の時計が遅れていても、倒した人にはすぐ次の形態が出るようにする
+  bearNext(Math.max(now.getTime(), hits.length ? hits[hits.length - 1].date.getTime() + 1 : 0));
   regenUntil(now.getTime());
 
   // まだ記録が無くても、今日アプリを開いた人は並べる（誰が未着手か分かるように）
@@ -1142,7 +1254,7 @@ export function buildFreeRaidState({
     day: dateKeys.indexOf(dateKey) + 1,
     dayCount: dateKeys.length,
     round,
-    first,
+    kills,
     bornAt,
     goal,
     regen: config.regen,
@@ -1164,7 +1276,7 @@ export function buildFreeRaidState({
       rate: roundPoints(
         pointsPerRep(config, userId, slot, now.getTime()) * bonusOf(dateKey, slot, now) *
           me.boost[slot.id] *
-          (counterOn(dateKey, clock, Infinity) ? FREE_RAID_COUNTER_RATE : 1) *
+          counterRate(dateKey, clock, Infinity) *
           me.recast[slot.id],
       ),
       recast: me.recast[slot.id],
@@ -1202,10 +1314,14 @@ export function buildFreeRaidState({
     stageOn: now.getTime() >= config.stageFrom,
     stageFrom: config.stageFrom,
     counter: todayCounter
-      ? { ...todayCounter, blocked: !counterOn(dateKey, clock, Infinity) }
+      ? activeCounter(todayCounter, counterRate(dateKey, clock, Infinity), !!snackOn(items, clock))
       : null,
     waiting: now < freeRaidStartAt(),
   };
+}
+
+function activeCounter(c: FreeRaidCounter, now: number, snack: boolean): FreeRaidActiveCounter {
+  return { ...c, now, blocked: now === 1, halved: snack && now < 1 };
 }
 
 /** now 時点の連鎖の様子。連鎖攻撃のルールが無い日・開始前・討伐後は null。 */
@@ -1235,8 +1351,8 @@ export function freeRaidChainAt(
       : null,
     extra: mine
       ? recent
-          // 倒す前の攻撃が増えるぶんは、第二形態には届かない
-          .filter((h) => !h.chain && h.at > (state.first?.at ?? 0))
+          // 倒す前の攻撃が増えるぶんは、次の形態には届かない
+          .filter((h) => !h.chain && h.at > (state.kills[state.kills.length - 1]?.at ?? 0))
           .reduce((sum, h) => sum + h.points * (FREE_RAID_CHAIN_BONUS - 1), 0)
       : 0,
   };
@@ -1282,7 +1398,7 @@ function pointsAtFull(state: FreeRaidState, s: FreeRaidSlotState, now: number): 
     roundPoints(slotMultiplier(s.slot, now) * s.personal) *
     (s.weak ? FREE_RAID_WEAK_BONUS : 1) *
     boostAt(state, s.slot.id, now) *
-    (state.counter && !state.counter.blocked ? FREE_RAID_COUNTER_RATE : 1) *
+    (state.counter?.now ?? 1) *
     (!state.chainOn && state.today.rally ? FREE_RAID_RALLY_BONUS : 1)
   );
 }
@@ -1320,7 +1436,7 @@ export function nextStage(
   };
 }
 
-/** ボスの姿。1 が最初で、体力が減るほど傷つきながら強くなり 5 が最終形態（第二形態は 1 と 2 だけ）。0 は討伐後。 */
+/** ボスの姿。1 が最初で、体力が減るほど傷つきながら強くなる。5 まであるのは最初のボスだけ。0 は討伐後。 */
 export type FreeRaidBossForm = 0 | 1 | 2 | 3 | 4 | 5;
 
 export function bossForm(
@@ -1330,7 +1446,8 @@ export function bossForm(
 ): FreeRaidBossForm {
   const p = goal > 0 ? hp / goal : 0;
   if (p <= 0) return 0;
-  if (round === 2) return p <= FREE_RAID_SECOND_EDGE ? 2 : 1;
+  const boss = laterBossOf(round);
+  if (boss) return (1 + boss.edges.filter((r) => p <= r).length) as FreeRaidBossForm;
   if (p <= 0.2) return 5;
   if (p <= 0.4) return 4;
   if (p <= 0.6) return 3;
@@ -1349,15 +1466,16 @@ export const BOSS_FORM_LABEL: Record<FreeRaidBossForm, string> = {
 
 /** 画面に出すボスの名前と、姿の説明。 */
 export const bossName = (round: FreeRaidRound): string =>
-  round === 2 ? FREE_RAID_SECOND_NAME : FREE_RAID_BOSS_NAME;
+  laterBossOf(round)?.name ?? FREE_RAID_BOSS_NAME;
 export function bossMood(round: FreeRaidRound, form: FreeRaidBossForm): string {
-  if (round === 1) return BOSS_FORM_LABEL[form];
-  if (form === 0) return '完全討伐';
-  return form === 1 ? '第二形態' : '第二形態・本気';
+  const boss = laterBossOf(round);
+  if (!boss) return BOSS_FORM_LABEL[form];
+  if (form === 0) return isLastRound(round) ? '完全討伐' : '討伐完了';
+  return form === 1 ? boss.label : `${boss.label}・本気`;
 }
 
 /** 結果の短い表示（討伐したか、残り体力）。 */
 export function raidResultLabel(state: FreeRaidState): string {
-  if (state.cleared) return state.round === 2 ? '完全討伐' : '討伐完了';
+  if (state.cleared) return isLastRound(state.round) ? '完全討伐' : '討伐完了';
   return `残り ${formatPoints(Math.ceil(state.remaining))}pt`;
 }

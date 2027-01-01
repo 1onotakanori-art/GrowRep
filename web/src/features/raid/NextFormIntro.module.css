@@ -1,5 +1,8 @@
-/* 鏡餅が割れて、中から第二形態が出てくる演出。長さは SecondFormIntro.tsx の STEPS と合わせる */
+/* 鏡餅が割れて、中から次の形態が出てくる演出。長さは NextFormIntro.tsx の STEPS と合わせる */
 .overlay {
+  --glow: 94, 205, 255;
+  --crack: #a6ecff;
+  --label: #8fe3ff;
   position: fixed;
   inset: 0;
   z-index: 100;
@@ -11,6 +14,17 @@
   overflow: hidden;
   background: #120d28;
   color: #fff;
+}
+/* 光の色は形態ごと。第二形態は青、第三形態は熱した鉄の赤、最終形態は金 */
+.form3 {
+  --glow: 255, 74, 48;
+  --crack: #ffb39c;
+  --label: #ff9d85;
+}
+.form4 {
+  --glow: 255, 190, 40;
+  --crack: #ffe9a8;
+  --label: #ffd968;
 }
 .hush {
   background: #05030d;
@@ -35,6 +49,11 @@
   object-fit: contain;
 }
 
+/* 絵の代わりの黒い影。暗い背景でも形が見えるように、赤い光で縁取る */
+.shade {
+  filter: drop-shadow(0 0 2px #ff4a30) drop-shadow(0 0 8px #ff4a30);
+}
+
 /* ひび */
 .crack .shell {
   animation: rumble 0.12s linear infinite alternate;
@@ -45,11 +64,11 @@
   width: 100%;
   height: 100%;
   fill: none;
-  stroke: #a6ecff;
+  stroke: var(--crack);
   stroke-width: 9;
   stroke-linejoin: round;
   stroke-linecap: round;
-  filter: drop-shadow(0 0 8px #1ea7ff);
+  filter: drop-shadow(0 0 8px rgb(var(--glow)));
 }
 .cracks path {
   stroke-dasharray: 1;
@@ -94,7 +113,7 @@
 .beam {
   position: absolute;
   inset: -40% 18% 4%;
-  background: linear-gradient(0deg, rgba(94, 205, 255, 0.7), rgba(94, 205, 255, 0));
+  background: linear-gradient(0deg, rgba(var(--glow), 0.7), rgba(var(--glow), 0));
   clip-path: polygon(38% 100%, 62% 100%, 100% 0, 0 0);
   animation: beam 0.5s ease-out both;
 }
@@ -139,7 +158,7 @@
   font-size: 14px;
   font-weight: 800;
   letter-spacing: 0.2em;
-  color: #8fe3ff;
+  color: var(--label);
 }
 .title h2 {
   font-size: 40px;

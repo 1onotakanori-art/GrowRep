@@ -24,6 +24,12 @@ function pictureOf(form: FreeRaidBossForm, pose: BossPose): string | undefined {
 export const hasSecondPose = (pose: BossPose): boolean =>
   !hasPictures || pose === 'stand' || !!pictures[`boss2_${pose}`];
 export const hasSecondDefeated = hasPictures && !!pictures.boss2_defeated;
+/** 割れる演出で使う、倒した絵 */
+export const secondDefeated = pictures.boss2_defeated
+  ? { src: pictures.boss2_defeated, scale: 0.65 }
+  : null;
+/** 体だけを黒く塗った影の絵。後の形態の絵が届くまでの仮の姿にも使う */
+export const bodyShadow = pictures.boss2_shadow;
 /** 演出の前に読み込んでおく絵 */
 export const secondIntroPictures = [pictures.boss2_1, pictures.boss2_shadow];
 

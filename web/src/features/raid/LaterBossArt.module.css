@@ -1,0 +1,42 @@
+/* 絵が届くまでの姿。黒い影のまわりに、形態の色の光をまとわせる */
+.shadow {
+  --glow: 255, 74, 48;
+  position: relative;
+  display: block;
+  aspect-ratio: 4 / 3;
+}
+.gold {
+  --glow: 255, 190, 40;
+}
+.halo {
+  position: absolute;
+  inset: 4% 0;
+  background: radial-gradient(closest-side, rgba(var(--glow), 0.6), rgba(var(--glow), 0.22) 55%, rgba(var(--glow), 0));
+}
+/* 最終形態は、背中に朝日を背負う */
+.gold .halo {
+  inset: 2% 14% 14%;
+  background: radial-gradient(
+    circle closest-side,
+    #fff3c4 0 30%,
+    rgba(var(--glow), 0.95) 56%,
+    rgba(255, 120, 50, 0.85) 62%,
+    rgba(var(--glow), 0.25) 64%,
+    rgba(var(--glow), 0)
+  );
+}
+.body {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  scale: 0.92;
+  transform-origin: 50% 97%;
+  translate: 0 -2%;
+  filter: drop-shadow(0 0 2px rgb(var(--glow))) drop-shadow(0 0 7px rgb(var(--glow)));
+}
+.strong .body {
+  filter: drop-shadow(0 0 3px rgb(var(--glow))) drop-shadow(0 0 12px rgb(var(--glow)))
+    drop-shadow(0 0 20px rgba(var(--glow), 0.8));
+}
