@@ -729,6 +729,7 @@ describe('sanitizeFreeRaidConfig', () => {
       secondFrom: defaultFreeRaidConfig().secondFrom,
       thirdFrom: defaultFreeRaidConfig().thirdFrom,
       surgeFrom: defaultFreeRaidConfig().surgeFrom,
+      finalSurgeFrom: defaultFreeRaidConfig().finalSurgeFrom,
       chainMinutes: 180,
     });
   });
