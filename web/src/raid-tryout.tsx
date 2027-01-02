@@ -186,6 +186,7 @@ if (formStep) {
   CONFIG.secondFrom = freeRaidStartAt().getTime();
   CONFIG.thirdFrom = freeRaidStartAt().getTime();
   CONFIG.surgeFrom = freeRaidStartAt().getTime();
+  CONFIG.finalSurgeFrom = freeRaidStartAt().getTime();
   if (!params.get('keep')) {
     Object.keys(localStorage)
       .filter((k) => /^growrep_raid_(form\d_|kill_bonus)/.test(k))
