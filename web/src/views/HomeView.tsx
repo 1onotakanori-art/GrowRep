@@ -22,7 +22,6 @@ import {
   bossName,
   formatPoints,
   raidResultLabel,
-  freeRaidEndAt,
 } from '../lib/free-raid';
 import { isRecapOnHome } from '../lib/raid-recap';
 import RecapEntry from '../features/raid/RecapEntry';
@@ -98,8 +97,7 @@ export default function HomeView({
         </button>
       )}
 
-      {/* 開催中は、画面が読み終えた記録を使う（読む前に押して、もう一度読むことがないように） */}
-      {isRecapOnHome(Date.now()) && (dailyMission?.freeRaid || Date.now() >= freeRaidEndAt()) && (
+      {isRecapOnHome(dailyMission?.freeRaid?.kills, Date.now()) && (
         <RecapEntry state={dailyMission?.freeRaid ?? null} />
       )}
 

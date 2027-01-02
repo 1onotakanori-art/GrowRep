@@ -11,7 +11,9 @@ import {
   FREE_RAID_SLOTS,
   bossForm,
   freeRaidDateKeys,
+  freeRaidEndAt,
   freeRaidStartAt,
+  isLastRound,
   roundPoints,
   splitPoints,
   type FreeRaidAttack,
@@ -24,13 +26,14 @@ import {
 } from './free-raid';
 import { getDailyBoundariesJST, getDailyDateKeyJST } from './daily-mission';
 
-/** 振り返りが開く時刻（最終日の朝 0:00）と、ホームに入口を出しておく最後の日 */
-export const RAID_RECAP_FROM = Date.parse('2027-01-04T00:00:00+09:00');
+/** ホームに入口を出しておく最後の日 */
 export const RAID_RECAP_HOME_UNTIL = '2027-01-10';
 
-export const isRecapOpen = (now: number): boolean => now >= RAID_RECAP_FROM;
-export const isRecapOnHome = (now: number): boolean =>
-  isRecapOpen(now) && getDailyDateKeyJST(new Date(now)) <= RAID_RECAP_HOME_UNTIL;
+/** 最終形態を倒したら開く。倒せなければ、レイドが終わった時（1/4 の 24:00）に開く。 */
+export const isRecapOpen = (kills: FreeRaidKill[] | undefined, now: number): boolean =>
+  now >= freeRaidEndAt() || !!kills?.some((k) => isLastRound(k.round));
+export const isRecapOnHome = (kills: FreeRaidKill[] | undefined, now: number): boolean =>
+  isRecapOpen(kills, now) && getDailyDateKeyJST(new Date(now)) <= RAID_RECAP_HOME_UNTIL;
 
 /** URL に ?raidRecap=1 を付けると、開く前でも「記録」に入口が出る（本物の数字を先に確かめる用） */
 export const isRecapPeek = (): boolean =>
