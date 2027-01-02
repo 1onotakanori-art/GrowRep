@@ -31,7 +31,7 @@ export default function FreeRaidScore({ state }: { state: FreeRaidState }) {
           </span>
         }
       />
-      {(isRecapOpen(state.asOf) || isRecapPeek()) && <RecapEntry state={state} />}
+      {(isRecapOpen(state.kills, state.asOf) || isRecapPeek()) && <RecapEntry state={state} />}
       {state.kills.length > 0 && (
         <p className={styles.lead}>
           {state.kills.map((k) => (

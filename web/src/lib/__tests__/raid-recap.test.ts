@@ -5,6 +5,7 @@ import {
   defaultFreeRaidConfig,
   resolveFreeRaidExercises,
   type FreeRaidPost,
+  type FreeRaidRound,
   type FreeRaidState,
 } from '../free-raid';
 import {
@@ -147,10 +148,31 @@ describe('レイドの振り返り', () => {
     expect(recapBossAt(empty, recapTimeAt(empty, empty.length)).hp).toBe(10000);
   });
 
-  it('1/4 の 0:00 から開き、ホームの入口は 1/10 まで出す', () => {
-    expect(isRecapOpen(ms('2027-01-03T23:59:59'))).toBe(false);
-    expect(isRecapOpen(ms('2027-01-04T00:00:00'))).toBe(true);
-    expect(isRecapOnHome(ms('2027-01-10T23:59:00'))).toBe(true);
-    expect(isRecapOnHome(ms('2027-01-11T00:00:00'))).toBe(false);
+  it('最終形態を倒すまでは開かず、倒したら開く。倒せなければ 1/4 の 24:00 に開く', () => {
+    const kill = (round: FreeRaidRound) => ({ round, at: 0, finisher: 'みかん', goal: 1 });
+    const before = ms('2027-01-04T10:00:00');
+    expect(isRecapOpen(undefined, before)).toBe(false);
+    expect(isRecapOpen([kill(1), kill(2), kill(3)], before)).toBe(false);
+    expect(isRecapOpen([kill(1), kill(2), kill(3), kill(4)], before)).toBe(true);
+    expect(isRecapOpen([kill(1)], ms('2027-01-04T23:59:59'))).toBe(false);
+    expect(isRecapOpen([kill(1)], ms('2027-01-05T00:00:00'))).toBe(true);
+    // 終わった後のホームは、結果をまだ読んでいなくても出す
+    expect(isRecapOnHome(undefined, ms('2027-01-05T00:00:00'))).toBe(true);
+    expect(isRecapOnHome(undefined, ms('2027-01-10T23:59:00'))).toBe(true);
+    expect(isRecapOnHome([kill(4)], ms('2027-01-11T00:00:00'))).toBe(false);
+  });
+
+  it('実際に最終形態まで倒した記録で開き、倒した瞬間まで再生できる', () => {
+    // 次の形態の体力はそれまでの勢いで決まるので、後の日ほど多くする
+    const many = POSTS.map((p, i) => ({ ...p, value: p.value * (i < 72 ? 2 : 40) }));
+    const done = stateOf(many, '2027-01-04T12:00:00');
+    const last = done.kills.find((k) => k.round === 4);
+    expect(!!last).toBe(true);
+    expect(isRecapOpen(done.kills, done.asOf)).toBe(true);
+    const upTo = many.filter((p) => p.date.getTime() < (last?.at ?? 0));
+    expect(isRecapOpen(stateOf(upTo, '2027-01-04T12:00:00').kills, 0)).toBe(false);
+    const r = buildRecap(done);
+    done.kills.forEach((k) => expect(r.from <= k.at && k.at <= r.to).toBe(true));
+    expect(recapBossAt(r, (last?.at ?? 0) + 1).hp).toBe(0);
   });
 });
