@@ -12,7 +12,8 @@
 //   反撃   … ボスの姿が変わるたびに1回だけ、その日の終わりまで全員のダメージが下がる。差し入れで防げる
 //   アイテム … コインのガチャで出る。使った時刻より後の攻撃だけに効く（raid-items.ts）
 //   リキャスト … 同じ種目をやるほど、その人のその種目の倍率が下がり、時間で戻る
-//   4分の1の超回復 … 第三形態は、残り4分の1になると1回だけ、1時間かけて最大体力の4分の1を取り戻す
+//   大きな超回復 … 第三形態は、残り4分の1になると1回だけ、1時間かけて最大体力の4分の1を取り戻す。
+//              最終形態は、予定より早く半分・4分の1を切ったときだけ、予定の体力に向けて取り戻す
 //   形態   … 倒すと次の形態が出てくる（第二→第三→最終）。体力は、残り日数とそれまでの勢いから決まる
 // 体力は保存しない。投稿の時刻と現在時刻から毎回計算するので、どの端末でも同じになる。
 //
@@ -108,6 +109,8 @@ export const FREE_RAID_THIRD_FROM = '2027-01-01T12:20:00+09:00';
  * この時刻にもう4分の1を切っていたら、この時刻から回復する。もう倒していたら何も起きない。
  */
 export const FREE_RAID_SURGE_FROM = '2027-01-01T17:00:00+09:00';
+/** 最終形態の大きな超回復が始まる時刻（JST）。これも途中で足したので、これより前の体力は変えない */
+export const FREE_RAID_FINAL_SURGE_FROM = '2027-01-02T11:20:00+09:00';
 /** 第三形態と最終形態の体力は、倒す直前のこの時間に削った勢いから決める */
 const PACE_MS = 3 * DAY_MS;
 
@@ -133,8 +136,12 @@ export interface FreeRaidLaterBoss {
   due?: string;
   /** 体力の上限。無ければ LATER_GOAL_MAX */
   max?: number;
-  /** 体力の割合が edge 以下になると1回だけ、hours 時間かけて最大体力の heal 倍を取り戻す */
-  surge?: { edge: number; heal: number; hours: number };
+  /**
+   * 体力の割合が edges のそれぞれ以下になると1回ずつ、hours 時間かけて最大体力の heal 倍を取り戻す。
+   * planned なら、出てきた時刻の満タンから due の 0 までまっすぐ減る「予定の体力」より少ないときだけ、
+   * 予定に届くぶんまで（1回につき heal 倍まで）にする。遅れているときは回復しない。
+   */
+  surge?: { edges: number[]; heal: number; hours: number; planned?: boolean };
 }
 /** 形態が進むほど、反撃と超回復が少しずつ強くなる */
 export const FREE_RAID_LATER_BOSSES: Record<Exclude<FreeRaidRound, 1>, FreeRaidLaterBoss> = {
@@ -155,7 +162,7 @@ export const FREE_RAID_LATER_BOSSES: Record<Exclude<FreeRaidRound, 1>, FreeRaidL
     regen: [2, 2.4],
     snackBlock: 0.5,
     ratio: 0.25,
-    surge: { edge: 0.25, heal: 0.25, hours: 1 },
+    surge: { edges: [0.25], heal: 0.25, hours: 1 },
   },
   4: {
     name: '極・鏡餅',
@@ -168,6 +175,7 @@ export const FREE_RAID_LATER_BOSSES: Record<Exclude<FreeRaidRound, 1>, FreeRaidL
     ratio: 0.85,
     due: '2027-01-04T12:00:00+09:00',
     max: 12000,
+    surge: { edges: [0.5, 0.25], heal: 0.25, hours: 1, planned: true },
   },
 };
 export const laterBossOf = (round: FreeRaidRound): FreeRaidLaterBoss | null =>
@@ -299,6 +307,8 @@ export interface FreeRaidConfig {
   thirdFrom: number;
   /** 残り4分の1からの超回復が始まる時刻（ミリ秒） */
   surgeFrom: number;
+  /** 最終形態の大きな超回復が始まる時刻（ミリ秒） */
+  finalSurgeFrom: number;
 }
 
 export function defaultFreeRaidConfig(): FreeRaidConfig {
@@ -314,6 +324,7 @@ export function defaultFreeRaidConfig(): FreeRaidConfig {
     secondFrom: Date.parse(FREE_RAID_SECOND_FROM),
     thirdFrom: Date.parse(FREE_RAID_THIRD_FROM),
     surgeFrom: Date.parse(FREE_RAID_SURGE_FROM),
+    finalSurgeFrom: Date.parse(FREE_RAID_FINAL_SURGE_FROM),
   };
 }
 
@@ -394,11 +405,13 @@ export function regenPerHourAt(steps: FreeRaidRegenStep[], at: number): number {
 /** 姿が替わる体力の割合。これ以下になると 2・3・4・5 番目の姿になる */
 const FORM_EDGES = [0.8, 0.6, 0.4, 0.2];
 
-/** 残り4分の1からの超回復。from から until まで、ふだんの超回復に perHour を足す */
+/** 大きな超回復。from から until まで、ふだんの超回復に perHour を足す */
 export interface FreeRaidSurge {
   from: number;
   until: number;
   perHour: number;
+  /** もう使った境目の数。同じ境目では、もう起きない */
+  used: number;
 }
 
 interface RegenRule {
@@ -407,19 +420,40 @@ interface RegenRule {
   goal: number;
   stageFrom: number;
   surgeFrom: number;
-  /** もう始まった（または終わった）なら、その記録。1体につき1回だけなので、あれば次は始めない */
+  /** そのボスが出てきた時刻（最初のボスなら null） */
+  bornAt: number | null;
+  /** いまのボスで最後に始まった（または終わった）大きな超回復 */
   surge: FreeRaidSurge | null;
 }
 
-/** 体力 hp が4分の1を切っていれば、at から始まる超回復。始まらなければ、これまでの記録のまま。 */
+/** 予定の体力。出てきた時刻の満タンから、倒れるつもりの時刻の 0 まで、まっすぐ減る。 */
+function plannedHp({ round, goal, bornAt }: RegenRule, at: number): number {
+  const due = Date.parse(laterBossOf(round)?.due ?? '');
+  if (bornAt === null || !(due > bornAt)) return 0;
+  return goal * Math.min(1, Math.max(0, (due - at) / (due - bornAt)));
+}
+
+/** 体力 hp が新しく境目を切っていれば、at から始まる大きな超回復。始まらなければ、これまでの記録のまま。 */
 function surgeAfter(rule: RegenRule, at: number, hp: number): FreeRaidSurge | null {
   const { goal, surge, surgeFrom } = rule;
   const boss = laterBossOf(rule.round)?.surge;
-  if (surge || !boss || at < surgeFrom || hp <= 0 || hp > goal * boss.edge) return surge;
+  if (!boss || at < surgeFrom || hp <= 0) return surge;
+  const before = surge?.used ?? 0;
+  const used = boss.edges.filter((r) => hp <= goal * r).length;
+  if (used <= before) return surge;
+  // 前の回復の途中なら、残りを引き継いで、あわせて hours 時間で戻す
+  const left = surge ? (Math.max(0, surge.until - at) / HOUR_MS) * surge.perHour : 0;
+  const most = goal * boss.heal * (used - before);
+  const heal = boss.planned
+    ? Math.min(most, Math.max(0, plannedHp(rule, at) - hp - left))
+    : most;
+  // 予定より遅れていれば回復しない（境目は使ったことにする）
+  if (heal <= 0 && surge) return { ...surge, used };
   return {
     from: at,
-    until: at + boss.hours * HOUR_MS,
-    perHour: (goal * boss.heal) / boss.hours,
+    until: heal > 0 ? at + boss.hours * HOUR_MS : at,
+    perHour: (left + heal) / boss.hours,
+    used,
   };
 }
 
@@ -768,7 +802,7 @@ export interface FreeRaidState {
   /** いまのボスの最大体力 */
   goal: number;
   regen: FreeRaidRegenStep[];
-  /** 残り4分の1からの超回復のルールが始まる時刻と、いまのボスで始まっていればその記録 */
+  /** いまのボスの大きな超回復のルールが始まる時刻と、始まっていればその記録 */
   surgeFrom: number;
   surge: FreeRaidSurge | null;
   /** みんなが与えたダメージの合計（超回復で戻ったぶんは引かない） */
@@ -826,7 +860,7 @@ function emptyReps(): Record<FreeRaidSlotId, number> {
 /**
  * 超回復の折れ線。速さが替わる時刻・姿が戻る体力・日付の変わり目・満タンになった時刻で折る
  * （日付で折るのは、増減を日ごとに分けるため）。最後の点が to の時点の体力。
- * 途中で4分の1からの超回復が始まる時刻を過ぎたら、surge に入れて返す。
+ * 途中で大きな超回復が始まる時刻を過ぎたら、surge に入れて返す。
  */
 function regenPath(
   from: RegenRule,
@@ -849,7 +883,7 @@ function regenPath(
     // 次に速さが替わる体力（姿の境目か満タン）までと、次の時刻までの、早いほうへ進む
     while (at < next) {
       const rate = regenRate(rule, at, hp);
-      // 4分の1からの超回復が終わる時刻でも、速さが替わる
+      // 大きな超回復が終わる時刻でも、速さが替わる
       const ends = rule.surge && at < rule.surge.until ? rule.surge.until : Infinity;
       const stop = Math.min(next, ends);
       const ratios = laterBossOf(round)?.edges ?? (at < stageFrom ? [] : FORM_EDGES);
@@ -1085,7 +1119,8 @@ export function buildFreeRaidState({
     steps: config.regen,
     goal,
     stageFrom: config.stageFrom,
-    surgeFrom: config.surgeFrom,
+    surgeFrom: round === 4 ? config.finalSurgeFrom : config.surgeFrom,
+    bornAt,
     surge,
   });
   const regenUntil = (at: number) => {
@@ -1341,7 +1376,7 @@ export function buildFreeRaidState({
     bornAt,
     goal,
     regen: config.regen,
-    surgeFrom: config.surgeFrom,
+    surgeFrom: ruleNow().surgeFrom,
     surge,
     points: total,
     todayPoints: roundPoints(byDay[dateKey] || 0),
@@ -1489,7 +1524,7 @@ function pointsAtFull(state: FreeRaidState, s: FreeRaidSlotState, now: number): 
   );
 }
 
-/** now 時点の残り体力と、4分の1からの超回復。 */
+/** now 時点の残り体力と、大きな超回復。 */
 function regenAt(state: FreeRaidState, now: number): { hp: number; surge: FreeRaidSurge | null } {
   const { remaining: hp, surge, asOf } = state;
   if (state.cleared || state.waiting || now <= asOf) return { hp, surge };
@@ -1500,7 +1535,7 @@ function regenAt(state: FreeRaidState, now: number): { hp: number; surge: FreeRa
 /** 画面を開いたままでも超回復が進んで見えるように、now 時点の残り体力を出す。 */
 export const freeRaidHpAt = (state: FreeRaidState, now: number): number => regenAt(state, now).hp;
 
-/** 4分の1からの超回復の最中なら、終わる時刻。そうでなければ null。 */
+/** 大きな超回復の最中なら、終わる時刻。そうでなければ null。 */
 export function freeRaidSurgeUntil(state: FreeRaidState, now: number): number | null {
   const { surge } = regenAt(state, now);
   return !state.cleared && surge && now < surge.until ? surge.until : null;
@@ -1512,10 +1547,11 @@ const regenRuleOf = (state: FreeRaidState): RegenRule => ({
   goal: state.goal,
   stageFrom: state.stageFrom,
   surgeFrom: state.surgeFrom,
+  bornAt: state.bornAt,
   surge: state.surge,
 });
 
-/** now 時点の、ふだんの超回復の速さ（1時間あたり。4分の1からの超回復は入れない）。 */
+/** now 時点の、ふだんの超回復の速さ（1時間あたり。大きな超回復は入れない）。 */
 export function freeRaidRegenAt(state: FreeRaidState, now: number): number {
   const rule = { ...regenRuleOf(state), surge: null };
   return roundPoints(regenRate(rule, now, freeRaidHpAt(state, now)));
