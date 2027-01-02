@@ -25,7 +25,8 @@ import {
   WEEKLY_PAUSE_NOTE,
   WEEKLY_PAUSE_RESUME_NOTE,
 } from '../../lib/raid-mode';
-import { FREE_RAID_LABEL } from '../../lib/free-raid';
+import { getDailyDateKeyJST } from '../../lib/daily-mission';
+import { FREE_RAID_LABEL, isFreeRaidDay } from '../../lib/free-raid';
 import {
   getExerciseRatingSummaries,
   getUserExerciseRatings,
@@ -125,7 +126,7 @@ export default function ThisWeek() {
     })();
   }, [activeKeys, ratingsVersion]);
 
-  // 夏休み休止週。種目が選ばれていないのは「準備中」ではないので別表示にする
+  // 休止週。種目が選ばれていないのは「準備中」ではないので別表示にする
   if (weeklyChallenge?.paused) {
     const { monJST: pauseMon, friJST: pauseFri } = buildChampionDocMeta(
       weeklyChallenge.weekStart,
@@ -143,9 +144,11 @@ export default function ThisWeek() {
           </span>
           <p className={styles.pauseNote}>{WEEKLY_PAUSE_NOTE}</p>
           <p className={styles.pauseNote}>{WEEKLY_PAUSE_RESUME_NOTE}</p>
-          <p className={styles.pauseRaid}>
-            <i className="fa-solid fa-dragon" /> この期間は{FREE_RAID_LABEL}を開催中。上の「レイド」から参戦できます。
-          </p>
+          {isFreeRaidDay(getDailyDateKeyJST()) && (
+            <p className={styles.pauseRaid}>
+              <i className="fa-solid fa-dragon" /> {FREE_RAID_LABEL}を開催中。上の「レイド」から参戦できます。
+            </p>
+          )}
         </div>
       </div>
     );

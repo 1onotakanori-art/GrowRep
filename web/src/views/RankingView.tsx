@@ -5,6 +5,7 @@ import { useMode } from '../context/ModeContext';
 import { ViewHeader, Segmented, Skeleton, EmptyState } from '../components/ui';
 import ExerciseSearchBar from '../components/ExerciseSearchBar';
 import { useScores } from '../hooks/useScores';
+import { WEEKLY_PAUSE_NOTE, WEEKLY_PAUSE_RESUME_NOTE } from '../lib/raid-mode';
 import { rankUsers } from '../lib/scoring';
 import {
   EMPTY_EXERCISE_FILTER,
@@ -38,7 +39,7 @@ function medal(rank: number): string {
 
 export default function RankingView() {
   const { user } = useAuth();
-  const { freeExercises } = useData();
+  const { freeExercises, weeklyChallenge } = useData();
   const { mode } = useMode();
   const { records, exerciseKeys, continuousKeys, loading, error } = useScores();
   // フリーモードはランキングを開いた時に種目別を先に見せる
@@ -144,6 +145,13 @@ export default function RankingView() {
     return recordedOnly ? keys.filter((k) => recordedKeys.has(k)) : keys;
   }, [searchable, exerciseKeys, freeExercises, filter, recordedOnly, recordedKeys]);
 
+  if (mode === 'weekly' && weeklyChallenge?.paused)
+    return (
+      <EmptyState
+        icon="fa-umbrella-beach"
+        message={`${WEEKLY_PAUSE_NOTE}${WEEKLY_PAUSE_RESUME_NOTE}`}
+      />
+    );
   if (loading) return <Skeleton count={5} />;
   if (error)
     return <EmptyState icon="fa-triangle-exclamation" message="読み込みに失敗しました" />;
