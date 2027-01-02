@@ -110,7 +110,7 @@ export const FREE_RAID_THIRD_FROM = '2027-01-01T12:20:00+09:00';
  */
 export const FREE_RAID_SURGE_FROM = '2027-01-01T17:00:00+09:00';
 /** 最終形態の大きな超回復が始まる時刻（JST）。これも途中で足したので、これより前の体力は変えない */
-export const FREE_RAID_FINAL_SURGE_FROM = '2027-01-02T12:00:00+09:00';
+export const FREE_RAID_FINAL_SURGE_FROM = '2027-01-02T11:20:00+09:00';
 /** 第三形態と最終形態の体力は、倒す直前のこの時間に削った勢いから決める */
 const PACE_MS = 3 * DAY_MS;
 
