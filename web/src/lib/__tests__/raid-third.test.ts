@@ -33,6 +33,7 @@ const CONFIG: FreeRaidConfig = {
   recastFrom: null,
   secondFrom: ms('2026-12-31T12:00:00'),
   thirdFrom: ms('2027-01-01T18:00:00'),
+  finalSurgeFrom: Infinity,
 };
 const post = (userId: string, value: number, at: string, slot = 'squat'): FreeRaidPost => ({
   userId,
@@ -186,7 +187,7 @@ describe('残り4分の1からの超回復', () => {
 
   it('第三形態が4分の1を切ると、1時間かけて最大体力の4分の1を足して回復し、そこで止まる', () => {
     const s = build(low, on);
-    expect(s.surge).toEqual({ from: ms(on), until: ms(on) + 3600000, perHour: heal });
+    expect(s.surge).toEqual({ from: ms(on), until: ms(on) + 3600000, perHour: heal, used: 1 });
     expect(s.remaining).toBeCloseTo(g3 * 0.2, 1);
     expect(freeRaidSurgeUntil(s, s.asOf)).toBe(ms('2027-01-02T10:00:00'));
     // 画面を開いたままの計算と、読み直した計算が同じ。ふだんの超回復（12pt）も続く
@@ -256,13 +257,82 @@ describe('残り4分の1からの超回復', () => {
   });
 });
 
+describe('最終形態は、予定より早いときだけ超回復する', () => {
+  // 1/2 12:00 に出てくる。予定は 1/4 12:00 に倒れるので、24時間たった 1/3 12:00 の予定は半分
+  const BORN = '2027-01-02T12:00:00';
+  const config = { ...CONFIG, surgeFrom: Infinity, finalSurgeFrom: ms(BORN) };
+  const upTo3 = [...upTo2, post('other', 9000, BORN)];
+  const g = build(upTo3, '2027-01-02T12:00:01', { config }).goal;
+  const H = 3600000;
+  const plan = (at: string) => (g * (ms('2027-01-04T12:00:00') - ms(at))) / (48 * H);
+  /** at に、残りを最大体力の r 倍にする攻撃 */
+  const hitTo = (posts: FreeRaidPost[], at: string, r: number) => {
+    const before = build(posts, at, { config });
+    const rate = before.counter?.now ?? 1;
+    return [...posts, post('me', (before.remaining - g * r) / rate, at)];
+  };
+  const early = hitTo(upTo3, '2027-01-02T18:00:00', 0.49);
+
+  it('早く半分を切ると、1時間かけて回復する。1回の上限は最大体力の4分の1', () => {
+    const s = build(early, '2027-01-02T18:00:00', { config });
+    expect([s.round, s.surge!.used, freeRaidSurgeUntil(s, s.asOf)]).toEqual([4, 1, ms('2027-01-02T19:00:00')]);
+    // 予定は87.5%残っているはずなので、差は4分の1より大きい
+    expect(s.surge!.perHour).toBeCloseTo(g * 0.25, 5);
+    const after = build(early, '2027-01-02T19:00:00', { config });
+    expect(after.remaining).toBeGreaterThan(g * 0.74);
+    expect(freeRaidHpAt(s, after.asOf)).toBeCloseTo(after.remaining, 1);
+    expect(freeRaidSurgeUntil(after, after.asOf)).toBe(null);
+  });
+  it('少しだけ早いときは、予定の体力に届くぶんだけ。遅れているときは回復しない', () => {
+    const at = '2027-01-03T09:00:00';
+    const s = build(hitTo(upTo3, at, 0.49), at, { config });
+    expect(s.surge!.perHour).toBeCloseTo(plan(at) - s.remaining, 0);
+    const late = '2027-01-03T18:00:00';
+    const t = build(hitTo(upTo3, late, 0.49), late, { config });
+    expect([t.surge!.used, t.surge!.perHour, freeRaidSurgeUntil(t, t.asOf)]).toEqual([1, 0, null]);
+    const off = build(hitTo(upTo3, late, 0.49), '2027-01-04T10:00:00', { config: { ...config, finalSurgeFrom: Infinity } });
+    expect(build(hitTo(upTo3, late, 0.49), '2027-01-04T10:00:00', { config }).remaining).toBe(off.remaining);
+  });
+  it('4分の1でももう1回。同じ境目では2回目は起きず、反撃も増えない', () => {
+    const again = hitTo(early, '2027-01-02T22:00:00', 0.45);
+    expect(build(again, '2027-01-02T22:00:00', { config }).surge!.from).toBe(ms('2027-01-02T18:00:00'));
+    const low = hitTo(again, '2027-01-03T08:00:00', 0.2);
+    const s = build(low, '2027-01-03T08:00:00', { config });
+    expect([s.surge!.from, s.surge!.used]).toEqual([ms('2027-01-03T08:00:00'), 2]);
+    const last = hitTo(low, '2027-01-03T12:00:00', 0.1);
+    const t = build(last, '2027-01-03T13:00:00', { config });
+    expect([t.surge!.used, freeRaidSurgeUntil(t, t.asOf)]).toEqual([2, null]);
+    expect(t.days.reduce((n, d) => n + d.counters, 0) - build(upTo3, '2027-01-02T12:00:01', { config }).days.reduce((n, d) => n + d.counters, 0)).toBe(2);
+  });
+  it('一撃で半分と4分の1を続けて切っても、回復の途中で4分の1を切っても、予定の体力は超えない', () => {
+    const at = '2027-01-03T06:00:00';
+    const jump = build(hitTo(upTo3, at, 0.2), at, { config });
+    expect([jump.surge!.used, jump.surge!.perHour]).toEqual([2, expect.closeTo(plan(at) - jump.remaining, 0)]);
+    const first = hitTo(upTo3, '2027-01-03T11:00:00', 0.49);
+    const half = '2027-01-03T11:30:00';
+    const s = build(hitTo(first, half, 0.249), half, { config });
+    expect(s.surge).toMatchObject({ used: 2, from: ms(half) });
+    expect(s.remaining + s.surge!.perHour).toBeCloseTo(plan(half), 0);
+  });
+  it('決まりが始まる時刻より前の体力は変えない。もう切っていたら、その時刻から始まる', () => {
+    const from = ms('2027-01-02T20:00:00');
+    const later = { ...config, finalSurgeFrom: from };
+    const off = { ...config, finalSurgeFrom: Infinity };
+    const s = build(early, '2027-01-02T19:59:00', { config: later });
+    expect([s.surge, s.hpLog]).toEqual([null, build(early, '2027-01-02T19:59:00', { config: off }).hpLog]);
+    const t = build(early, '2027-01-02T20:30:00', { config: later });
+    expect(t.surge).toMatchObject({ from, used: 1 });
+    expect(freeRaidHpAt(s, t.asOf)).toBeCloseTo(t.remaining, 1);
+  });
+});
+
 describe('形態を足しても、付いた点と過去の体力は動かない', () => {
   it('でたらめな順で試しても、後の攻撃で前の体力の線と点が変わらない', () => {
     let seed = 5;
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     const slots = FREE_RAID_SLOTS.map((s) => s.id);
     const iso = (d: Date) => new Date(d.getTime() + 9 * 3600000).toISOString().slice(0, 23);
-    const config = { ...CONFIG, recastFrom: defaultFreeRaidConfig().recastFrom };
+    const config = { ...CONFIG, recastFrom: defaultFreeRaidConfig().recastFrom, finalSurgeFrom: CONFIG.thirdFrom };
     const seen = new Set<number>();
     for (let n = 0; n < 10; n++) {
       let t = ms('2026-12-30T10:00:00');
