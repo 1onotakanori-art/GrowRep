@@ -24,6 +24,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isPausedWeekStart } from './weekly-analytics.js';
 import { initializeApp, cert } from 'firebase-admin/app';
 import { getFirestore, Timestamp, FieldValue } from 'firebase-admin/firestore';
 
@@ -221,6 +222,12 @@ function selectWithBarbarianSlot(ctx, weightExponent, options = {}) {
 
 // ---- メイン --------------------------------------------------------------
 async function main() {
+  // 休止週は選出しない（アプリも種目を使わない）。後ろの export → digest は続ける
+  if (isPausedWeekStart(upcomingWeekStartUTC().getTime())) {
+    console.log('\n[選出] 来週は週間チャレンジの休止週です。種目は選びません。\n');
+    process.exit(0);
+  }
+
   if (!existsSync(KEY_PATH)) {
     console.error(
       `\n[エラー] サービスアカウント鍵が見つかりません: ${KEY_PATH}\n` +

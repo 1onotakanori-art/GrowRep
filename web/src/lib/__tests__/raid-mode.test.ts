@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import legacyApp from '../../../../app.js?raw';
+import weeklyAnalytics from '../../../../analytics/weekly-analytics.js?raw';
 import {
   RAID_BLOCKS,
   RAID_BLOCK_TOTAL_1,
@@ -18,6 +20,7 @@ import {
   resolveRaidBlockGoal,
   RAID_START_DATE_KEY,
   RAID_TOTAL_DAYS,
+  WEEKLY_PAUSE_RESUME_NOTE,
   WEEKLY_PAUSE_WEEK_KEYS,
   applyRaidGoalOverride,
   buildRaidProgress,
@@ -420,7 +423,43 @@ describe('isWeeklyPausedWeekStart', () => {
     expect(isWeeklyPausedWeekStart(null)).toBe(false);
   });
 
-  it('休止週はレイド期間に収まっている', () => {
+  it('年末年始は 12/28 の週と 1/4 の週が休みで、1/11 の週から再開する', () => {
+    const pausedAt = (iso: string) =>
+      isWeeklyPausedWeekStart(getWeekBoundaries(new Date(iso)).start);
+    expect(pausedAt('2026-12-27T16:59:59+09:00')).toBe(false);
+    expect(pausedAt('2026-12-27T17:00:00+09:00')).toBe(true);
+    expect(pausedAt('2027-01-04T00:00:00+09:00')).toBe(true);
+    expect(pausedAt('2027-01-10T16:59:59+09:00')).toBe(true);
+    expect(pausedAt('2027-01-10T17:00:00+09:00')).toBe(false);
+  });
+
+  it('再開の案内は、最後の休止週の次の月曜になっている', () => {
+    const last = [...WEEKLY_PAUSE_WEEK_KEYS].sort().pop() as string;
+    const resume = new Date(Date.parse(`${last}T00:00:00Z`) + 8 * 86400000);
+    const label = `${resume.getUTCMonth() + 1}/${resume.getUTCDate()}(月)`;
+    expect(WEEKLY_PAUSE_RESUME_NOTE).toContain(label);
+    expect(legacyApp).toContain(
+      `const WEEKLY_PAUSE_RESUME_NOTE = '${WEEKLY_PAUSE_RESUME_NOTE}';`,
+    );
+  });
+
+  it('休止週は旧版（app.js）と週報（weekly-analytics.js）でも同じ', () => {
+    const keysIn = (src: string, from: string, close: string) => {
+      const start = src.indexOf(from);
+      expect(start).toBeGreaterThan(-1);
+      return src
+        .slice(start, src.indexOf(close, start))
+        .match(/\d{4}-\d{2}-\d{2}/g);
+    };
+    expect(keysIn(legacyApp, 'const WEEKLY_PAUSE_WEEK_KEYS', ']')).toEqual(
+      WEEKLY_PAUSE_WEEK_KEYS,
+    );
+    expect(keysIn(weeklyAnalytics, 'const WEEKLY_PAUSE_LABELS', '}')).toEqual(
+      WEEKLY_PAUSE_WEEK_KEYS,
+    );
+  });
+
+  it('休止週は初日がレイド期間に入っている', () => {
     WEEKLY_PAUSE_WEEK_KEYS.forEach((k) => {
       expect(getRaidDayConfig(k) !== null || isFreeRaidDay(k)).toBe(true);
     });

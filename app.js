@@ -7083,7 +7083,7 @@ function renderWeeklyChallengeInfo() {
             <h3><i class="fa-solid fa-umbrella-beach"></i> ${escapeHtml(weeklyChallenge.pauseLabel || WEEKLY_PAUSE_LABEL)}</h3>
             <div class="weekly-challenge-period"><i class="fa-solid fa-calendar"></i> ${fmtJa(pauseMon)} 〜 ${fmtJa(pauseFri)}</div>
             <p class="weekly-paused-note">${escapeHtml(WEEKLY_PAUSE_NOTE)}${escapeHtml(WEEKLY_PAUSE_RESUME_NOTE)}</p>
-            <p class="weekly-paused-raid"><i class="fa-solid fa-dragon"></i> この期間は${escapeHtml(FREE_RAID_LABEL)}を開催中。デイリーミッションタブに案内があります。</p>
+            ${isFreeRaidDay(getDailyDateKeyJST()) ? `<p class="weekly-paused-raid"><i class="fa-solid fa-dragon"></i> ${escapeHtml(FREE_RAID_LABEL)}を開催中。デイリーミッションタブに案内があります。</p>` : ''}
         `;
         return;
     }
@@ -7745,7 +7745,7 @@ function updateWeeklyPostDropdown() {
     exercisesGrid.innerHTML = '';
 
     if (weeklyChallenge && weeklyChallenge.paused) {
-        exercisesGrid.innerHTML = `<p class="weekly-paused-inline"><i class="fa-solid fa-umbrella-beach"></i> ${escapeHtml(WEEKLY_PAUSE_NOTE)}${escapeHtml(WEEKLY_PAUSE_RESUME_NOTE)}<br>この期間は${escapeHtml(RAID_TITLE)}中です。デイリーミッションタブから投稿できます。</p>`;
+        exercisesGrid.innerHTML = `<p class="weekly-paused-inline"><i class="fa-solid fa-umbrella-beach"></i> ${escapeHtml(WEEKLY_PAUSE_NOTE)}${escapeHtml(WEEKLY_PAUSE_RESUME_NOTE)}${isFreeRaidDay(getDailyDateKeyJST()) ? `<br>${escapeHtml(FREE_RAID_LABEL)}を開催中です。デイリーミッションタブに案内があります。` : ''}</p>`;
         return;
     }
 
@@ -7899,7 +7899,7 @@ async function updateWeeklyRulesTab() {
     rulesList.innerHTML = '';
 
     if (weeklyChallenge && weeklyChallenge.paused) {
-        rulesList.innerHTML = `<p class="weekly-paused-inline"><i class="fa-solid fa-umbrella-beach"></i> ${escapeHtml(WEEKLY_PAUSE_NOTE)}${escapeHtml(WEEKLY_PAUSE_RESUME_NOTE)}<br>この期間は${escapeHtml(RAID_TITLE)}中です。デイリーミッションタブから参戦できます。</p>`;
+        rulesList.innerHTML = `<p class="weekly-paused-inline"><i class="fa-solid fa-umbrella-beach"></i> ${escapeHtml(WEEKLY_PAUSE_NOTE)}${escapeHtml(WEEKLY_PAUSE_RESUME_NOTE)}${isFreeRaidDay(getDailyDateKeyJST()) ? `<br>${escapeHtml(FREE_RAID_LABEL)}を開催中です。デイリーミッションタブに案内があります。` : ''}</p>`;
         const pausedBanner = rulesTab.querySelector('.weekly-rating-banner');
         if (pausedBanner) pausedBanner.remove();
         return;
@@ -8016,11 +8016,12 @@ const RAID_END_DATE_KEY = '2026-08-16';
 
 // 週間チャレンジを休止する週。値は「週の起点（日曜17:00 JST）」の JST 日付キー。
 // 2026-08-09 の週 = 月〜金が 8/10〜8/14（夏休み週）
-// 2026-12-27 の週 = 月〜金が 12/28〜1/1（年末年始レイド中）。下の文言は直近のもの
-const WEEKLY_PAUSE_WEEK_KEYS = ['2026-08-09', '2026-12-27'];
+// 2026-12-27 の週 = 月〜金が 12/28〜1/1（年末年始レイド中）
+// 2027-01-03 の週 = 月〜金が 1/4〜1/8（レイドは 1/4 まで）。下の文言は直近のもの
+const WEEKLY_PAUSE_WEEK_KEYS = ['2026-08-09', '2026-12-27', '2027-01-03'];
 const WEEKLY_PAUSE_LABEL = '年末年始休止';
 const WEEKLY_PAUSE_NOTE = '年末年始のため、今週の週間チャレンジはお休みです。種目の選出も得点集計もありません。';
-const WEEKLY_PAUSE_RESUME_NOTE = '再開は 1/4(月) の週から。';
+const WEEKLY_PAUSE_RESUME_NOTE = '再開は 1/11(月) の週から。';
 
 // 年末年始レイド（好きな種目で戦う通算レイド）の期間。
 // ⚠️ web/src/lib/free-raid.ts の FREE_RAID_* と必ず同じにすること。

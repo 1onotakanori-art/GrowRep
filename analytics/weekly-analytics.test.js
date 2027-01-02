@@ -146,3 +146,35 @@ test('無効化された週ごとの設定は使わない', () => {
   );
   assert.equal(ov, null);
 });
+
+// ---- 年末年始の休止（12/28 の週と 1/4 の週） -----------------------------------
+import { isPausedWeekStart } from './weekly-analytics.js';
+
+test('1/4 の週は休止で、1/11 の週から再開する', () => {
+  assert.equal(isPausedWeekStart(Date.parse(weekStart('2026-12-27'))), true);
+  assert.equal(isPausedWeekStart(Date.parse(weekStart('2027-01-03'))), true);
+  assert.equal(isPausedWeekStart(Date.parse(weekStart('2027-01-10'))), false);
+});
+
+test('1/10 の週報は、1/4 の週を休止として告知する', () => {
+  const out = buildChallengeSections(
+    ds({ exportedAt: '2027-01-10T07:45:00Z', champions: [champ('2026_W51', '2026-12-20')] }),
+    exByKey,
+    nameOf
+  );
+  assert.equal(out.weeklyChallenge.paused, true);
+  assert.equal(out.weeklyChallenge.period.label, '1/4(月)〜1/8(金)');
+});
+
+test('来週が休止週なら、上書き設定が残っていても確定カードを出さない', () => {
+  const at = (sunday) => ({
+    weeklyChallenge: { weekStart: weekStart(sunday), exercises: [] },
+    weeklyOverride: {
+      exercises: ['a'],
+      targetWeekStart: new Date(Date.parse(weekStart(sunday)) + 7 * DAY).toISOString(),
+    },
+    weeklyOverrides: {},
+  });
+  assert.equal(pickNextWeekOverride(at('2026-12-27')), null);
+  assert.deepEqual(pickNextWeekOverride(at('2027-01-03')).exercises, ['a']);
+});

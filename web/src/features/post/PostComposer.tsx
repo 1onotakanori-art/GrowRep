@@ -18,6 +18,7 @@ import {
 import { EmptyState, ExerciseIcon, Barbadge } from '../../components/ui';
 import ExerciseSearchBar from '../../components/ExerciseSearchBar';
 import ExerciseTagsRow from '../../components/ExerciseTagsRow';
+import { WEEKLY_PAUSE_NOTE, WEEKLY_PAUSE_RESUME_NOTE } from '../../lib/raid-mode';
 import { favoritesFirst } from '../../lib/favorites';
 import { exerciseCreatorName } from '../../lib/exercise-creator';
 import { useFavorites } from '../../hooks/useFavorites';
@@ -135,6 +136,14 @@ export default function PostComposer({
     }
   }
 
+  if (mode === 'weekly' && weeklyChallenge?.paused) {
+    return (
+      <EmptyState
+        icon="fa-umbrella-beach"
+        message={`${WEEKLY_PAUSE_NOTE}${WEEKLY_PAUSE_RESUME_NOTE}`}
+      />
+    );
+  }
   if (mode === 'weekly' && exercises.length === 0) {
     return (
       <EmptyState

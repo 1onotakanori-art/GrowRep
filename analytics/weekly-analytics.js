@@ -109,6 +109,7 @@ function currentDerbyYearMonth(nowMs) {
 const WEEKLY_PAUSE_LABELS = {
   '2026-08-09': '夏休み休止',
   '2026-12-27': '年末年始休止',
+  '2027-01-03': '年末年始休止',
 };
 const WEEKLY_PAUSE_WEEK_KEYS = Object.keys(WEEKLY_PAUSE_LABELS);
 
@@ -385,6 +386,11 @@ function pausedReportWeekStart(ds) {
     .filter((ms) => isChampionWeekDecided(ms, nowMs) && nowMs - ms < 14 * DAY)
     .sort((a, b) => b - a);
   return decidedPaused[0] ?? null;
+}
+
+/** その週開始（日曜17:00 JST）の週が休止週か */
+export function isPausedWeekStart(weekStartMs) {
+  return WEEKLY_PAUSE_WEEK_KEYS.includes(dateKeyOfWeekStart(weekStartMs));
 }
 
 /**
@@ -970,6 +976,8 @@ export function pickNextWeekOverride(ds) {
     !!o && !o.invalidated && Array.isArray(o.exercises) && o.exercises.length > 0;
   const curStart = tsMs(ds.weeklyChallenge?.weekStart);
   const nextStart = curStart === null ? null : curStart + 7 * DAY;
+  // 来週が休止週なら確定カードは無い（アプリも上書き設定を使わない）
+  if (nextStart !== null && isPausedWeekStart(nextStart)) return null;
   if (nextStart !== null) {
     const perWeek = (ds.weeklyOverrides || {})[
       `weekly_override_${mondayKeyOfWeekStart(nextStart)}`
